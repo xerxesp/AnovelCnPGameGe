@@ -1,0 +1,6 @@
+{
+  "name": "无名者：雾钟档案",
+  "description": "一座城市、四份真相与交织的线索图谱——在雾钟镇的案卷画布中推演真相、维护多真相联动关系并揭开终局。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

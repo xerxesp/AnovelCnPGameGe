@@ -1,0 +1,141 @@
+@import "tailwindcss";
+
+:root {
+  --paper: #e9e2d3;
+  --paper-light: #f3ede0;
+  --paper-deep: #d9d0bf;
+  --paper-board: #dfd7c7;
+  --ink: #24221d;
+  --ink-soft: #4c473e;
+  --muted: #686257;
+  --crimson: #7a2e29;
+  --crimson-soft: #963c36;
+  --brass: #9a773c;
+  --verified: #2b5941;
+  --line: #8c8374;
+  --line-soft: #bfb5a3;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: #1d1c18;
+  color: var(--ink);
+  font-family: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', Georgia, serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: 'IM Fell English', 'Noto Serif SC', 'Songti SC', Georgia, serif;
+}
+
+.font-mono-num {
+  font-family: 'JetBrains Mono', monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle archival hatching texture */
+.archival-hatch {
+  background-image: repeating-linear-gradient(
+    115deg,
+    transparent 0 7px,
+    rgba(104, 98, 87, 0.08) 8px,
+    rgba(104, 98, 87, 0.08) 9px
+  );
+}
+
+/* Deduction board blueprint/parchment grid */
+.board-grid {
+  background-color: #ded6c6;
+  background-image:
+    radial-gradient(circle, rgba(36, 34, 29, 0.14) 1px, transparent 1px),
+    linear-gradient(to right, rgba(131, 123, 109, 0.14) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(131, 123, 109, 0.14) 1px, transparent 1px);
+  background-size: 24px 24px, 120px 120px, 120px 120px;
+}
+
+/* Stamp animation for verified truth dossier */
+@keyframes seal-stamp {
+  0% {
+    opacity: 0;
+    transform: scale(1.65) rotate(-14deg);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(0.95) rotate(-8deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-8deg);
+  }
+}
+
+.animate-seal {
+  animation: seal-stamp 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes fade-slide {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-slide {
+  animation: fade-slide 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Dynamic SVG relation line animations */
+@keyframes dash-flow {
+  to {
+    stroke-dashoffset: -40;
+  }
+}
+
+.edge-flow-consistent {
+  animation: dash-flow 2.8s linear infinite;
+}
+
+.edge-flow-stale {
+  animation: dash-flow 1.8s linear infinite;
+}
+
+.edge-flow-conflict {
+  animation: dash-flow 1.1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-seal,
+  .animate-fade-slide,
+  .edge-flow-consistent,
+  .edge-flow-stale,
+  .edge-flow-conflict {
+    animation: none;
+  }
+}
+
+/* Custom subtle scrollbars for parchment drawers */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(131, 123, 109, 0.12);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(104, 98, 87, 0.45);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(104, 98, 87, 0.7);
+}
