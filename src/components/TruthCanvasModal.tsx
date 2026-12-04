@@ -184,7 +184,11 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
   const [openTargetPicker, setOpenTargetPicker] = useState<TruthId | null>(null);
   const [targetQuery, setTargetQuery] = useState('');
   const [activeRelationId, setActiveRelationId] = useState<string | null>(null);
-  const [hoveredRelationId, setHoveredRelationId] = useState<string | null>(null);
+  const [hoveredRelation, setHoveredRelation] = useState<{
+    id: string;
+    x: number;
+    y: number;
+  } | null>(null);
 
   const [clueFilterChapter, setClueFilterChapter] = useState<'all' | 0 | 1 | 2 | 3>('all');
   const [clueSearch, setClueSearch] = useState('');
@@ -265,20 +269,47 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
     });
   }, [collectedClues, clueFilterChapter, clueSearch]);
 
+  const focusRelation = (linkId: string) => {
+    const el = viewportRef.current;
+    const geom = getEdgeGeometry(linkId);
+    if (el) {
+      const targetZoom = Math.max(zoom, 0.82);
+      setZoom(Number(targetZoom.toFixed(2)));
+      setPan({
+        x: Math.round(el.clientWidth / 2 - geom.midX * targetZoom),
+        y: Math.round(el.clientHeight / 2 - geom.midY * targetZoom),
+      });
+    }
+    const linkDef = RELATION_LINKS.find((l) => l.id === linkId);
+    if (linkDef && unlockedTruths.has(linkDef.from) && unlockedTruths.has(linkDef.to)) {
+      setActiveRelationId(linkId);
+      setOpenTargetPicker(null);
+    }
+    playClick(560);
+  };
+
   const verifiedTruthCount = useMemo(
     () => Object.values(truthDrafts).filter((d) => d.status === 'verified').length,
     [truthDrafts]
   );
 
-  const consistentRelationCount = useMemo(
-    () => Object.values(relationDrafts).filter((r) => r.status === 'consistent').length,
+  const consistentLinks = useMemo(
+    () => RELATION_LINKS.filter((link) => relationDrafts[link.id]?.status === 'consistent'),
     [relationDrafts]
   );
 
-  const staleOrConflictRelationCount = useMemo(
-    () => Object.values(relationDrafts).filter((r) => r.status === 'stale' || r.status === 'conflict').length,
+  const staleLinks = useMemo(
+    () => RELATION_LINKS.filter((link) => relationDrafts[link.id]?.status === 'stale'),
     [relationDrafts]
   );
+
+  const conflictLinks = useMemo(
+    () => RELATION_LINKS.filter((link) => relationDrafts[link.id]?.status === 'conflict'),
+    [relationDrafts]
+  );
+
+  const consistentRelationCount = consistentLinks.length;
+  const staleOrConflictRelationCount = staleLinks.length + conflictLinks.length;
 
   if (!open) return null;
 
@@ -330,6 +361,16 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
       onUpdateRelation(armedSlot.linkId, { bridgeClueId: clueId });
       setArmedSlot(null);
     }
+  };
+
+  const updateRelationHover = (linkId: string, e: React.MouseEvent) => {
+    const rect = viewportRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    setHoveredRelation({
+      id: linkId,
+      x: e.clientX - rect.left,
+      y: e.clientY - rect.top,
+    });
   };
 
   const activeRelationDef = activeRelationId
@@ -573,8 +614,9 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                   const relState = relationDrafts[link.id];
                   const unlocked = unlockedTruths.has(link.from) && unlockedTruths.has(link.to);
                   const isSelected = activeRelationId === link.id;
-                  const isHovered = hoveredRelationId === link.id;
+                  const isHovered = hoveredRelation?.id === link.id;
                   const emphasized = isSelected || isHovered;
+                  const isConsistent = unlocked && relState.status === 'consistent';
 
                   let stroke = '#8c8374';
                   let strokeDasharray: string | undefined = '6 6';
@@ -589,7 +631,7 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                   } else if (relState.status === 'consistent') {
                     stroke = '#2b5941';
                     strokeDasharray = undefined;
-                    strokeWidth = emphasized ? 4.2 : 3.2;
+                    strokeWidth = emphasized ? 4.4 : 3.4;
                     markerEnd = 'url(#arrow-consistent)';
                   } else if (relState.status === 'stale') {
                     stroke = '#9a6b1f';
@@ -608,8 +650,24 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                     strokeWidth = 3.2;
                   }
 
+                  const nativeTitle = `${link.title}：${relState.feedback || link.subtitle}`;
+
                   return (
                     <g key={link.id}>
+                      <title>{nativeTitle}</title>
+
+                      {/* Soft luminous ribbon under verified consistent connections */}
+                      {isConsistent && (
+                        <path
+                          d={geom.path}
+                          fill="none"
+                          stroke="#2b5941"
+                          strokeOpacity={emphasized ? 0.28 : 0.16}
+                          strokeWidth={emphasized ? 12 : 8.5}
+                          strokeLinecap="round"
+                        />
+                      )}
+
                       {/* Base Dynamic Connection Path */}
                       <path
                         d={geom.path}
@@ -622,17 +680,25 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                         className={`transition-colors duration-150 ${animClass}`}
                       />
 
-                      {/* Subtle flowing overlay pulse on verified consistent lines */}
-                      {unlocked && relState.status === 'consistent' && (
-                        <path
-                          d={geom.path}
-                          fill="none"
-                          stroke="#88b89b"
-                          strokeWidth={emphasized ? 2 : 1.5}
-                          strokeDasharray="6 16"
-                          strokeLinecap="round"
-                          className="edge-flow-consistent"
-                        />
+                      {/* Flowing light stream + path-gliding beads when status === 'consistent' */}
+                      {isConsistent && (
+                        <>
+                          <path
+                            d={geom.path}
+                            fill="none"
+                            stroke="#a2e0bc"
+                            strokeWidth={emphasized ? 2.4 : 1.8}
+                            strokeDasharray="10 18"
+                            strokeLinecap="round"
+                            className="edge-flow-consistent"
+                          />
+                          <circle r={emphasized ? 4.5 : 3.5} fill="#e9f7ee" stroke="#2b5941" strokeWidth="1.5">
+                            <animateMotion dur="2.6s" repeatCount="indefinite" path={geom.path} />
+                          </circle>
+                          <circle r={emphasized ? 3.5 : 2.8} fill="#98dbb5" opacity="0.9">
+                            <animateMotion dur="2.6s" begin="1.3s" repeatCount="indefinite" path={geom.path} />
+                          </circle>
+                        </>
                       )}
 
                       {/* Start & End Anchor Pins */}
@@ -661,12 +727,13 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                         d={geom.path}
                         fill="none"
                         stroke="transparent"
-                        strokeWidth={20}
+                        strokeWidth={22}
                         style={{ pointerEvents: 'stroke' }}
                         className={unlocked ? 'cursor-pointer' : 'cursor-default'}
-                        onMouseEnter={() => setHoveredRelationId(link.id)}
+                        onMouseEnter={(e) => updateRelationHover(link.id, e)}
+                        onMouseMove={(e) => updateRelationHover(link.id, e)}
                         onMouseLeave={() =>
-                          setHoveredRelationId((prev) => (prev === link.id ? null : prev))
+                          setHoveredRelation((prev) => (prev?.id === link.id ? null : prev))
                         }
                         onClick={() => {
                           if (!unlocked) return;
@@ -686,7 +753,6 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                 const unlocked = unlockedTruths.has(link.from) && unlockedTruths.has(link.to);
                 const relState = relationDrafts[link.id];
                 const isSelected = activeRelationId === link.id;
-                const isHovered = hoveredRelationId === link.id;
 
                 const statusLabel =
                   relState.status === 'consistent' && relState.relationType
@@ -697,118 +763,64 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                     ? '逻辑冲突 · 待修正'
                     : '未建立关联';
 
-                const fromDef = TRUTH_MAP[link.from];
-                const toDef = TRUTH_MAP[link.to];
                 const bridgeName =
                   relState.bridgeClueId !== null ? CLUE_MAP[relState.bridgeClueId]?.name : null;
 
-                const hoverSummary = !unlocked
-                  ? `解锁「${fromDef.caseCode}」与「${toDef.caseCode}」后可建立此关联。`
-                  : relState.feedback
-                  ? relState.feedback
-                  : `${link.subtitle}。点击连线或节点可选择关系类型并指派桥梁线索。`;
-
                 return (
-                  <React.Fragment key={link.id}>
-                    <button
-                      type="button"
-                      data-interactive="true"
-                      disabled={!unlocked}
-                      onMouseEnter={() => setHoveredRelationId(link.id)}
-                      onMouseLeave={() =>
-                        setHoveredRelationId((prev) => (prev === link.id ? null : prev))
-                      }
-                      onClick={() => {
-                        playClick(580);
-                        setActiveRelationId(link.id);
-                        setOpenTargetPicker(null);
-                      }}
-                      style={{
-                        left: geom.midX,
-                        top: geom.midY,
-                        transform: 'translate(-50%, -50%)',
-                      }}
-                      className={`absolute z-10 px-2.5 py-1.5 border text-left transition-transform cursor-pointer disabled:cursor-not-allowed ${
-                        !unlocked
-                          ? 'bg-[#e3dccd]/85 border-[#b8af9e] text-[#857d6e] opacity-75'
-                          : relState.status === 'consistent'
-                          ? 'bg-[#edf3ee] border-[#2b5941] text-[#1f4431] shadow-[2px_2px_0_rgba(43,89,65,0.28)] hover:scale-105'
-                          : relState.status === 'stale'
-                          ? 'bg-[#fbf4e4] border-[#9a6b1f] text-[#7a5314] shadow-[2px_2px_0_rgba(154,107,31,0.28)] hover:scale-105'
-                          : relState.status === 'conflict'
-                          ? 'bg-[#f8ecea] border-[#7a2e29] text-[#7a2e29] shadow-[2px_2px_0_rgba(122,46,41,0.3)] hover:scale-105'
-                          : 'bg-[#f3ede0] border-[#5d564b] text-[#24221d] shadow-[2px_2px_0_rgba(93,86,75,0.28)] hover:scale-105'
-                      } ${isSelected ? 'ring-2 ring-[#24221d] ring-offset-1 ring-offset-[#ded6c6]' : ''}`}
-                    >
-                      <div className="flex items-center gap-1.5 text-[11px] font-bold whitespace-nowrap">
-                        {relState.status === 'consistent' ? (
-                          <Check className="w-3.5 h-3.5 shrink-0" />
-                        ) : relState.status === 'stale' ? (
-                          <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-                        ) : relState.status === 'conflict' ? (
-                          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                        ) : (
-                          <Link2 className="w-3.5 h-3.5 shrink-0" />
-                        )}
-                        <span>{link.title}</span>
-                      </div>
-                      <div className="text-[10px] opacity-85 whitespace-nowrap mt-0.5 flex items-center gap-1">
-                        <span>{unlocked ? statusLabel : '双方案卷解锁后开启'}</span>
-                        {unlocked && bridgeName && (
-                          <>
-                            <span>·</span>
-                            <span className="font-semibold">{bridgeName}</span>
-                          </>
-                        )}
-                      </div>
-                    </button>
-
-                    {/* Floating Hover Tooltip Explanation for Connection Line */}
-                    {isHovered && (
-                      <div
-                        role="tooltip"
-                        style={{
-                          left: geom.midX,
-                          top: geom.midY - 34,
-                          transform: 'translate(-50%, -100%)',
-                        }}
-                        className="pointer-events-none absolute z-30 w-[264px] bg-[#24221d] text-[#f3ede0] border border-[#8c8374] shadow-xl px-3 py-2.5 text-xs space-y-1 animate-fade-slide"
-                      >
-                        <div className="flex items-center justify-between gap-2 text-[11px] text-[#c7bdac] font-mono-num">
-                          <span>
-                            {fromDef.caseCode} ↔ {toDef.caseCode}
-                          </span>
-                          <span
-                            className={
-                              !unlocked
-                                ? 'text-[#a39886]'
-                                : relState.status === 'consistent'
-                                ? 'text-[#89cfa5]'
-                                : relState.status === 'stale'
-                                ? 'text-[#e8c074]'
-                                : relState.status === 'conflict'
-                                ? 'text-[#f09d97]'
-                                : 'text-[#d9d0bf]'
-                            }
-                          >
-                            {unlocked ? statusLabel : '未解锁'}
-                          </span>
-                        </div>
-                        <div className="font-bold text-[#f5efe2]">
-                          {link.title}
-                          {relState.relationType ? ` · ${RELATION_TYPES[relState.relationType].label}` : ''}
-                        </div>
-                        {bridgeName && (
-                          <div className="text-[11px] text-[#e0c796]">
-                            桥梁线索：{bridgeName}
-                          </div>
-                        )}
-                        <p className="text-[11px] leading-relaxed text-[#dfd7c7]">
-                          {hoverSummary}
-                        </p>
-                      </div>
-                    )}
-                  </React.Fragment>
+                  <button
+                    key={link.id}
+                    type="button"
+                    data-interactive="true"
+                    disabled={!unlocked}
+                    onMouseEnter={(e) => updateRelationHover(link.id, e)}
+                    onMouseMove={(e) => updateRelationHover(link.id, e)}
+                    onMouseLeave={() =>
+                      setHoveredRelation((prev) => (prev?.id === link.id ? null : prev))
+                    }
+                    onClick={() => {
+                      playClick(580);
+                      setActiveRelationId(link.id);
+                      setOpenTargetPicker(null);
+                    }}
+                    style={{
+                      left: geom.midX,
+                      top: geom.midY,
+                      transform: 'translate(-50%, -50%)',
+                    }}
+                    className={`absolute z-10 px-2.5 py-1.5 border text-left transition-transform cursor-pointer disabled:cursor-not-allowed ${
+                      !unlocked
+                        ? 'bg-[#e3dccd]/85 border-[#b8af9e] text-[#857d6e] opacity-75'
+                        : relState.status === 'consistent'
+                        ? 'bg-[#edf3ee] border-[#2b5941] text-[#1f4431] shadow-[2px_2px_0_rgba(43,89,65,0.28)] hover:scale-105'
+                        : relState.status === 'stale'
+                        ? 'bg-[#fbf4e4] border-[#9a6b1f] text-[#7a5314] shadow-[2px_2px_0_rgba(154,107,31,0.28)] hover:scale-105'
+                        : relState.status === 'conflict'
+                        ? 'bg-[#f8ecea] border-[#7a2e29] text-[#7a2e29] shadow-[2px_2px_0_rgba(122,46,41,0.3)] hover:scale-105'
+                        : 'bg-[#f3ede0] border-[#5d564b] text-[#24221d] shadow-[2px_2px_0_rgba(93,86,75,0.28)] hover:scale-105'
+                    } ${isSelected ? 'ring-2 ring-[#24221d] ring-offset-1 ring-offset-[#ded6c6]' : ''}`}
+                  >
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold whitespace-nowrap">
+                      {relState.status === 'consistent' ? (
+                        <Check className="w-3.5 h-3.5 shrink-0" />
+                      ) : relState.status === 'stale' ? (
+                        <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                      ) : relState.status === 'conflict' ? (
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      ) : (
+                        <Link2 className="w-3.5 h-3.5 shrink-0" />
+                      )}
+                      <span>{link.title}</span>
+                    </div>
+                    <div className="text-[10px] opacity-85 whitespace-nowrap mt-0.5 flex items-center gap-1">
+                      <span>{unlocked ? statusLabel : '双方案卷解锁后开启'}</span>
+                      {unlocked && bridgeName && (
+                        <>
+                          <span>·</span>
+                          <span className="font-semibold">{bridgeName}</span>
+                        </>
+                      )}
+                    </div>
+                  </button>
                 );
               })}
 
@@ -1123,6 +1135,79 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                 );
               })}
             </div>
+
+            {/* Zoom-Independent Pointer-Following Tooltip for Hovered Connection Lines */}
+            {hoveredRelation && (() => {
+              const link = RELATION_LINKS.find((l) => l.id === hoveredRelation.id);
+              if (!link) return null;
+              const relState = relationDrafts[link.id];
+              const unlocked = unlockedTruths.has(link.from) && unlockedTruths.has(link.to);
+              const fromDef = TRUTH_MAP[link.from];
+              const toDef = TRUTH_MAP[link.to];
+              const bridgeName =
+                relState.bridgeClueId !== null ? CLUE_MAP[relState.bridgeClueId]?.name : null;
+
+              const statusLabel = !unlocked
+                ? '尚未解锁'
+                : relState.status === 'consistent' && relState.relationType
+                ? `${RELATION_TYPES[relState.relationType].short} · 已稳固`
+                : relState.status === 'stale'
+                ? '关联过期 · 需重审'
+                : relState.status === 'conflict'
+                ? '逻辑冲突 · 待修正'
+                : '未建立关联';
+
+              const summary = !unlocked
+                ? `解锁「${fromDef.caseCode}」与「${toDef.caseCode}」后可建立此关联。`
+                : relState.feedback
+                ? relState.feedback
+                : `${link.subtitle}。点击连线即可选择关系类型并指派桥梁线索。`;
+
+              const vw = viewportRef.current?.clientWidth ?? 900;
+              const clampedX = Math.max(150, Math.min(vw - 150, hoveredRelation.x));
+              const placeBelow = hoveredRelation.y < 145;
+
+              return (
+                <div
+                  role="tooltip"
+                  style={{
+                    left: clampedX,
+                    top: placeBelow ? hoveredRelation.y + 18 : hoveredRelation.y - 16,
+                    transform: placeBelow ? 'translate(-50%, 0)' : 'translate(-50%, -100%)',
+                  }}
+                  className="pointer-events-none absolute z-30 w-[280px] bg-[#24221d]/95 text-[#f3ede0] border border-[#8c8374] shadow-xl px-3.5 py-2.5 text-xs space-y-1 animate-fade-slide"
+                >
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-[#c7bdac] font-mono-num">
+                    <span>
+                      {fromDef.caseCode} ↔ {toDef.caseCode}
+                    </span>
+                    <span
+                      className={
+                        !unlocked
+                          ? 'text-[#a39886]'
+                          : relState.status === 'consistent'
+                          ? 'text-[#89cfa5] font-semibold'
+                          : relState.status === 'stale'
+                          ? 'text-[#e8c074] font-semibold'
+                          : relState.status === 'conflict'
+                          ? 'text-[#f09d97] font-semibold'
+                          : 'text-[#d9d0bf]'
+                      }
+                    >
+                      {statusLabel}
+                    </span>
+                  </div>
+                  <div className="font-bold text-[#f5efe2]">
+                    {link.title}
+                    {relState.relationType ? ` · ${RELATION_TYPES[relState.relationType].label}` : ''}
+                  </div>
+                  {bridgeName && (
+                    <div className="text-[11px] text-[#e0c796]">桥梁线索：{bridgeName}</div>
+                  )}
+                  <p className="text-[11px] leading-relaxed text-[#dfd7c7]">{summary}</p>
+                </div>
+              );
+            })()}
           </div>
 
           {/* Right Side Panel: Relationship Maintainer (when a link is selected) + Clue Archive Drawer */}
@@ -1382,6 +1467,96 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
             </div>
           </aside>
         </div>
+
+        {/* Bottom Global Linkage Status Panel */}
+        <footer
+          aria-label="全局联动状态面板"
+          className="shrink-0 bg-[#dfd7c6] border-t border-[#8c8374] px-4 py-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 text-xs"
+        >
+          {/* Closed-Loop Total & Progress */}
+          <div className="flex items-center gap-3 shrink-0">
+            <div className="flex items-center gap-1.5 font-bold text-[#24221d] whitespace-nowrap">
+              <GitBranch className="w-3.5 h-3.5 text-[#7a2e29]" />
+              <span>全局联动状态</span>
+            </div>
+            <div className="flex items-center gap-2 font-mono-num text-[#4c473e] whitespace-nowrap">
+              <span>
+                已闭环 <strong className="text-[#2b5941]">{consistentLinks.length}</strong>/
+                {RELATION_LINKS.length}
+              </span>
+              <div className="w-20 h-1.5 bg-[#c5bca9] overflow-hidden" aria-hidden="true">
+                <div
+                  className="h-full bg-[#2b5941] transition-all duration-200"
+                  style={{
+                    width: `${Math.round((consistentLinks.length / RELATION_LINKS.length) * 100)}%`,
+                  }}
+                />
+              </div>
+              {conflictLinks.length > 0 && (
+                <span className="text-[#7a2e29] font-semibold">· 冲突 {conflictLinks.length}</span>
+              )}
+            </div>
+          </div>
+
+          {/* Live Consistent & Stale Lists */}
+          <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center lg:justify-end gap-x-5 gap-y-1.5">
+            {/* Consistent Links List */}
+            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+              <span className="text-[11px] font-semibold text-[#2b5941] whitespace-nowrap shrink-0">
+                已达成一致：
+              </span>
+              {consistentLinks.length === 0 ? (
+                <span className="text-[11px] text-[#686257]">暂无闭环关联</span>
+              ) : (
+                consistentLinks.map((link) => {
+                  const relType = relationDrafts[link.id]?.relationType;
+                  return (
+                    <button
+                      key={link.id}
+                      type="button"
+                      onClick={() => focusRelation(link.id)}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] bg-[#edf3ee] border border-[#2b5941]/70 text-[#1f4431] hover:bg-[#dce9df] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                      title={`定位并查看「${link.title}」`}
+                    >
+                      <Check className="w-3 h-3 shrink-0" />
+                      <span>
+                        {link.title}
+                        {relType ? `·${RELATION_TYPES[relType].short}` : ''}
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+
+            <span className="hidden sm:inline text-[#a59b89]" aria-hidden="true">
+              |
+            </span>
+
+            {/* Stale Links List */}
+            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+              <span className="text-[11px] font-semibold text-[#8c5e17] whitespace-nowrap shrink-0">
+                过期需重审：
+              </span>
+              {staleLinks.length === 0 ? (
+                <span className="text-[11px] text-[#686257]">无过期关联</span>
+              ) : (
+                staleLinks.map((link) => (
+                  <button
+                    key={link.id}
+                    type="button"
+                    onClick={() => focusRelation(link.id)}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] bg-[#fbf4e4] border border-[#9a6b1f] text-[#7a5314] hover:bg-[#f4e5c3] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    title={`案卷已改动，点击重新校验「${link.title}」`}
+                  >
+                    <RotateCcw className="w-3 h-3 shrink-0" />
+                    <span>{link.title}</span>
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        </footer>
       </div>
     </div>
   );
