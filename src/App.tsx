@@ -1,54 +1,119 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
-  Briefcase,
-  ChevronRight,
   ClipboardList,
   Compass,
+  FileSearch,
   GitBranch,
   LogOut,
+  Save,
   ShoppingBag,
+  Sliders,
+  Sparkles,
   Users,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import {
-  CHAPTER_SUBTITLES,
-  CHAPTER_TITLES,
   CLUE_MAP,
   RELATION_LINKS,
-  STORIES,
   TRUTH_MAP,
   TRUTH_NODES,
   evaluateRelationLink,
   synthesizeFinalEnding,
   validateTruthDraft,
-  type FactionId,
   type RelationDraftState,
-  type SpotDef,
   type SynthesizedEnding,
   type TruthDraftState,
   type TruthId,
 } from './data/gameData';
-import { SceneArt } from './components/SceneArt';
+import {
+  BRANCH_QUESTS,
+  CRPG_MAPS,
+  DIALOGUE_NODES,
+  DOSSIERS,
+  DOSSIER_MAP,
+  MAP_ORDER,
+  TRAITS,
+  type DialogueChoice,
+  type DialogueNode,
+  type MapEntityDef,
+  type MapId,
+  type TraitId,
+} from './data/crpgWorld';
+import { CanvasIsoWorld } from './components/CanvasIsoWorld';
+import { ChroniclePanel, type ChronicleEntry } from './components/ChroniclePanel';
+import { DossierInspectorModal } from './components/DossierInspectorModal';
 import { TruthCanvasModal } from './components/TruthCanvasModal';
 import {
+  SCHEDULED_NPC_META,
+  advanceNocturnalMinutes,
+  buildScheduleMovementBulletin,
+  formatNocturnalClock,
+  getTimePhase,
+  jumpToTargetPhase,
+  resolveEntityScheduleSlot,
+  waitUntilNextPhase,
+  type TimePhaseId,
+} from './engine/clockSchedule';
+import { DISTRICT_BLUEPRINTS } from './engine/districtMaps';
+import {
+  GEAR_MAP,
+  INITIAL_EQUIPPED_GEAR,
+  INITIAL_FACTION_STANDINGS,
+  INITIAL_OWNED_GEAR_IDS,
+  THOUGHT_MAP,
+  TRUTH_TARGET_FACTION_SHIFTS,
+  clampReputation,
+  computeEffectiveTraits,
+  deleteSaveSlot,
+  getLatestSaveSnapshot,
+  readAllSaveSlots,
+  writeSaveSlot,
+  type EquippedGearMap,
+  type FactionStandingRecord,
+  type GearSlotId,
+  type SaveSlotId,
+  type SavedCrpgSnapshot,
+  type WorldFactionId,
+} from './engine/rpgSystems';
+import {
+  buildWorldEchoes,
+  evaluateNpcAttitude,
+  getFactionName,
+  type NpcAttitudeResult,
+  type WorldReactivityContext,
+} from './engine/worldEchoEngine';
+import {
+  CharacterModal,
   ClueShopModal,
   DictionaryModal,
   EndingScreen,
-  NotebookModal,
+  SaveLoadModal,
   SewerPuzzleModal,
-  SupplyModal,
   TasksModal,
 } from './components/Modals';
-import { playClick, playErrorTone, playStampVerify } from './utils/sound';
+import {
+  playClick,
+  playDiceRoll,
+  playErrorTone,
+  playFogbellChime,
+  playPaperRustle,
+  playStampVerify,
+  setAmbienceEnabled,
+  setAudioMuted,
+  updateAmbienceWeather,
+} from './utils/sound';
 
 type ActiveWindow =
   | null
   | 'tasks'
   | 'dictionary'
-  | 'notebook'
+  | 'character'
+  | 'dossiers'
   | 'canvas'
   | 'clue-shop'
-  | 'supply'
+  | 'saves'
   | 'sewer-puzzle';
 
 function createInitialTruthDrafts(): Record<TruthId, TruthDraftState> {
@@ -73,157 +138,293 @@ function createInitialRelationDrafts(): Record<string, RelationDraftState> {
   return rec;
 }
 
-const SAVE_KEY = 'fogbell_archive_save_v1';
+// Multi-slot save helpers are now provided by ./engine/rpgSystems
 
-interface SavedGameSnapshot {
-  chapter: number;
-  scene: number;
-  day: number;
-  minutes: number;
-  coins: number;
-  faction: FactionId;
-  fatigue: number;
-  hunger: number;
-  thirst: number;
-  mood: number;
-  items: string[];
-  investments: { shop: number; bar: number };
-  collectedClues: number[];
-  unlockedTruths: TruthId[];
-  truthDrafts: Record<TruthId, TruthDraftState>;
-  relationDrafts: Record<string, RelationDraftState>;
-  rewardedTruths: TruthId[];
-  rewardedRelations: string[];
-  doneSpots: string[];
-  encounteredNpcs: Record<string, string>;
-  speaker: string;
-  line: string;
-  introIdx: number;
-  dialogueLocked: boolean;
-  dialogueMode: 'intro' | 'interaction' | 'free';
-}
-
-function loadSavedSnapshot(): SavedGameSnapshot | null {
-  try {
-    const raw = window.localStorage.getItem(SAVE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as SavedGameSnapshot;
-    if (typeof parsed?.chapter !== 'number' || !parsed?.truthDrafts) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
+function makeEntry(entry: Omit<ChronicleEntry, 'id'>): ChronicleEntry {
+  return {
+    ...entry,
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+  };
 }
 
 export default function App() {
-  // Game phase
+  // Core CRPG world state
   const [started, setStarted] = useState(false);
-  const [chapter, setChapter] = useState<number>(0);
-  const [scene, setScene] = useState<number>(0);
-  const [chapterBanner, setChapterBanner] = useState<{ title: string; sub: string } | null>(null);
+  const [currentMap, setCurrentMap] = useState<MapId>('yard');
+  const [unlockedMaps, setUnlockedMaps] = useState<Set<MapId>>(() => new Set(['yard']));
+  const [playerPos, setPlayerPos] = useState<{ x: number; y: number }>(DISTRICT_BLUEPRINTS.yard.spawn);
 
-  // Time & survival stats
+  // Time & RPG stats (19:00 Dusk start for Travelling At Night nocturnal arc)
   const [day, setDay] = useState(1);
-  const [minutes, setMinutes] = useState(420);
+  const [minutes, setMinutes] = useState(1140);
   const [coins, setCoins] = useState(8);
-  const [faction, setFaction] = useState<FactionId>('doubt');
-  const [fatigue, setFatigue] = useState(18);
-  const [hunger, setHunger] = useState(24);
-  const [thirst, setThirst] = useState(18);
-  const [mood, setMood] = useState(64);
-  const [items, setItems] = useState<string[]>([]);
-  const [investments, setInvestments] = useState({ shop: 0, bar: 0 });
+  const [traits, setTraits] = useState<Record<TraitId, number>>({
+    order: 2,
+    doubt: 2,
+    economy: 2,
+    innovation: 2,
+  });
+  const [traitPoints, setTraitPoints] = useState(1);
+  const [items, setItems] = useState<string[]>(['雾钟档案簿']);
+  const [ownedGearIds, setOwnedGearIds] = useState<string[]>(() => [...INITIAL_OWNED_GEAR_IDS]);
+  const [equippedGear, setEquippedGear] = useState<EquippedGearMap>(() => ({
+    ...INITIAL_EQUIPPED_GEAR,
+  }));
+  const [activeThoughts, setActiveThoughts] = useState<string[]>(['th_rain_wolf']);
+  const [factions, setFactions] = useState<FactionStandingRecord>(() => ({
+    ...INITIAL_FACTION_STANDINGS,
+  }));
 
-  // Investigation & Roottrees-style Truth Tree state
+  // Clues, Dossiers & Truth Canvas state
   const [collectedClues, setCollectedClues] = useState<Set<number>>(() => new Set());
+  const [collectedDossiers, setCollectedDossiers] = useState<Set<string>>(() => new Set());
+  const [extractedPassages, setExtractedPassages] = useState<Set<string>>(() => new Set());
   const [unlockedTruths, setUnlockedTruths] = useState<Set<TruthId>>(() => new Set());
   const [truthDrafts, setTruthDrafts] = useState<Record<TruthId, TruthDraftState>>(createInitialTruthDrafts);
   const [relationDrafts, setRelationDrafts] = useState<Record<string, RelationDraftState>>(createInitialRelationDrafts);
   const [rewardedTruths, setRewardedTruths] = useState<Set<TruthId>>(() => new Set());
   const [rewardedRelations, setRewardedRelations] = useState<Set<string>>(() => new Set());
 
-  // Dialogue & scene state
-  const [doneSpots, setDoneSpots] = useState<Set<string>>(() => new Set());
+  // Contextual Dialogue Chronicle (only shown during dialogue / narration playback or manual toggle)
+  const [chronicle, setChronicle] = useState<ChronicleEntry[]>([]);
+  const [chronicleOpen, setChronicleOpen] = useState(false);
+  const [activeDialogueId, setActiveDialogueId] = useState<string | null>(null);
+  const [activeEntityId, setActiveEntityId] = useState<string | null>(null);
+  const [interactedEntities, setInteractedEntities] = useState<Set<string>>(() => new Set());
+  const [usedChoiceIds, setUsedChoiceIds] = useState<Set<string>>(() => new Set());
+  const [completedBranchKeys, setCompletedBranchKeys] = useState<Set<string>>(() => new Set());
   const [encounteredNpcs, setEncounteredNpcs] = useState<Record<string, string>>({});
-  const [speaker, setSpeaker] = useState('旁白');
-  const [line, setLine] = useState('');
-  const [introIdx, setIntroIdx] = useState(0);
-  const [dialogueLocked, setDialogueLocked] = useState(true);
-  const [dialogueMode, setDialogueMode] = useState<'intro' | 'interaction' | 'free'>('intro');
-  const [pendingSceneMove, setPendingSceneMove] = useState<number | null>(null);
-  const [pendingTruth2Advance, setPendingTruth2Advance] = useState(false);
 
-  // UI overlays
+  // Phase 3: White/Red Check tracking & irreversible world scars
+  const [failedWhiteChecks, setFailedWhiteChecks] = useState<Record<string, number>>({});
+  const [passedChecks, setPassedChecks] = useState<Set<string>>(() => new Set());
+  const [attemptedRedChecks, setAttemptedRedChecks] = useState<Set<string>>(() => new Set());
+  const [failedRedChecks, setFailedRedChecks] = useState<Set<string>>(() => new Set());
+  const [worldScars, setWorldScars] = useState<string[]>([]);
+
+  // Overlays, save slots, audio & notifications
   const [activeWindow, setActiveWindow] = useState<ActiveWindow>(null);
-  const [showHintBox, setShowHintBox] = useState(true);
+  const [inspectDossierId, setInspectDossierId] = useState<string | null>(null);
   const [noticeText, setNoticeText] = useState('');
   const [sealedEnding, setSealedEnding] = useState<SynthesizedEnding | null>(null);
-  const [savedMeta, setSavedMeta] = useState<{ chapter: number; clueCount: number } | null>(() => {
-    const snap = loadSavedSnapshot();
-    return snap ? { chapter: snap.chapter, clueCount: snap.collectedClues.length } : null;
-  });
+  const [audioMuted, setAudioMutedState] = useState(false);
+  const [saveSlots, setSaveSlots] = useState<Record<SaveSlotId, SavedCrpgSnapshot | null>>(() =>
+    readAllSaveSlots()
+  );
   const noticeTimerRef = useRef<number | null>(null);
-  const chapterTimerRef = useRef<number | null>(null);
+
+  const traitSummary = useMemo(
+    () => computeEffectiveTraits(traits, equippedGear, activeThoughts),
+    [traits, equippedGear, activeThoughts]
+  );
+
+  const latestSave = useMemo<SavedCrpgSnapshot | null>(() => {
+    let best: SavedCrpgSnapshot | null = null;
+    for (const s of Object.values(saveSlots) as (SavedCrpgSnapshot | null)[]) {
+      if (!s) continue;
+      if (!best || (s.savedAt ?? 0) > (best.savedAt ?? 0)) best = s;
+    }
+    return best;
+  }, [saveSlots]);
 
   const showNotice = useCallback((msg: string) => {
     setNoticeText(msg);
     if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
-    noticeTimerRef.current = window.setTimeout(() => setNoticeText(''), 2800);
+    noticeTimerRef.current = window.setTimeout(() => setNoticeText(''), 3000);
+  }, []);
+
+  const appendChronicle = useCallback((...entries: Omit<ChronicleEntry, 'id'>[]) => {
+    setChronicle((prev) => [...prev.slice(-48), ...entries.map(makeEntry)]);
   }, []);
 
   const advanceTime = useCallback(
-    (step = 15) => {
-      setMinutes((prev) => {
-        const oldHour = Math.floor(prev / 60);
-        const nextTotal = prev + step;
-        const wrapped = nextTotal % 1440;
-        const newHour = Math.floor(wrapped / 60);
-        const period = (h: number) => (h < 12 ? 0 : h < 18 ? 1 : 2);
-        if (nextTotal >= 1440) {
-          setDay((d) => d + 1);
-        }
-        if (period(oldHour) !== period(newHour) || nextTotal >= 1440) {
-          // Settle investment income
-          setInvestments((inv) => {
-            let delta = 0;
-            for (let i = 0; i < inv.bar; i++) {
-              delta += [-2, 0, 1, 3, 6][Math.floor(Math.random() * 5)];
-            }
-            for (let i = 0; i < inv.shop; i++) {
-              delta += [0, 1, 1, 2, 3][Math.floor(Math.random() * 5)];
-            }
-            if (delta !== 0) {
-              setCoins((c) => Math.max(0, c + delta));
-            }
-            return inv;
-          });
-        }
-        return wrapped;
-      });
-      setFatigue((f) => Math.min(100, f + 0.6));
-      setHunger((h) => Math.min(100, h + 0.8));
-      setThirst((t) => Math.min(100, t + 0.9));
+    (step = 18) => {
+      const res = advanceNocturnalMinutes(day, minutes, step);
+      setDay(res.day);
+      setMinutes(res.minutes);
+      if (res.phaseChanged) {
+        playFogbellChime();
+        updateAmbienceWeather(res.nextPhase.rainIntensity);
+        const movementNote = buildScheduleMovementBulletin(res.nextPhase.id, unlockedMaps);
+        appendChronicle({
+          kind: 'narration',
+          speaker: `时序推移 · 第 ${res.day} 夜 ${res.nextPhase.label}`,
+          text: `${res.nextPhase.dispatch} ${movementNote}`,
+        });
+        setChronicleOpen(true);
+      }
     },
-    []
+    [day, minutes, unlockedMaps, appendChronicle]
   );
 
-  const timeString = useMemo(() => {
-    const h = Math.floor(minutes / 60) % 24;
-    const m = minutes % 60;
-    const p = h < 12 ? '早上' : h < 18 ? '下午' : '晚上';
-    return `第 ${day} 日 · ${p} · ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-  }, [day, minutes]);
+  const handleWaitNextPhase = useCallback(
+    (sourceLabel = '街角静候') => {
+      playFogbellChime();
+      const res = waitUntilNextPhase(day, minutes);
+      setDay(res.day);
+      setMinutes(res.minutes);
+      updateAmbienceWeather(res.nextPhase.rainIntensity);
+      const formatted = formatNocturnalClock(res.day, res.minutes);
+      const movementNote = buildScheduleMovementBulletin(res.nextPhase.id, unlockedMaps);
+      showNotice(`时序已推进至 ${formatted.fullLabel}`);
+      appendChronicle({
+        kind: 'narration',
+        speaker: `${sourceLabel} · ${formatted.fullLabel}`,
+        text: `${res.nextPhase.dispatch} ${movementNote}`,
+      });
+      setChronicleOpen(true);
+    },
+    [day, minutes, unlockedMaps, showNotice, appendChronicle]
+  );
 
-  const currentSceneDef = STORIES[chapter]?.[scene] ?? STORIES[0][0];
+  const handleJumpToPhase = useCallback(
+    (targetPhase: TimePhaseId) => {
+      playFogbellChime();
+      const res = jumpToTargetPhase(day, minutes, targetPhase);
+      setDay(res.day);
+      setMinutes(res.minutes);
+      updateAmbienceWeather(res.nextPhase.rainIntensity);
+      const formatted = formatNocturnalClock(res.day, res.minutes);
+      const movementNote = buildScheduleMovementBulletin(res.nextPhase.id, unlockedMaps);
+      showNotice(`已静候至 ${formatted.fullLabel}`);
+      appendChronicle({
+        kind: 'narration',
+        speaker: `日程蹲守 · ${formatted.fullLabel}`,
+        text: `${res.nextPhase.dispatch} ${movementNote}`,
+      });
+    },
+    [day, minutes, unlockedMaps, showNotice, appendChronicle]
+  );
+
+  const handleToggleAudioMute = useCallback(() => {
+    setAudioMutedState((prev) => {
+      const nextMuted = !prev;
+      setAudioMuted(nextMuted);
+      if (!nextMuted) {
+        setAmbienceEnabled(true, getTimePhase(minutes).rainIntensity);
+        playClick(540);
+      }
+      showNotice(nextMuted ? '已静音（关闭夜雨声景与音效）' : '已开启雾钟夜雨声景与音效');
+      return nextMuted;
+    });
+  }, [minutes, showNotice]);
+
+  const applyFactionShifts = useCallback((shifts: Partial<FactionStandingRecord>) => {
+    setFactions((prev) => {
+      const next = { ...prev };
+      (Object.entries(shifts) as [WorldFactionId, number][]).forEach(([fid, delta]) => {
+        next[fid] = clampReputation(next[fid] + delta);
+      });
+      return next;
+    });
+  }, []);
+
+  const timeString = useMemo(() => formatNocturnalClock(day, minutes).fullLabel, [day, minutes]);
+  const timePhase = useMemo(() => getTimePhase(minutes).id, [minutes]);
+
+  const verifiedTargetIds = useMemo(
+    () =>
+      new Set(
+        Object.values(truthDrafts)
+          .filter((d) => d.status === 'verified' && d.verifiedTargetId)
+          .map((d) => d.verifiedTargetId as string)
+      ),
+    [truthDrafts]
+  );
+
+  const consistentLinkCount = useMemo(
+    () => Object.values(relationDrafts).filter((r) => r.status === 'consistent').length,
+    [relationDrafts]
+  );
+
+  const worldReactivityCtx = useMemo<WorldReactivityContext>(
+    () => ({
+      verifiedTargetIds,
+      consistentLinkCount,
+      factions,
+      attemptedRedChecks,
+      failedRedChecks,
+      worldScars,
+      timePhase,
+    }),
+    [
+      verifiedTargetIds,
+      consistentLinkCount,
+      factions,
+      attemptedRedChecks,
+      failedRedChecks,
+      worldScars,
+      timePhase,
+    ]
+  );
+
+  // Evaluate NPC attitudes across all districts (supports cross-district visitors & schedule tracker)
+  const npcAttitudes = useMemo<Record<string, NpcAttitudeResult>>(() => {
+    const rec: Record<string, NpcAttitudeResult> = {};
+    (Object.keys(CRPG_MAPS) as MapId[]).forEach((mId) => {
+      CRPG_MAPS[mId].entities.forEach((ent) => {
+        if (ent.kind === 'npc') {
+          rec[ent.id] = evaluateNpcAttitude(ent.id, worldReactivityCtx);
+        }
+      });
+    });
+    return rec;
+  }, [worldReactivityCtx]);
+
+  const activeAttitude = useMemo<NpcAttitudeResult | null>(
+    () => (activeEntityId ? npcAttitudes[activeEntityId] ?? null : null),
+    [activeEntityId, npcAttitudes]
+  );
+
+  const activeScheduleNote = useMemo<string | null>(() => {
+    if (!activeEntityId) return null;
+    const meta = SCHEDULED_NPC_META.find((m) => m.entityId === activeEntityId);
+    if (!meta) return null;
+    const resolved = resolveEntityScheduleSlot(
+      meta.entityId,
+      meta.homeMap,
+      timePhase,
+      unlockedMaps
+    );
+    return resolved.statusNote ?? null;
+  }, [activeEntityId, timePhase, unlockedMaps]);
+
+  const worldEchoes = useMemo(
+    () => buildWorldEchoes(worldReactivityCtx),
+    [worldReactivityCtx]
+  );
 
   const allTruthsVerified = useMemo(
     () => TRUTH_NODES.every((n) => truthDrafts[n.id].status === 'verified'),
     [truthDrafts]
   );
 
-  const verifiedLinksCount = useMemo(
-    () => Object.values(relationDrafts).filter((r) => r.status === 'consistent').length,
-    [relationDrafts]
+  const activeBranchQuests = useMemo(
+    () => BRANCH_QUESTS.filter((q) => verifiedTargetIds.has(q.triggerTargetId)),
+    [verifiedTargetIds]
+  );
+
+  const uncompletedBranchCount = useMemo(
+    () => activeBranchQuests.filter((q) => !completedBranchKeys.has(q.completeByKey)).length,
+    [activeBranchQuests, completedBranchKeys]
+  );
+
+  const pendingDossierPassages = useMemo(() => {
+    let count = 0;
+    DOSSIERS.forEach((d) => {
+      if (!collectedDossiers.has(d.id)) return;
+      d.passages.forEach((p) => {
+        if (!extractedPassages.has(p.id)) count++;
+      });
+    });
+    return count;
+  }, [collectedDossiers, extractedPassages]);
+
+  const unverifiedCanvasCount = useMemo(
+    () =>
+      [...unlockedTruths].filter((tid) => truthDrafts[tid].status !== 'verified').length +
+      Object.values(relationDrafts).filter((r) => r.status === 'stale' || r.status === 'conflict').length,
+    [unlockedTruths, truthDrafts, relationDrafts]
   );
 
   const unlockTruth = useCallback(
@@ -233,395 +434,585 @@ export default function App() {
         if (prev.has(tid)) return prev;
         const next = new Set(prev);
         next.add(tid);
-        showNotice(`新真相节点已触发：${TRUTH_MAP[tid].title}（可在真相图谱中推演）`);
+        const tDef = TRUTH_MAP[tid];
+        showNotice(`触发新真相节点：${tDef.caseCode} · ${tDef.title}`);
+        appendChronicle({
+          kind: 'branch',
+          text: `新真相节点已展开：${tDef.caseCode}「${tDef.title}」`,
+          detail: '请在地图中继续搜集资料或询问人物以获取线索，随后在「真相图谱」中填入线索并锁定分歧。',
+        });
         return next;
       });
     },
-    [showNotice]
+    [showNotice, appendChronicle]
   );
 
   const grantClues = useCallback(
-    (ids: number[]) => {
+    (ids: number[], silentLog = false) => {
       setCollectedClues((prev) => {
-        const newlyAdded: string[] = [];
+        const added: string[] = [];
         const next = new Set(prev);
         ids.forEach((id) => {
           if (!next.has(id) && CLUE_MAP[id]) {
             next.add(id);
-            newlyAdded.push(CLUE_MAP[id].name);
+            added.push(CLUE_MAP[id].name);
           }
         });
-        if (newlyAdded.length === 1) {
-          showNotice(`收录新线索：${newlyAdded[0]}`);
-        } else if (newlyAdded.length > 1) {
-          showNotice(`收录 ${newlyAdded.length} 条新线索：${newlyAdded.slice(0, 3).join('、')}${newlyAdded.length > 3 ? '…' : ''}`);
+        if (added.length > 0) {
+          showNotice(`获得线索：${added.join('、')}`);
+          if (!silentLog) {
+            appendChronicle({
+              kind: 'reward',
+              text: `收录线索：${added.join(' · ')}`,
+              detail: '已归入「真相图谱」右侧线索档案库，可用于推理与维护跨案关联。',
+            });
+          }
         }
         return next;
       });
     },
-    [showNotice]
+    [showNotice, appendChronicle]
   );
 
-  const beginChapter = useCallback(
-    (targetChapter: number) => {
-      if (chapterTimerRef.current) window.clearTimeout(chapterTimerRef.current);
-      setChapter(targetChapter);
-      setScene(0);
-      setIntroIdx(0);
-      setPendingSceneMove(null);
-      setPendingTruth2Advance(false);
-      setDialogueLocked(true);
-      setDialogueMode('intro');
+  const completeBranchQuestKey = useCallback(
+    (key: string) => {
+      if (completedBranchKeys.has(key)) return;
+      const quest = BRANCH_QUESTS.find((q) => q.completeByKey === key && verifiedTargetIds.has(q.triggerTargetId));
+      setCompletedBranchKeys((prev) => new Set(prev).add(key));
+      if (quest) {
+        playStampVerify();
+        setCoins((c) => c + quest.rewardCoins);
+        setTraitPoints((p) => p + 1);
+        if (quest.rewardClueId !== undefined) {
+          grantClues([quest.rewardClueId], true);
+        }
+        showNotice(`分歧任务完成：《${quest.title}》（+${quest.rewardCoins} 金币，+1 特质点）`);
+        appendChronicle({
+          kind: 'branch',
+          text: `分歧后续任务完成：《${quest.title}》`,
+          detail: `获得 +${quest.rewardCoins} 金币与 +1 角色特质点。你锁定的真相分歧正在改写雾钟镇的调查走向。`,
+        });
+      }
+    },
+    [completedBranchKeys, verifiedTargetIds, grantClues, showNotice, appendChronicle]
+  );
 
-      if (targetChapter === 1) {
-        unlockTruth(1);
+  const travelToMap = useCallback(
+    (target: MapId) => {
+      if (!unlockedMaps.has(target)) {
+        if (target === 'cellar') {
+          if (!unlockedTruths.has('TRUTH_0')) {
+            playErrorTone();
+            showNotice('出门前请先检查路沿「损毁的脚踏车」，触发第一份真相。');
+            return;
+          }
+        } else if (target === 'park') {
+          if (!unlockedTruths.has('TRUTH_1')) {
+            playErrorTone();
+            showNotice('请先在地库中与成员交谈或查看黑白电视机，触发「案卷 02」。');
+            return;
+          }
+        } else if (target === 'harbor') {
+          playErrorTone();
+          showNotice('通往雾海码头的暗渠尚未打开——请先破解公园的「下水道检修闸」。');
+          return;
+        }
       }
 
-      setChapterBanner({
-        title: CHAPTER_TITLES[targetChapter] ?? '雾钟档案',
-        sub: CHAPTER_SUBTITLES[targetChapter] ?? '案卷翻页',
+      playClick(560);
+      advanceTime(25);
+      setUnlockedMaps((prev) => new Set(prev).add(target));
+      setCurrentMap(target);
+      setPlayerPos(DISTRICT_BLUEPRINTS[target].spawn);
+      setActiveDialogueId(null);
+      setActiveEntityId(null);
+
+      const mDef = CRPG_MAPS[target];
+      appendChronicle({
+        kind: 'narration',
+        speaker: `抵达 · ${mDef.name}`,
+        text: mDef.atmosphere,
       });
+      setChronicleOpen(true);
 
-      chapterTimerRef.current = window.setTimeout(() => {
-        setChapterBanner(null);
-        const firstLine = STORIES[targetChapter]?.[0]?.intro[0] ?? '';
-        setSpeaker('旁白');
-        setLine(firstLine);
-        setIntroIdx(1);
-        if (targetChapter === 3) {
-          unlockTruth(3);
-        }
-      }, 1200);
+      if (target === 'cellar') unlockTruth(1);
+      if (target === 'park') unlockTruth(2);
+      if (target === 'harbor') unlockTruth(3);
     },
-    [unlockTruth]
+    [unlockedMaps, unlockedTruths, advanceTime, appendChronicle, showNotice, unlockTruth]
   );
 
-  const moveScene = useCallback(
-    (nextSceneIdx: number) => {
-      if (nextSceneIdx < 0 || nextSceneIdx >= STORIES[chapter].length) return;
-      if (chapter === 1 && scene === 0 && nextSceneIdx === 1) {
-        if (truthDrafts.TRUTH_1.status !== 'verified') {
-          playErrorTone();
-          showNotice('请先在「真相图谱」中核验「案卷 02：无名者的发展」，再观看电视新闻推进剧情。');
-          return;
-        }
-        if (!doneSpots.has('1-0-tv')) {
-          playErrorTone();
-          showNotice('请先点击地库中的「电视新闻」观看母亲演说。');
-          return;
-        }
-      }
-
-      setScene(nextSceneIdx);
-      setIntroIdx(1);
-      setDialogueLocked(true);
-      setDialogueMode('intro');
-      setPendingSceneMove(null);
-
-      const firstIntro = STORIES[chapter][nextSceneIdx]?.intro[0] ?? '';
-      setSpeaker('旁白');
-      setLine(firstIntro);
-      showNotice(`前往地点：${STORIES[chapter][nextSceneIdx].name}`);
-
-      if (chapter === 2 && nextSceneIdx === 1) {
-        unlockTruth(2);
-      }
-      if (chapter === 3 && nextSceneIdx === 0) {
-        unlockTruth(3);
-      }
-    },
-    [chapter, scene, truthDrafts.TRUTH_1.status, doneSpots, showNotice, unlockTruth]
+  const buildCurrentSnapshot = useCallback(
+    (): SavedCrpgSnapshot => ({
+      version: 3,
+      savedAt: Date.now(),
+      currentMap,
+      unlockedMaps: [...unlockedMaps],
+      playerPos,
+      day,
+      minutes,
+      coins,
+      traits,
+      traitPoints,
+      items,
+      ownedGearIds,
+      equippedGear,
+      activeThoughts,
+      factions,
+      collectedClues: [...collectedClues],
+      collectedDossiers: [...collectedDossiers],
+      extractedPassages: [...extractedPassages],
+      unlockedTruths: [...unlockedTruths],
+      truthDrafts,
+      relationDrafts,
+      rewardedTruths: [...rewardedTruths],
+      rewardedRelations: [...rewardedRelations],
+      interactedEntities: [...interactedEntities],
+      usedChoiceIds: [...usedChoiceIds],
+      completedBranchKeys: [...completedBranchKeys],
+      encounteredNpcs,
+      chronicle: chronicle.slice(-30),
+      failedWhiteChecks,
+      passedChecks: [...passedChecks],
+      attemptedRedChecks: [...attemptedRedChecks],
+      failedRedChecks: [...failedRedChecks],
+      worldScars,
+    }),
+    [
+      currentMap,
+      unlockedMaps,
+      playerPos,
+      day,
+      minutes,
+      coins,
+      traits,
+      traitPoints,
+      items,
+      ownedGearIds,
+      equippedGear,
+      activeThoughts,
+      factions,
+      collectedClues,
+      collectedDossiers,
+      extractedPassages,
+      unlockedTruths,
+      truthDrafts,
+      relationDrafts,
+      rewardedTruths,
+      rewardedRelations,
+      interactedEntities,
+      usedChoiceIds,
+      completedBranchKeys,
+      encounteredNpcs,
+      chronicle,
+      failedWhiteChecks,
+      passedChecks,
+      attemptedRedChecks,
+      failedRedChecks,
+      worldScars,
+    ]
   );
 
-  // Auto-save active investigation to browser localStorage
+  // Auto-save to slot 'auto' for GitHub Pages persistence
   useEffect(() => {
     if (!started) return;
-    try {
-      const snapshot: SavedGameSnapshot = {
-        chapter,
-        scene,
-        day,
-        minutes,
-        coins,
-        faction,
-        fatigue,
-        hunger,
-        thirst,
-        mood,
-        items,
-        investments,
-        collectedClues: [...collectedClues],
-        unlockedTruths: [...unlockedTruths],
-        truthDrafts,
-        relationDrafts,
-        rewardedTruths: [...rewardedTruths],
-        rewardedRelations: [...rewardedRelations],
-        doneSpots: [...doneSpots],
-        encounteredNpcs,
-        speaker,
-        line,
-        introIdx,
-        dialogueLocked,
-        dialogueMode,
-      };
-      window.localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot));
-      setSavedMeta({ chapter, clueCount: collectedClues.size });
-    } catch {
-      // Ignore storage quota or private-mode restrictions
-    }
-  }, [
-    started,
-    chapter,
-    scene,
-    day,
-    minutes,
-    coins,
-    faction,
-    fatigue,
-    hunger,
-    thirst,
-    mood,
-    items,
-    investments,
-    collectedClues,
-    unlockedTruths,
-    truthDrafts,
-    relationDrafts,
-    rewardedTruths,
-    rewardedRelations,
-    doneSpots,
-    encounteredNpcs,
-    speaker,
-    line,
-    introIdx,
-    dialogueLocked,
-    dialogueMode,
-  ]);
+    writeSaveSlot('auto', buildCurrentSnapshot());
+    setSaveSlots(readAllSaveSlots());
+  }, [started, buildCurrentSnapshot]);
 
-  const resumeSavedGame = () => {
-    const snap = loadSavedSnapshot();
-    if (!snap) {
-      startNewGame();
-      return;
-    }
-    playClick(600);
-    if (chapterTimerRef.current) window.clearTimeout(chapterTimerRef.current);
-    setSealedEnding(null);
-    setActiveWindow(null);
-    setChapterBanner(null);
-    setChapter(snap.chapter);
-    setScene(snap.scene);
-    setDay(snap.day);
-    setMinutes(snap.minutes);
-    setCoins(snap.coins);
-    setFaction(snap.faction);
-    setFatigue(snap.fatigue);
-    setHunger(snap.hunger);
-    setThirst(snap.thirst);
-    setMood(snap.mood);
-    setItems(snap.items || []);
-    setInvestments(snap.investments || { shop: 0, bar: 0 });
-    setCollectedClues(new Set(snap.collectedClues || []));
-    setUnlockedTruths(new Set(snap.unlockedTruths || []));
-    setTruthDrafts({ ...createInitialTruthDrafts(), ...snap.truthDrafts });
-    setRelationDrafts({ ...createInitialRelationDrafts(), ...snap.relationDrafts });
-    setRewardedTruths(new Set(snap.rewardedTruths || []));
-    setRewardedRelations(new Set(snap.rewardedRelations || []));
-    setDoneSpots(new Set(snap.doneSpots || []));
-    setEncounteredNpcs(snap.encounteredNpcs || {});
-    setSpeaker(snap.speaker || '旁白');
-    setLine(snap.line || STORIES[snap.chapter]?.[snap.scene]?.intro[0] || '');
-    setIntroIdx(snap.introIdx ?? 1);
-    setDialogueLocked(snap.dialogueLocked ?? false);
-    setDialogueMode(snap.dialogueMode ?? 'free');
-    setPendingSceneMove(null);
-    setPendingTruth2Advance(false);
-    setStarted(true);
-    showNotice('已恢复上次雾钟档案进度');
-  };
+  const applySnapshot = useCallback(
+    (snap: SavedCrpgSnapshot, label = '已恢复雾钟档案进度') => {
+      playClick(600);
+      setSealedEnding(null);
+      setActiveWindow(null);
+      setCurrentMap(snap.currentMap);
+      setUnlockedMaps(new Set(snap.unlockedMaps || ['yard']));
+      const savedPos = snap.playerPos;
+      const validGridPos =
+        savedPos && savedPos.x >= 0 && savedPos.x < 24 && savedPos.y >= 0 && savedPos.y < 24
+          ? savedPos
+          : DISTRICT_BLUEPRINTS[snap.currentMap].spawn;
+      setPlayerPos(validGridPos);
+      setDay(snap.day ?? 1);
+      setMinutes(snap.minutes ?? 1140);
+      setCoins(snap.coins ?? 8);
+      setTraits(snap.traits || { order: 2, doubt: 2, economy: 2, innovation: 2 });
+      setTraitPoints(snap.traitPoints ?? 0);
+      setItems(snap.items || ['雾钟档案簿']);
+      setOwnedGearIds(snap.ownedGearIds || [...INITIAL_OWNED_GEAR_IDS]);
+      setEquippedGear(snap.equippedGear || { ...INITIAL_EQUIPPED_GEAR });
+      setActiveThoughts(snap.activeThoughts || ['th_rain_wolf']);
+      setFactions(snap.factions || { ...INITIAL_FACTION_STANDINGS });
+      setCollectedClues(new Set(snap.collectedClues || []));
+      setCollectedDossiers(new Set(snap.collectedDossiers || []));
+      setExtractedPassages(new Set(snap.extractedPassages || []));
+      setUnlockedTruths(new Set(snap.unlockedTruths || []));
+      setTruthDrafts({ ...createInitialTruthDrafts(), ...snap.truthDrafts });
+      setRelationDrafts({ ...createInitialRelationDrafts(), ...snap.relationDrafts });
+      setRewardedTruths(new Set(snap.rewardedTruths || []));
+      setRewardedRelations(new Set(snap.rewardedRelations || []));
+      setInteractedEntities(new Set(snap.interactedEntities || []));
+      setUsedChoiceIds(new Set(snap.usedChoiceIds || []));
+      setCompletedBranchKeys(new Set(snap.completedBranchKeys || []));
+      setEncounteredNpcs(snap.encounteredNpcs || {});
+      setFailedWhiteChecks(snap.failedWhiteChecks || {});
+      setPassedChecks(new Set(snap.passedChecks || []));
+      setAttemptedRedChecks(new Set(snap.attemptedRedChecks || []));
+      setFailedRedChecks(new Set(snap.failedRedChecks || []));
+      setWorldScars(snap.worldScars || []);
+      setChronicle(snap.chronicle || []);
+      setActiveDialogueId(null);
+      setActiveEntityId(null);
+      setChronicleOpen(false);
+      setStarted(true);
+      if (!audioMuted) {
+        setAmbienceEnabled(true, getTimePhase(snap.minutes ?? 1140).rainIntensity);
+      }
+      showNotice(label);
+    },
+    [audioMuted, showNotice]
+  );
 
   const startNewGame = () => {
     playClick(600);
-    if (chapterTimerRef.current) window.clearTimeout(chapterTimerRef.current);
-    try {
-      window.localStorage.removeItem(SAVE_KEY);
-    } catch {
-      // ignore
+    if (!audioMuted) {
+      setAmbienceEnabled(true, getTimePhase(1140).rainIntensity);
     }
     setStarted(true);
     setSealedEnding(null);
     setActiveWindow(null);
-    setChapter(0);
-    setScene(0);
+    setCurrentMap('yard');
+    setUnlockedMaps(new Set(['yard']));
+    setPlayerPos(DISTRICT_BLUEPRINTS.yard.spawn);
     setDay(1);
-    setMinutes(420);
+    setMinutes(1140);
     setCoins(8);
-    setFaction('doubt');
-    setFatigue(18);
-    setHunger(24);
-    setThirst(18);
-    setMood(64);
-    setItems([]);
-    setInvestments({ shop: 0, bar: 0 });
+    setTraits({ order: 2, doubt: 2, economy: 2, innovation: 2 });
+    setTraitPoints(1);
+    setItems(['雾钟档案簿']);
+    setOwnedGearIds([...INITIAL_OWNED_GEAR_IDS]);
+    setEquippedGear({ ...INITIAL_EQUIPPED_GEAR });
+    setActiveThoughts(['th_rain_wolf']);
+    setFactions({ ...INITIAL_FACTION_STANDINGS });
     setCollectedClues(new Set());
+    setCollectedDossiers(new Set());
+    setExtractedPassages(new Set());
     setUnlockedTruths(new Set());
     setTruthDrafts(createInitialTruthDrafts());
     setRelationDrafts(createInitialRelationDrafts());
     setRewardedTruths(new Set());
     setRewardedRelations(new Set());
-    setDoneSpots(new Set());
+    setInteractedEntities(new Set());
+    setUsedChoiceIds(new Set());
+    setCompletedBranchKeys(new Set());
     setEncounteredNpcs({});
-    setPendingSceneMove(null);
-    setPendingTruth2Advance(false);
-    setChapterBanner(null);
-    setDialogueLocked(true);
-    setDialogueMode('intro');
-    setSpeaker('旁白');
-    setLine(STORIES[0][0].intro[0]);
-    setIntroIdx(1);
+    setFailedWhiteChecks({});
+    setPassedChecks(new Set());
+    setAttemptedRedChecks(new Set());
+    setFailedRedChecks(new Set());
+    setWorldScars([]);
+    setActiveDialogueId(null);
+    setActiveEntityId(null);
+    setChronicle([
+      makeEntry({
+        kind: 'narration',
+        speaker: '序幕 · 雾钟镇夜行',
+        text: '细雨打湿了北巷的石板路。你刚准备骑车前往无名者地库，却发现脚踏车蹊跷地歪倒在路沿，公用电话亭正响个不停。',
+      }),
+      makeEntry({
+        kind: 'inner',
+        trait: 'doubt',
+        text: '先走近检查「损毁的脚踏车」触发第一份真相，再搜集院落里的「资料」并询问邻居与好友。随后打开真相图谱锁定你的判断——随着夜晚推移，涉案人物会按全城日程跨区行动。',
+      }),
+    ]);
+    setChronicleOpen(true);
   };
 
-  const continueDialogue = useCallback(() => {
-    if (!started || activeWindow || chapterBanner || sealedEnding) return;
-    playClick(460);
+  const resumeSavedGame = () => {
+    const latest = getLatestSaveSnapshot();
+    if (!latest) {
+      startNewGame();
+      return;
+    }
+    applySnapshot(latest.snapshot, '已恢复最近一次雾钟档案进度');
+  };
 
-    if (dialogueMode === 'interaction') {
-      setDialogueLocked(false);
-      setDialogueMode('free');
-      if (pendingTruth2Advance) {
-        setPendingTruth2Advance(false);
-        moveScene(1);
+  // Enter a dialogue node and pop open the contextual dialogue drawer (with Phase 3 World Echo reactions & consequences)
+  const enterDialogueNode = useCallback(
+    (nodeId: string, approachEntityId?: string) => {
+      const node: DialogueNode | undefined = DIALOGUE_NODES[nodeId];
+      if (!node) return;
+      setActiveDialogueId(nodeId);
+      setChronicleOpen(true);
+      advanceTime(8 + (node.advanceMinutes ?? 0));
+
+      const additions: Omit<ChronicleEntry, 'id'>[] = [];
+
+      // If initiating dialogue with a reactive NPC whose attitude shifted, log their live Truth-echo reaction first
+      if (approachEntityId) {
+        const att = evaluateNpcAttitude(approachEntityId, worldReactivityCtx);
+        if (att.echoQuote) {
+          additions.push({
+            kind: 'narration',
+            speaker: `${node.speaker} · 态度回响（${att.label}）`,
+            text: att.echoQuote,
+          });
+        }
+      }
+
+      additions.push({ kind: 'speech', speaker: node.speaker, text: node.text });
+
+      if (node.innerVoice) {
+        additions.push({
+          kind: 'inner',
+          trait: node.innerVoice.trait,
+          text: node.innerVoice.text,
+        });
+      }
+
+      if (node.factionShifts) {
+        applyFactionShifts(node.factionShifts);
+        const shiftText = (Object.entries(node.factionShifts) as [WorldFactionId, number][])
+          .map(([fid, d]) => `${getFactionName(fid)} ${d > 0 ? `+${d}` : d}`)
+          .join(' · ');
+        additions.push({
+          kind: 'reward',
+          text: `阵营局势变动：${shiftText}`,
+        });
+      }
+
+      if (node.scarNote) {
+        setWorldScars((prev) => (prev.includes(node.scarNote!) ? prev : [...prev, node.scarNote!]));
+        additions.push({
+          kind: 'branch',
+          text: `不可逆印记已刻入雾钟档案：${node.scarNote}`,
+          detail: '这次红检定结果已永久改变涉事人物的态度与你的调查档案。',
+        });
+      }
+
+      appendChronicle(...additions);
+
+      if (node.npcName) {
+        setEncounteredNpcs((prev) => ({ ...prev, [node.npcName!]: node.text }));
+      }
+      if (node.unlockTruth !== undefined) {
+        unlockTruth(node.unlockTruth);
+      }
+      if (node.grantClues && node.grantClues.length > 0) {
+        grantClues(node.grantClues);
+      }
+      if (node.grantCoins) {
+        setCoins((c) => c + node.grantCoins!);
+      }
+      if (node.unlockMap) {
+        const mId = node.unlockMap;
+        setUnlockedMaps((prev) => new Set(prev).add(mId));
+        showNotice(`已打通前往「${CRPG_MAPS[mId].name}」的路线！`);
+      }
+      if (node.completeBranchKey) {
+        completeBranchQuestKey(node.completeBranchKey);
+      }
+    },
+    [
+      advanceTime,
+      worldReactivityCtx,
+      applyFactionShifts,
+      appendChronicle,
+      unlockTruth,
+      grantClues,
+      showNotice,
+      completeBranchQuestKey,
+    ]
+  );
+
+  // Clicking / walking up to an entity on the Isometric CRPG Map
+  const handleInteractEntity = useCallback(
+    (entity: MapEntityDef) => {
+      playClick(540);
+      setInteractedEntities((prev) => new Set(prev).add(entity.id));
+
+      if (entity.kind === 'portal' && entity.targetMap) {
+        travelToMap(entity.targetMap);
         return;
       }
-      if (pendingSceneMove !== null) {
-        const target = pendingSceneMove;
-        setPendingSceneMove(null);
-        moveScene(target);
-      }
-      return;
-    }
 
-    const lines = STORIES[chapter][scene].intro;
-    if (introIdx < lines.length) {
-      setSpeaker('旁白');
-      setLine(lines[introIdx]);
-      setIntroIdx(introIdx + 1);
-      advanceTime(5);
-      if (introIdx === lines.length - 1) {
-        if (chapter === 2 && scene === 1) unlockTruth(2);
-        if (chapter === 3 && scene === 0) unlockTruth(3);
-      }
-    } else {
-      setDialogueLocked(false);
-      setDialogueMode('free');
-      setSpeaker('旁白');
-      setLine('点击场景中的高亮地点或人物进行勘查，随时可打开「真相图谱」整理线索。');
-    }
-  }, [
-    started,
-    activeWindow,
-    chapterBanner,
-    sealedEnding,
-    dialogueMode,
-    pendingTruth2Advance,
-    pendingSceneMove,
-    chapter,
-    scene,
-    introIdx,
-    moveScene,
-    advanceTime,
-    unlockTruth,
-  ]);
-
-  // Keyboard shortcuts
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (activeWindow) {
-          setActiveWindow(null);
+      if (entity.kind === 'dossier' && entity.dossierId) {
+        const dos = DOSSIER_MAP[entity.dossierId];
+        if (!dos) return;
+        playPaperRustle();
+        const alreadyOwned = collectedDossiers.has(dos.id);
+        if (!alreadyOwned) {
+          setCollectedDossiers((prev) => new Set(prev).add(dos.id));
+          showNotice(`拾取档案资料：《${dos.title}》`);
+          appendChronicle({
+            kind: 'reward',
+            text: `收集资料：《${dos.title}》（${dos.code}）`,
+            detail: '已打开资料检视台——点击高亮段落即可从中提取关键线索。',
+          });
         }
-      } else if (
-        (e.key === ' ' || e.key === 'Enter') &&
-        started &&
-        !activeWindow &&
-        !chapterBanner &&
-        !sealedEnding &&
-        dialogueLocked
-      ) {
-        if ((e.target as HTMLElement)?.tagName === 'BUTTON') return;
-        e.preventDefault();
-        continueDialogue();
+        setInspectDossierId(dos.id);
+        setActiveWindow('dossiers');
+        return;
       }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [started, activeWindow, chapterBanner, sealedEnding, dialogueLocked, continueDialogue]);
 
-  const handleSpotClick = (spot: SpotDef) => {
-    if (dialogueLocked) return;
-    playClick(540);
+      if (entity.dialogueId) {
+        setActiveEntityId(entity.id);
+        enterDialogueNode(entity.dialogueId, entity.kind === 'npc' ? entity.id : undefined);
+      }
+    },
+    [travelToMap, collectedDossiers, showNotice, appendChronicle, enterDialogueNode]
+  );
 
-    if (spot.special === 'tv-news' && truthDrafts.TRUTH_1.status !== 'verified') {
-      playErrorTone();
-      showNotice('先打开「真相图谱」核验「案卷 02：无名者的发展」，电视演说风波才会触发。');
-      return;
-    }
+  // Selecting a branching choice in the contextual CRPG Dialogue Drawer (Phase 3: Red/White Checks + Multi-Solutions)
+  const handleSelectChoice = useCallback(
+    (choice: DialogueChoice, effectiveDifficulty?: number) => {
+      if (choice.costCoins) {
+        if (coins < choice.costCoins) {
+          playErrorTone();
+          showNotice(`金币不足，该交涉需要 ${choice.costCoins} 金币。`);
+          return;
+        }
+        setCoins((c) => c - choice.costCoins!);
+        appendChronicle({
+          kind: 'reward',
+          text: `支付交涉筹码：-${choice.costCoins} 金币`,
+        });
+      }
 
-    if (spot.special === 'puzzle') {
-      setActiveWindow('sewer-puzzle');
-      return;
-    }
+      playClick(500);
+      setUsedChoiceIds((prev) => new Set(prev).add(choice.id));
 
-    if (spot.special === 'advance-truth3') {
-      beginChapter(2);
-      return;
-    }
+      if (choice.grantCoins) {
+        setCoins((c) => c + choice.grantCoins!);
+      }
+      if (choice.factionShifts) {
+        applyFactionShifts(choice.factionShifts);
+      }
+      if (choice.unlockMap) {
+        const mId = choice.unlockMap;
+        setUnlockedMaps((prev) => new Set(prev).add(mId));
+        showNotice(`已打通前往「${CRPG_MAPS[mId].name}」的路线！`);
+      }
+      if (choice.grantClues && choice.grantClues.length > 0) {
+        grantClues(choice.grantClues);
+      }
+      if (choice.unlockTruth !== undefined) {
+        unlockTruth(choice.unlockTruth);
+      }
+      if (choice.completeBranchKey) {
+        completeBranchQuestKey(choice.completeBranchKey);
+      }
 
-    if (spot.special === 'finish-check') {
-      setActiveWindow('canvas');
-      return;
-    }
+      if (choice.check) {
+        playDiceRoll();
+        const d1 = 1 + Math.floor(Math.random() * 6);
+        const d2 = 1 + Math.floor(Math.random() * 6);
+        const bonus = traitSummary.effective[choice.check.trait];
+        const diff = effectiveDifficulty ?? choice.check.difficulty;
+        const total = d1 + d2 + bonus;
+        const passed = total >= diff;
+        const tDef = TRAITS[choice.check.trait];
+        const kindLabel = choice.check.kind === 'red' ? '红检定' : '白检定';
+        const skillTag = choice.check.skillName ? ` · ${choice.check.skillName}` : '';
 
-    advanceTime(15);
-    setSpeaker(spot.speaker || '旁白');
-    setLine(spot.text);
-    setDialogueLocked(true);
-    setDialogueMode('interaction');
+        if (choice.check.kind === 'red') {
+          setAttemptedRedChecks((prev) => new Set(prev).add(choice.id));
+          if (!passed) {
+            setFailedRedChecks((prev) => new Set(prev).add(choice.id));
+          } else {
+            setPassedChecks((prev) => new Set(prev).add(choice.id));
+          }
+        } else {
+          if (passed) {
+            setPassedChecks((prev) => new Set(prev).add(choice.id));
+            setFailedWhiteChecks((prev) => {
+              const next = { ...prev };
+              delete next[choice.id];
+              return next;
+            });
+          } else {
+            setFailedWhiteChecks((prev) => ({ ...prev, [choice.id]: bonus }));
+          }
+        }
 
-    if (spot.npc) {
-      setEncounteredNpcs((prev) => ({ ...prev, [spot.npc!]: spot.text }));
-    }
+        if (passed) {
+          playStampVerify();
+        } else {
+          playErrorTone();
+        }
 
-    const updatedDone = new Set(doneSpots);
-    updatedDone.add(spot.id);
-    setDoneSpots(updatedDone);
+        appendChronicle({
+          kind: 'roll',
+          text: `${kindLabel}${skillTag} 2d6 [${d1}+${d2}] + ${tDef.name} ${bonus} = ${total} / 难度 ${diff}`,
+          detail: passed
+            ? '检定成功'
+            : choice.check.kind === 'red'
+            ? '红检定失败（不可逆）'
+            : '白检定暂锁',
+        });
 
-    if (spot.rewardTruth !== undefined) {
-      unlockTruth(spot.rewardTruth);
-    }
-    if (spot.rewardClues && spot.rewardClues.length > 0) {
-      grantClues(spot.rewardClues);
-    }
+        enterDialogueNode(passed ? choice.check.successNodeId : choice.check.failNodeId);
+        return;
+      }
 
-    if (spot.special === 'ride-bike' && chapter === 0 && scene === 0) {
-      setPendingSceneMove(1);
-    } else if (spot.id === '0-1-bike' && chapter === 0 && scene === 1) {
-      setPendingSceneMove(2);
-    } else if (spot.special === 'tv-news' && chapter === 1 && scene === 0) {
-      setPendingTruth2Advance(true);
-    } else if (spot.id === '2-0-board' && chapter === 2 && scene === 0) {
-      setPendingSceneMove(1);
-    } else if (
-      chapter === 1 &&
-      scene === 1 &&
-      STORIES[1][1].spots.every((s) => updatedDone.has(s.id))
-    ) {
-      setPendingSceneMove(2);
-    }
+      if (choice.openModal === 'canvas') {
+        setActiveDialogueId(null);
+        setActiveEntityId(null);
+        setChronicleOpen(false);
+        setActiveWindow('canvas');
+        return;
+      }
+
+      if (choice.openModal === 'sewer-puzzle') {
+        setActiveDialogueId(null);
+        setActiveEntityId(null);
+        setChronicleOpen(false);
+        setActiveWindow('sewer-puzzle');
+        return;
+      }
+
+      if (choice.nextNodeId) {
+        enterDialogueNode(choice.nextNodeId);
+        return;
+      }
+
+      if (choice.endConversation) {
+        setActiveDialogueId(null);
+        setActiveEntityId(null);
+        setChronicleOpen(false);
+      }
+    },
+    [
+      coins,
+      traitSummary.effective,
+      applyFactionShifts,
+      grantClues,
+      unlockTruth,
+      completeBranchQuestKey,
+      showNotice,
+      appendChronicle,
+      enterDialogueNode,
+    ]
+  );
+
+  // Extracting a clue from a collected Dossier passage
+  const handleExtractPassage = (dossierId: string, passageId: string, clueId: number) => {
+    if (extractedPassages.has(passageId)) return;
+    playPaperRustle();
+    playStampVerify();
+    setExtractedPassages((prev) => new Set(prev).add(passageId));
+    const dos = DOSSIER_MAP[dossierId];
+    const clue = CLUE_MAP[clueId];
+    grantClues([clueId], true);
+    appendChronicle({
+      kind: 'reward',
+      text: `从《${dos?.title ?? '资料'}》提取线索：「${clue?.name ?? ''}」`,
+      detail: clue?.summary,
+    });
   };
 
   // =====================================================================
-  // ROOTTREES TRUTH TREE HANDLERS (包括多真相联动与关系维护)
+  // TRUTH CANVAS HANDLERS (Preserved + Triggers Divergent Branch Quests!)
   // =====================================================================
 
   const markConnectedRelationsStale = useCallback((truthId: TruthId) => {
@@ -645,12 +1036,7 @@ export default function App() {
   const handleSelectTarget = (truthId: TruthId, targetId: string | null) => {
     setTruthDrafts((prev) => ({
       ...prev,
-      [truthId]: {
-        ...prev[truthId],
-        targetId,
-        status: 'unverified',
-        feedback: '',
-      },
+      [truthId]: { ...prev[truthId], targetId, status: 'unverified', feedback: '' },
     }));
   };
 
@@ -661,12 +1047,7 @@ export default function App() {
       slots[slotIndex] = clueId;
       return {
         ...prev,
-        [truthId]: {
-          ...prev[truthId],
-          clueSlots: slots,
-          status: 'unverified',
-          feedback: '',
-        },
+        [truthId]: { ...prev[truthId], clueSlots: slots, status: 'unverified', feedback: '' },
       };
     });
   };
@@ -685,40 +1066,49 @@ export default function App() {
     }
 
     playStampVerify();
-    const nextDraft: TruthDraftState = {
-      ...draft,
-      status: 'verified',
-      feedback: result.feedback,
-      verifiedTargetId: result.target.id,
-    };
+    const target = result.target;
+    const branchQuest = BRANCH_QUESTS.find((q) => q.triggerTargetId === target.id);
 
-    setTruthDrafts((prev) => ({ ...prev, [truthId]: nextDraft }));
-    setFaction(result.target.factionShift);
+    setTruthDrafts((prev) => ({
+      ...prev,
+      [truthId]: {
+        ...draft,
+        status: 'verified',
+        feedback: branchQuest
+          ? `${result.feedback} 【已触发后续分歧任务：《${branchQuest.title}》】`
+          : result.feedback,
+        verifiedTargetId: target.id,
+      },
+    }));
 
-    // Grant first-time verification Gold bonus
+    // Unlock downstream CRPG districts smoothly when key Truths lock
+    if (truthId === 'TRUTH_0') {
+      setUnlockedMaps((prev) => new Set(prev).add('cellar'));
+    } else if (truthId === 'TRUTH_1') {
+      setUnlockedMaps((prev) => new Set(prev).add('park'));
+    }
+
     if (!rewardedTruths.has(truthId)) {
       setRewardedTruths((prev) => new Set(prev).add(truthId));
       setCoins((c) => c + 4);
+      setTraitPoints((p) => p + 1);
     }
 
-    // Chapter progression triggers
-    const truthChapter = TRUTH_MAP[truthId].chapter;
-    if (truthChapter === 0 && chapter === 0) {
-      showNotice(`案卷 01 已归档（+4 金币）！即将前往第二卷：无名者的发展`);
-      setTimeout(() => {
-        setActiveWindow(null);
-        beginChapter(1);
-      }, 950);
-    } else if (truthChapter === 1 && chapter === 1) {
-      showNotice(`案卷 02 已归档（+4 金币）！现在可以返回地库点击「电视新闻」推进剧情，或先维护「案卷01↔02」联动。`);
-    } else if (truthChapter === 2 && chapter === 2) {
-      showNotice(`案卷 03 已归档（+4 金币）！即将进入终章：谁举报了无名者？`);
-      setTimeout(() => {
-        setActiveWindow(null);
-        beginChapter(3);
-      }, 1050);
-    } else if (truthChapter === 3) {
-      showNotice(`案卷 04 已归档！请在图谱中维护多真相联动关系，随时可点击右上角「封存终局档案」。`);
+    // Apply four-faction reputation shift immediately when Truth target locks
+    const shifts = TRUTH_TARGET_FACTION_SHIFTS[target.id];
+    if (shifts) {
+      applyFactionShifts(shifts);
+    }
+
+    if (branchQuest) {
+      showNotice(`分歧已锁定！触发后续任务：《${branchQuest.title}》`);
+      appendChronicle({
+        kind: 'branch',
+        text: `真相分歧锁定（${TRUTH_MAP[truthId].caseCode} → ${target.label}）`,
+        detail: `触发专属后续任务《${branchQuest.title}》：${branchQuest.objective}。`,
+      });
+    } else {
+      showNotice(`${TRUTH_MAP[truthId].caseCode} 已核验归档！可在图谱中维护多真相联动关系。`);
     }
   };
 
@@ -728,59 +1118,86 @@ export default function App() {
       [truthId]: {
         ...prev[truthId],
         status: 'unverified',
-        feedback: '案卷已重开：修改结论或线索后请重新核验，并留意相连关系的维护状态。',
+        feedback: '案卷已重开：改选不同结论对象后，后续分歧任务与相连关联也会随之改变。',
       },
     }));
     markConnectedRelationsStale(truthId);
   };
 
   const handleVerifyAll = () => {
-    let newlyVerified = 0;
+    const nextDrafts = { ...truthDrafts };
+    const newlyVerifiedNodes: { id: TruthId; targetId: string }[] = [];
     let failedCount = 0;
-    let triggerAdvanceChapter: number | null = null;
+    const triggeredQuests: string[] = [];
 
-    setTruthDrafts((prev) => {
-      const next = { ...prev };
-      TRUTH_NODES.forEach((node) => {
-        if (!unlockedTruths.has(node.id)) return;
-        const d = prev[node.id];
-        if (d.status === 'verified') return;
-        if (!d.targetId && d.clueSlots.every((c) => c === null)) return;
-        const res = validateTruthDraft(node.id, d);
-        if (res.ok && res.target) {
-          newlyVerified++;
-          next[node.id] = {
-            ...d,
-            status: 'verified',
-            feedback: res.feedback,
-            verifiedTargetId: res.target.id,
-          };
-          if (node.chapter === chapter && (chapter === 0 || chapter === 2)) {
-            triggerAdvanceChapter = chapter + 1;
-          }
-        } else {
-          failedCount++;
-          next[node.id] = { ...d, status: 'error', feedback: res.feedback };
-        }
-      });
-      return next;
+    TRUTH_NODES.forEach((node) => {
+      if (!unlockedTruths.has(node.id)) return;
+      const d = truthDrafts[node.id];
+      if (d.status === 'verified') return;
+      if (!d.targetId && d.clueSlots.every((c) => c === null)) return;
+      const res = validateTruthDraft(node.id, d);
+      if (res.ok && res.target) {
+        newlyVerifiedNodes.push({ id: node.id, targetId: res.target.id });
+        const bq = BRANCH_QUESTS.find((q) => q.triggerTargetId === res.target!.id);
+        if (bq) triggeredQuests.push(bq.title);
+        nextDrafts[node.id] = {
+          ...d,
+          status: 'verified',
+          feedback: bq ? `${res.feedback} 【已触发分歧任务：《${bq.title}》】` : res.feedback,
+          verifiedTargetId: res.target.id,
+        };
+      } else {
+        failedCount++;
+        nextDrafts[node.id] = { ...d, status: 'error', feedback: res.feedback };
+      }
     });
 
-    if (newlyVerified > 0) {
+    if (newlyVerifiedNodes.length > 0 || failedCount > 0) {
+      setTruthDrafts(nextDrafts);
+    }
+
+    if (newlyVerifiedNodes.length > 0) {
       playStampVerify();
-      showNotice(`批量核验完成：${newlyVerified} 份真相归档${failedCount ? `，${failedCount} 份仍需修正` : ''}。`);
-      if (triggerAdvanceChapter !== null) {
-        const nextChap = triggerAdvanceChapter;
-        setTimeout(() => {
-          setActiveWindow(null);
-          beginChapter(nextChap);
-        }, 1000);
+      let bonusCoins = 0;
+      let bonusTraitPts = 0;
+      const newRewarded = new Set(rewardedTruths);
+      const unlockTargets: MapId[] = [];
+
+      newlyVerifiedNodes.forEach(({ id, targetId }) => {
+        if (id === 'TRUTH_0') unlockTargets.push('cellar');
+        if (id === 'TRUTH_1') unlockTargets.push('park');
+        if (!newRewarded.has(id)) {
+          newRewarded.add(id);
+          bonusCoins += 4;
+          bonusTraitPts += 1;
+        }
+        const shifts = TRUTH_TARGET_FACTION_SHIFTS[targetId];
+        if (shifts) applyFactionShifts(shifts);
+      });
+
+      if (unlockTargets.length > 0) {
+        setUnlockedMaps((prev) => {
+          const next = new Set(prev);
+          unlockTargets.forEach((m) => next.add(m));
+          return next;
+        });
       }
+      if (bonusCoins > 0) {
+        setRewardedTruths(newRewarded);
+        setCoins((c) => c + bonusCoins);
+        setTraitPoints((p) => p + bonusTraitPts);
+      }
+
+      showNotice(
+        `批量核验归档 ${newlyVerifiedNodes.length} 份真相${
+          triggeredQuests.length ? `，触发分歧任务：《${triggeredQuests.join('》《')}》` : ''
+        }`
+      );
     } else if (failedCount > 0) {
       playErrorTone();
-      showNotice(`有 ${failedCount} 份已填案卷存在证据不匹配，请查看卡片内的红色批注。`);
+      showNotice(`有 ${failedCount} 份案卷证据不匹配，请查看卡片内的红色批注。`);
     } else {
-      playClick(400);
+      playClick(420);
       showNotice('当前没有待核验的已填案卷。');
     }
   };
@@ -814,7 +1231,7 @@ export default function App() {
       if (!rewardedRelations.has(linkId)) {
         setRewardedRelations((prev) => new Set(prev).add(linkId));
         setCoins((c) => c + 2);
-        showNotice(`关联「${linkDef.title}」已稳固（+2 金币）！`);
+        showNotice(`关联「${linkDef.title}」已闭环稳固（+2 金币）！`);
       } else {
         showNotice(`关联「${linkDef.title}」校验通过！`);
       }
@@ -824,11 +1241,7 @@ export default function App() {
 
     setRelationDrafts((prev) => ({
       ...prev,
-      [linkId]: {
-        ...prev[linkId],
-        status: res.status,
-        feedback: res.feedback,
-      },
+      [linkId]: { ...prev[linkId], status: res.status, feedback: res.feedback },
     }));
   };
 
@@ -844,394 +1257,386 @@ export default function App() {
     setSealedEnding(ending);
   };
 
-  // Current objective summary for the right-side HUD box
-  const objectiveSummary = useMemo(() => {
-    if (!started) return null;
-    const tid = `TRUTH_${chapter}` as TruthId;
-    const tDef = TRUTH_MAP[tid];
-    const tDraft = truthDrafts[tid];
-    const unlocked = unlockedTruths.has(tid);
-    const chapterClues = Object.values(CLUE_MAP).filter((c) => c.chapter === chapter);
-    const gotCount = chapterClues.filter((c) => collectedClues.has(c.id)).length;
-
-    let note = '探索当前场景中的热点以收集线索。';
-    if (!unlocked && chapter === 0) {
-      note = scene === 0 ? '先接听电话或直接骑上脚踏车出发。' : '点击检查倒在路边的脚踏车，触发首份真相。';
-    } else if (tDraft.status !== 'verified') {
-      note =
-        gotCount >= 2
-          ? `已收集 ${gotCount} 条本章线索，可打开「真相图谱」填写对象与线索并核验。`
-          : `继续勘查场景收集线索（当前 ${gotCount}/${chapterClues.length}）。`;
-    } else if (chapter === 1 && scene === 0) {
-      note = '案卷 02 已归档！点击地库中的「电视新闻」推进演说事件。';
-    } else if (chapter === 3) {
-      note = '四份真相已核验完毕！打开「真相图谱」维护跨案卷关系并封存终局。';
-    }
-
-    return {
-      title: tDef.title,
-      caseCode: tDef.caseCode,
-      steps: [
-        { label: `触发 ${tDef.caseCode}`, done: unlocked },
-        { label: `收录线索 (${gotCount}/${chapterClues.length})`, done: gotCount >= 2 },
-        { label: `图谱核验真相`, done: tDraft.status === 'verified' },
-      ],
-      note,
+  // Escape closes active modal or contextual dialogue drawer; M toggles Truth Canvas
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'Escape') {
+        if (activeWindow) {
+          setActiveWindow(null);
+        } else if (chronicleOpen || activeDialogueId) {
+          setChronicleOpen(false);
+          setActiveDialogueId(null);
+          setActiveEntityId(null);
+        }
+      } else if (e.key.toLowerCase() === 'm' && started && !sealedEnding) {
+        e.preventDefault();
+        playClick(600);
+        setChronicleOpen(false);
+        setActiveWindow((prev) => (prev === 'canvas' ? null : 'canvas'));
+      }
     };
-  }, [started, chapter, scene, truthDrafts, unlockedTruths, collectedClues]);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [activeWindow, chronicleOpen, activeDialogueId, started, sealedEnding]);
 
-  const unverifiedUnlockedCount = useMemo(
-    () =>
-      [...unlockedTruths].filter((tid) => truthDrafts[tid].status !== 'verified').length +
-      Object.values(relationDrafts).filter((r) => r.status === 'stale' || r.status === 'conflict').length,
-    [unlockedTruths, truthDrafts, relationDrafts]
-  );
+  const activeNode = activeDialogueId ? DIALOGUE_NODES[activeDialogueId] ?? null : null;
 
   return (
-    <div className="w-screen h-screen bg-[#1d1c18] flex items-center justify-center overflow-hidden p-0 sm:p-2 md:p-3">
-      {/* Main Archival Game Stage */}
-      <div className="relative w-full h-full max-w-[1600px] max-h-[940px] bg-[#e9e2d3] border-4 sm:border-[6px] border-[#211f1a] shadow-[0_0_0_1px_#807868,0_20px_60px_rgba(0,0,0,0.65)] overflow-hidden flex flex-col">
-        {/* Background Atmospheric World */}
-        <div className="absolute inset-0 bg-gradient-to-b from-[#d1cabb] via-[#eee8dc] to-[#c6bcaa] archival-hatch pointer-events-none">
-          {/* Sky */}
-          <div className="absolute inset-x-0 top-0 h-[61%] bg-gradient-to-b from-[#bbb5a9] to-[#dad3c5]" />
-          {/* Skyline Horizon */}
-          <div
-            className="absolute -left-[4%] -right-[4%] bottom-[35%] h-[25%] opacity-80"
-            style={{
-              background: 'repeating-linear-gradient(90deg, #979081 0 2px, transparent 2px 130px)',
-              clipPath:
-                'polygon(0 100%,0 52%,14% 45%,14% 25%,22% 25%,22% 54%,38% 54%,38% 8%,48% 8%,48% 60%,64% 60%,64% 32%,76% 32%,76% 5%,86% 5%,86% 61%,100% 44%,100% 100%)',
-            }}
-          />
-          {/* Cobblestone Perspective Street */}
-          <div
-            className="absolute -left-[10%] -right-[10%] -bottom-[18%] h-[61%] bg-[#aaa18e] border-t-[3px] border-[#49463e]"
-            style={{ transform: 'perspective(420px) rotateX(9deg)' }}
-          >
-            <div
-              className="absolute inset-0"
-              style={{
-                background:
-                  'repeating-linear-gradient(0deg, transparent 0 44px, rgba(77,72,61,0.25) 45px, rgba(77,72,61,0.25) 47px)',
-              }}
-            />
-          </div>
-        </div>
+    <div className="w-screen h-screen bg-[#0c1015] flex flex-col overflow-hidden">
+      {/* Top Bar Contract: 1-line Brand — 4 Single-Line District Links — 1 Primary Action */}
+      <header className="shrink-0 h-13 bg-[#12171f] border-b border-[#d6c6a8]/14 px-5 flex items-center justify-between gap-8 text-[#ebe3d3]">
+        {/* Zone 1: Single-line Wordmark */}
+        <span className="font-display italic text-xl font-semibold text-[#f4ede0] whitespace-nowrap shrink-0 tracking-wide">
+          无名者：雾钟档案
+        </span>
 
-        {/* Pen-and-Ink Scene Illustration */}
-        <div className="absolute inset-x-[7%] top-[12%] bottom-[16%] z-10 pointer-events-none">
-          <SceneArt artKey={currentSceneDef.artKey} sceneName={currentSceneDef.name} />
-        </div>
-
-        {/* Interactive Scene Hotspots */}
-        <div
-          className={`absolute inset-x-[6%] top-[14%] bottom-[22%] z-20 transition-opacity ${
-            dialogueLocked ? 'pointer-events-none opacity-45 grayscale-[40%]' : 'opacity-100'
-          }`}
-        >
-          {currentSceneDef.spots.map((spot) => {
-            const done = doneSpots.has(spot.id);
+        {/* Zone 2: 4 Clean Single-Line District Navigation Links */}
+        <nav aria-label="雾钟镇街区切换" className="hidden md:flex items-center gap-6">
+          {MAP_ORDER.map((mid) => {
+            const def = CRPG_MAPS[mid];
+            const active = currentMap === mid;
+            const unlocked = unlockedMaps.has(mid);
+            const hasActiveQuestHere = activeBranchQuests.some(
+              (q) => q.targetMap === mid && !completedBranchKeys.has(q.completeByKey)
+            );
             return (
               <button
-                key={spot.id}
+                key={mid}
                 type="button"
-                disabled={dialogueLocked}
-                onClick={() => handleSpotClick(spot)}
-                style={{ left: `${spot.pos.left}%`, top: `${spot.pos.top}%` }}
-                className={`absolute -translate-x-1/2 -translate-y-1/2 px-3 py-2 text-xs sm:text-sm font-medium border transition-colors cursor-pointer whitespace-nowrap shadow-[3px_3px_0_#9e8c6c] ${
-                  done
-                    ? 'bg-[#4b463d] text-[#dcd4c4] border-[#27251e] hover:bg-[#7a2e29] hover:text-[#f3ede0]'
-                    : 'bg-[#24221d] text-[#f3ede0] border-[#171612] hover:bg-[#7a2e29]'
+                onClick={() => travelToMap(mid)}
+                className={`py-1 text-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 border-b-2 ${
+                  active
+                    ? 'text-[#f4ede0] border-[#d4a359] font-semibold'
+                    : unlocked
+                    ? 'text-[#b6c0cb] border-transparent hover:text-[#f4ede0] hover:border-[#d6c6a8]/40'
+                    : 'text-[#626d7a] border-transparent hover:text-[#96a1ae]'
                 }`}
               >
-                <span>{spot.label}</span>
-                {done && <span className="ml-1.5 text-[11px] opacity-80">✓</span>}
+                <Compass className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                <span>{def.name.split('与')[0]}</span>
+                {hasActiveQuestHere && <Sparkles className="w-3 h-3 text-[#d4a359] shrink-0" />}
               </button>
             );
           })}
+        </nav>
+
+        {/* Zone 3: Single Primary Action */}
+        <div className="flex items-center shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              playClick(640);
+              setChronicleOpen(false);
+              setActiveWindow('canvas');
+            }}
+            className="px-4 py-1.5 text-xs font-semibold bg-[#7a2e29] text-[#f5efe2] border border-[#a54a44] hover:bg-[#913933] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+          >
+            <GitBranch className="w-3.5 h-3.5" />
+            <span>
+              真相图谱{unverifiedCanvasCount > 0 ? ` · ${unverifiedCanvasCount}` : ''}
+            </span>
+          </button>
         </div>
+      </header>
 
-        {/* Top HUD Strip */}
-        <header className="relative z-30 flex items-start justify-between gap-4 p-3 sm:p-4 pointer-events-none">
-          {/* Top-left Location & Archival Clock */}
-          <div className="pointer-events-auto bg-[#eee8db]/95 border border-[#837b6d] px-3.5 py-2 shadow-[2px_2px_0_#625c50] text-xs sm:text-sm text-[#24221d]">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <span className="font-bold">雾钟镇 · {currentSceneDef.name}</span>
-              <span className="text-[#837b6d]" aria-hidden="true">/</span>
-              <span className="font-mono-num text-xs text-[#4c473e]">{timeString}</span>
-              <span className="text-[#837b6d]" aria-hidden="true">·</span>
-              <span className="font-mono-num text-xs font-semibold text-[#7a2e29]">
-                金币 {coins}
-              </span>
-              <span className="text-[#837b6d]" aria-hidden="true">·</span>
-              <span className="font-mono-num text-xs text-[#4c473e]">
-                线索 {collectedClues.size}/35
-              </span>
-            </div>
-          </div>
+      {/* Main Full-Viewport 2.5D Canvas + Contextual Pop-Up Dialogue Drawer */}
+      <div className="flex-1 min-h-0 relative overflow-hidden">
+        <CanvasIsoWorld
+          mapId={currentMap}
+          unlockedMaps={unlockedMaps}
+          playerGridPos={playerPos}
+          onSyncPlayerPos={setPlayerPos}
+          onInteractEntity={handleInteractEntity}
+          onWaitNextPhase={handleWaitNextPhase}
+          day={day}
+          minutes={minutes}
+          collectedDossiers={collectedDossiers}
+          extractedPassages={extractedPassages}
+          interactedEntities={interactedEntities}
+          verifiedTargetIds={verifiedTargetIds}
+          completedBranchKeys={completedBranchKeys}
+          activeEntityId={activeEntityId}
+          npcAttitudes={npcAttitudes}
+          controlsDisabled={!started || Boolean(activeWindow) || Boolean(sealedEnding)}
+        />
 
-          {/* Top-right Minimap / Location Travel */}
-          <aside className="pointer-events-auto bg-[#eee8db]/95 border border-[#837b6d] px-3 py-2 shadow-[2px_2px_0_#625c50] max-w-[340px]">
-            <div className="text-[11px] font-semibold text-[#5d564b] mb-1.5 flex items-center gap-1">
-              <Compass className="w-3.5 h-3.5 text-[#7a2e29]" />
-              <span>第 {chapter + 1} 卷 · 街道与地点</span>
-            </div>
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {STORIES[chapter].map((sc, idx) => {
-                const isCurrent = idx === scene;
-                const isNext = idx === scene + 1;
-                const isPast = idx < scene;
-                return (
-                  <button
-                    key={sc.name + idx}
-                    type="button"
-                    disabled={!isNext || dialogueLocked}
-                    onClick={() => moveScene(idx)}
-                    className={`px-2 py-1 text-xs border transition-colors whitespace-nowrap ${
-                      isCurrent
-                        ? 'bg-[#7a2e29] text-[#f3ede0] border-[#521d1a] font-semibold'
-                        : isNext && !dialogueLocked
-                        ? 'bg-[#f3ede0] text-[#24221d] border-[#5d564b] hover:bg-[#d8cfbe] cursor-pointer'
-                        : isPast
-                        ? 'bg-[#dfd7c6] text-[#837b6d] border-[#b7ad9b] line-through opacity-70'
-                        : 'bg-[#e3dccd] text-[#837b6d] border-[#b7ad9b] opacity-65'
-                    }`}
-                  >
-                    {sc.name}
-                    {isNext && !dialogueLocked ? ' →' : ''}
-                  </button>
-                );
-              })}
-            </div>
-          </aside>
-        </header>
-
-        {/* Right-side Compact Objective Box (No thick left accent border) */}
-        {started && showHintBox && objectiveSummary && (
-          <aside className="absolute right-3 sm:right-4 top-[92px] sm:top-[96px] z-20 w-[250px] sm:w-[275px] bg-[#eee8db]/95 border border-[#837b6d] p-3 shadow-[2px_2px_0_rgba(98,92,80,0.45)] text-xs space-y-1.5">
-            <div className="flex items-center justify-between gap-2 border-b border-[#cfc6b4] pb-1">
-              <span className="font-bold text-[#7a2e29] truncate">
-                {objectiveSummary.caseCode} · {objectiveSummary.title}
-              </span>
-            </div>
-            <div className="space-y-1">
-              {objectiveSummary.steps.map((st, idx) => (
-                <div
-                  key={idx}
-                  className={`flex items-center gap-1.5 ${
-                    st.done ? 'text-[#2b5941] line-through opacity-75' : 'text-[#24221d]'
-                  }`}
-                >
-                  <span className="font-mono-num">{st.done ? '✓' : '□'}</span>
-                  <span>{st.label}</span>
-                </div>
-              ))}
-            </div>
-            <p className="text-[11px] text-[#5d564b] leading-relaxed pt-1 border-t border-[#d8cfbe]">
-              {objectiveSummary.note}
-            </p>
-          </aside>
-        )}
-
-        {/* Toast Notification */}
+        {/* Floating Notification Toast */}
         {noticeText && (
-          <div className="absolute left-1/2 top-[12%] -translate-x-1/2 z-30 bg-[#f5efe2] border border-[#7a2e29] px-4 py-2 text-xs sm:text-sm font-medium text-[#24221d] shadow-md max-w-xl text-center animate-fade-slide">
+          <div className="absolute left-1/2 top-4 -translate-x-1/2 z-30 bg-[#151b24]/95 border border-[#d4a359] px-4 py-2 text-xs sm:text-sm font-medium text-[#f4ede0] shadow-xl max-w-lg text-center animate-fade-slide">
             {noticeText}
           </div>
         )}
 
-        {/* Bottom Area: Archival Dialog Box + HUD Buttons */}
-        <div className="mt-auto relative z-30 p-3 sm:p-4 flex flex-col lg:flex-row lg:items-end justify-between gap-3 pointer-events-none">
-          {/* Dialogue Box */}
-          <section
-            onClick={continueDialogue}
-            className="pointer-events-auto w-full lg:w-[58%] min-h-[132px] bg-[#eee8da]/95 border-2 border-[#39362f] px-4 sm:px-5 py-3.5 shadow-[5px_5px_0_#625b4c] flex flex-col justify-between cursor-pointer"
-          >
-            <div>
-              <div className="text-xs sm:text-sm font-bold text-[#7a2e29] mb-1">
-                {speaker}
-              </div>
-              <p className="text-sm sm:text-base leading-relaxed text-[#24221d] min-h-[2.8em]">
-                {line}
-              </p>
-            </div>
-            <div className="flex items-center justify-between gap-2 pt-2 mt-1 border-t border-[#d5ccb9]">
-              <span className="text-[11px] text-[#686257]">
-                {dialogueLocked ? '点击对话栏或按空格继续' : '自由勘查中 · 可点击场景热点或打开真相图谱'}
-              </span>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  continueDialogue();
-                }}
-                className="px-3 py-1 text-xs font-medium bg-[#ded6c8] border border-[#746c5e] text-[#24221d] hover:bg-[#cbb99a] transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-              >
-                <span>{dialogueLocked ? '继续 / 下一句' : '查看提示'}</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </section>
-
-          {/* Bottom-right HUD Action Bar */}
-          <nav
-            aria-label="档案与工具栏"
-            className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5 sm:gap-2"
-          >
-            {/* Primary Focal CTA: Truth Deduction Tree Canvas */}
-            <button
-              type="button"
-              onClick={() => {
-                playClick(640);
-                setActiveWindow('canvas');
-              }}
-              className="px-3.5 py-2 text-xs sm:text-sm font-semibold bg-[#7a2e29] text-[#f5efe2] border border-[#4f1c19] shadow-[2px_2px_0_#4f1c19] hover:bg-[#62231f] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-            >
-              <GitBranch className="w-4 h-4" />
-              <span>真相图谱</span>
-              {unverifiedUnlockedCount > 0 && (
-                <span className="font-mono-num text-[11px] bg-[#f5efe2] text-[#7a2e29] px-1.5 py-0.2 font-bold">
-                  {unverifiedUnlockedCount}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                playClick(520);
-                setActiveWindow('tasks');
-              }}
-              className="px-2.5 py-2 text-xs bg-[#eee8da] border border-[#615c51] text-[#24221d] shadow-[2px_2px_0_#746c5d] hover:bg-[#d1c3aa] transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-            >
-              <ClipboardList className="w-3.5 h-3.5" />
-              <span>任务</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                playClick(520);
-                setActiveWindow('dictionary');
-              }}
-              className="px-2.5 py-2 text-xs bg-[#eee8da] border border-[#615c51] text-[#24221d] shadow-[2px_2px_0_#746c5d] hover:bg-[#d1c3aa] transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-            >
-              <Users className="w-3.5 h-3.5" />
-              <span>字典</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                playClick(520);
-                setActiveWindow('notebook');
-              }}
-              className="px-2.5 py-2 text-xs bg-[#eee8da] border border-[#615c51] text-[#24221d] shadow-[2px_2px_0_#746c5d] hover:bg-[#d1c3aa] transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-            >
-              <BookOpen className="w-3.5 h-3.5" />
-              <span>笔记</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                playClick(520);
-                setActiveWindow('clue-shop');
-              }}
-              className="px-2.5 py-2 text-xs bg-[#eee8da] border border-[#615c51] text-[#24221d] shadow-[2px_2px_0_#746c5d] hover:bg-[#d1c3aa] transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-            >
-              <ShoppingBag className="w-3.5 h-3.5" />
-              <span>线索商店</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                playClick(520);
-                setActiveWindow('supply');
-              }}
-              className="px-2.5 py-2 text-xs bg-[#eee8da] border border-[#615c51] text-[#24221d] shadow-[2px_2px_0_#746c5d] hover:bg-[#d1c3aa] transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-            >
-              <Briefcase className="w-3.5 h-3.5" />
-              <span>补给</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                playClick(420);
-                setStarted(false);
-                setActiveWindow(null);
-              }}
-              className="px-2.5 py-2 text-xs bg-[#eee8da] border border-[#615c51] text-[#24221d] shadow-[2px_2px_0_#746c5d] hover:bg-[#d1c3aa] transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>主菜单</span>
-            </button>
-          </nav>
-        </div>
-
-        {/* Title / Main Menu Overlay */}
-        {!started && !sealedEnding && (
-          <div
-            className="absolute inset-0 z-40 flex flex-col items-center justify-center text-center px-6"
-            style={{
-              background: 'radial-gradient(ellipse at 50% 38%, #e4dccb, #8b8273 74%, #22211d)',
-            }}
-          >
-            <div className="max-w-xl space-y-4">
-              <p className="text-xs font-mono-num tracking-[0.28em] text-[#3a362e]">
-                FOGBELL CASE ARCHIVE · 真相图谱推理版
-              </p>
-              <h1 className="font-display italic text-4xl sm:text-6xl text-[#24221d] drop-shadow-[2px_2px_0_#b9ad96] text-balance">
-                无名者：雾钟档案
-              </h1>
-              <p className="text-sm sm:text-base tracking-[0.16em] text-[#2b2822]">
-                一座城市 · 四份真相 · 在真相图谱中填写线索、维护跨案关联
-              </p>
-              <div className="pt-2 text-xs text-[#38342d] leading-relaxed max-w-md mx-auto bg-[#eee8da]/75 border border-[#7a7263] px-4 py-3">
-                探索雾钟镇收集 35 条线索，在「真相图谱」中为每份触发的真相填入判定对象与关联线索，并维护多份真相之间的因果、伏笔与矛盾关系，最终封存你的专属终局。
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-3 pt-3">
-                {savedMeta && (
-                  <button
-                    type="button"
-                    onClick={resumeSavedGame}
-                    className="px-6 py-2.5 text-sm font-semibold bg-[#7a2e29] text-[#f3ede0] border border-[#4f1c19] shadow-[3px_3px_0_#4f1c19] hover:bg-[#62231f] transition-colors cursor-pointer"
-                  >
-                    继续调查（第 {savedMeta.chapter + 1} 卷 · {savedMeta.clueCount}/35 线索）
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={startNewGame}
-                  className="px-6 py-2.5 text-sm font-semibold bg-[#24221d] text-[#f3ede0] border border-[#171612] shadow-[3px_3px_0_#625c50] hover:bg-[#7a2e29] transition-colors cursor-pointer"
-                >
-                  {savedMeta ? '开始新调查' : '开始调查'}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Chapter Transition Screen */}
-        {chapterBanner && (
-          <div className="absolute inset-0 z-40 bg-[#171612] text-[#e9e2d3] flex flex-col items-center justify-center text-center p-6 animate-fade-slide">
-            <div className="text-xs font-mono-num tracking-[0.28em] text-[#b8ad9b]">
-              {chapterBanner.sub}
-            </div>
-            <div className="w-56 h-px bg-[#8f846f] my-5" />
-            <h2 className="font-display italic text-3xl sm:text-5xl text-[#f3ede0]">
-              {chapterBanner.title}
-            </h2>
-            <div className="w-56 h-px bg-[#8f846f] my-5" />
-            <div className="text-xs tracking-[0.22em] text-[#b8ad9b]">档案正在翻页</div>
-          </div>
-        )}
+        {/* Contextual Travelling-At-Night Pop-Up Dialogue / Narration Panel */}
+        <ChroniclePanel
+          open={chronicleOpen || Boolean(activeNode)}
+          entries={chronicle}
+          activeNode={activeNode}
+          activeEntityId={activeEntityId}
+          activeScheduleNote={activeScheduleNote}
+          activeAttitude={activeAttitude}
+          effectiveTraits={traitSummary.effective}
+          gearBonuses={traitSummary.gearBonus}
+          activeGearTags={traitSummary.activeTags}
+          timePhase={timePhase}
+          factions={factions}
+          coins={coins}
+          consistentLinkCount={consistentLinkCount}
+          verifiedTargetIds={verifiedTargetIds}
+          collectedClues={collectedClues}
+          usedChoiceIds={usedChoiceIds}
+          failedWhiteChecks={failedWhiteChecks}
+          passedChecks={passedChecks}
+          attemptedRedChecks={attemptedRedChecks}
+          onSelectChoice={handleSelectChoice}
+          onClose={() => {
+            setChronicleOpen(false);
+            setActiveDialogueId(null);
+            setActiveEntityId(null);
+          }}
+        />
       </div>
 
-      {/* Flagship Roottrees-Style Truth Tree Deduction Canvas */}
+      {/* Unified Bottom CRPG Action Bar (Merged Truth Canvas, Dossier Inspector & All Systems) */}
+      <footer className="shrink-0 bg-[#12171f] border-t border-[#d6c6a8]/14 px-5 py-2 flex flex-wrap items-center justify-between gap-3 text-xs text-[#d5dce3]">
+        {/* Unboxed Status Metadata & Active Branch Quest */}
+        <div className="flex items-center gap-2.5 min-w-0 truncate text-[#a9b4c0]">
+          <span className="font-mono-num text-[#d4a359] whitespace-nowrap shrink-0">
+            {timeString}
+          </span>
+          <span aria-hidden="true" className="shrink-0">·</span>
+          <span className="font-mono-num whitespace-nowrap shrink-0">金币 {coins}</span>
+          <span aria-hidden="true" className="shrink-0">·</span>
+          <span className="font-mono-num whitespace-nowrap shrink-0">线索 {collectedClues.size}/35</span>
+          {activeBranchQuests.length > 0 && (
+            <>
+              <span aria-hidden="true" className="hidden xl:inline shrink-0">·</span>
+              <span className="hidden xl:inline truncate text-[#e8dfd0]">
+                分歧：
+                {(
+                  activeBranchQuests.find((q) => !completedBranchKeys.has(q.completeByKey)) ??
+                  activeBranchQuests[activeBranchQuests.length - 1]
+                ).title}
+              </span>
+            </>
+          )}
+        </div>
+
+        {/* Merged Primary & Utility Controls */}
+        <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+          <button
+            type="button"
+            onClick={() => {
+              playClick(620);
+              setChronicleOpen(false);
+              setActiveWindow('canvas');
+            }}
+            className="px-3 py-1.5 bg-[#7a2e29] border border-[#a54a44] text-[#f5efe2] font-semibold hover:bg-[#913933] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+          >
+            <GitBranch className="w-3.5 h-3.5" />
+            <span>
+              真相图谱{unverifiedCanvasCount > 0 ? ` · ${unverifiedCanvasCount}` : ''}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              playClick(520);
+              setChronicleOpen(false);
+              setActiveWindow('dossiers');
+            }}
+            className={`px-2.5 py-1.5 border transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap ${
+              pendingDossierPassages > 0
+                ? 'bg-[#2a241b] border-[#d4a359] text-[#f3dfb6] hover:bg-[#352d21]'
+                : 'bg-[#1c232d] border-[#3d4856] text-[#e8decb] hover:border-[#d4a359]'
+            }`}
+          >
+            <FileSearch className="w-3.5 h-3.5 text-[#d4a359]" />
+            <span>
+              资料检视 ({collectedDossiers.size}/{DOSSIERS.length}
+              {pendingDossierPassages > 0 ? ` · 待提 ${pendingDossierPassages}` : ''})
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              playClick(520);
+              setActiveWindow('character');
+            }}
+            className="px-2.5 py-1.5 bg-[#1c232d] border border-[#3d4856] text-[#e8decb] hover:border-[#d4a359] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+          >
+            <Sliders className="w-3.5 h-3.5" />
+            <span>角色与声望</span>
+            {traitPoints > 0 && (
+              <span className="font-mono-num text-[11px] text-[#6cb39e] font-bold">+{traitPoints}</span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              playClick(520);
+              setActiveWindow('tasks');
+            }}
+            className="px-2.5 py-1.5 bg-[#1c232d] border border-[#3d4856] text-[#e8decb] hover:border-[#d4a359] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+          >
+            <ClipboardList className="w-3.5 h-3.5" />
+            <span>分歧任务</span>
+            {uncompletedBranchCount > 0 && (
+              <span className="font-mono-num text-[11px] text-[#d4a359] font-bold">
+                · {uncompletedBranchCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              playClick(520);
+              setActiveWindow('clue-shop');
+            }}
+            className="px-2.5 py-1.5 bg-[#1c232d] border border-[#3d4856] text-[#e8decb] hover:border-[#d4a359] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+          >
+            <ShoppingBag className="w-3.5 h-3.5" />
+            <span>装备与情报</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              playClick(520);
+              setActiveWindow('dictionary');
+            }}
+            className="px-2.5 py-1.5 bg-[#1c232d] border border-[#3d4856] text-[#e8decb] hover:border-[#d4a359] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>人物与日程</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              playClick(480);
+              setChronicleOpen((v) => !v);
+            }}
+            className={`px-2.5 py-1.5 border transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap ${
+              chronicleOpen || activeNode
+                ? 'bg-[#d4a359] text-[#14181e] border-[#e7be7b] font-semibold'
+                : 'bg-[#1c232d] border-[#3d4856] text-[#e8decb] hover:border-[#d4a359]'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>行记</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              playClick(500);
+              setSaveSlots(readAllSaveSlots());
+              setActiveWindow('saves');
+            }}
+            className="px-2.5 py-1.5 bg-[#1c232d] border border-[#3d4856] text-[#e8decb] hover:border-[#d4a359] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+          >
+            <Save className="w-3.5 h-3.5" />
+            <span>存读档</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleToggleAudioMute}
+            title={audioMuted ? '开启雾钟夜雨声景与音效' : '静音全部声景与音效'}
+            aria-label={audioMuted ? '开启雾钟夜雨声景与音效' : '静音全部声景与音效'}
+            className={`px-2 py-1.5 border transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
+              audioMuted
+                ? 'bg-[#161c24] border-[#343e4a] text-[#7c8896] hover:text-[#e8decb]'
+                : 'bg-[#1c232d] border-[#3d4856] text-[#d4a359] hover:border-[#d4a359]'
+            }`}
+          >
+            {audioMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              playClick(420);
+              setAmbienceEnabled(false);
+              setStarted(false);
+              setActiveWindow(null);
+              setChronicleOpen(false);
+            }}
+            className="px-2.5 py-1.5 bg-[#161c24] border border-[#343e4a] text-[#a9b4c0] hover:text-[#f3ede0] hover:border-[#d6c6a8]/40 transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>主菜单</span>
+          </button>
+        </div>
+      </footer>
+
+      {/* Nocturnal CRPG Title Screen */}
+      {!started && !sealedEnding && (
+        <div
+          className="fixed inset-0 z-40 flex flex-col items-center justify-center text-center px-6"
+          style={{
+            background:
+              'radial-gradient(ellipse at 50% 35%, #202935 0%, #11161e 62%, #080b0f 100%)',
+          }}
+        >
+          <div className="max-w-xl space-y-5 animate-fade-slide">
+            <p className="text-xs font-mono-num tracking-[0.26em] text-[#d4a359]">
+              FOGBELL NOCTURNE · 2.5D 侦探 CRPG
+            </p>
+            <h1 className="font-display italic text-4xl sm:text-6xl text-[#f4ede0] text-balance">
+              无名者：雾钟档案
+            </h1>
+            <p className="text-sm sm:text-base tracking-[0.14em] text-[#c7bdac]">
+              雨夜孤灯 · 自由漫游 · 角色构筑与真相图谱
+            </p>
+            <div className="text-xs text-[#d5dce3] leading-relaxed max-w-md mx-auto bg-[#151b24]/90 border border-[#d6c6a8]/20 px-5 py-3.5 text-left space-y-1.5">
+              <p>· 在 2.5D 动态光影与昼夜时钟驱动的雾钟街区中自动寻路探索，观察人物日程变化。</p>
+              <p>· 穿戴夜间装备与思维内化提升 2d6 检定成功率，平衡四方阵营声望并搜集纸质档案。</p>
+              <p>· 在「真相图谱」中维护跨案关联与锁定裁决，触发不同的分歧任务与多维终局。</p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              {latestSave && (
+                <button
+                  type="button"
+                  onClick={resumeSavedGame}
+                  className="px-6 py-2.5 text-sm font-semibold bg-[#7a2e29] text-[#f3ede0] border border-[#a54a44] hover:bg-[#913933] transition-colors cursor-pointer"
+                >
+                  继续夜行（{CRPG_MAPS[latestSave.currentMap].name.split('与')[0]} · {latestSave.collectedClues.length}/35 线索）
+                </button>
+              )}
+              {latestSave && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    playClick(500);
+                    setSaveSlots(readAllSaveSlots());
+                    setActiveWindow('saves');
+                  }}
+                  className="px-5 py-2.5 text-sm font-medium bg-[#1a222d] text-[#ebe3d3] border border-[#d6c6a8]/30 hover:border-[#d4a359] transition-colors cursor-pointer"
+                >
+                  选择存档槽
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={startNewGame}
+                className="px-6 py-2.5 text-sm font-semibold bg-[#e8decb] text-[#14181e] border border-[#b7ad9b] hover:bg-[#f5efe2] transition-colors cursor-pointer"
+              >
+                {latestSave ? '开始新的调查夜' : '步入雾钟之夜'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Preserved Core Truth Tree Canvas Modal (with Flowing SVG Lines, Tooltips & Global Linkage Panel) */}
       <TruthCanvasModal
         open={activeWindow === 'canvas'}
         onClose={() => setActiveWindow(null)}
@@ -1250,18 +1655,30 @@ export default function App() {
         allTruthsVerified={allTruthsVerified}
       />
 
-      {/* Supporting Archival Panels */}
+      {/* Interactive Dossier Reader Modal (Collect Dossiers -> Inspect -> Extract Clues) */}
+      <DossierInspectorModal
+        open={activeWindow === 'dossiers'}
+        onClose={() => setActiveWindow(null)}
+        collectedDossiers={collectedDossiers}
+        extractedPassages={extractedPassages}
+        initialDossierId={inspectDossierId}
+        onExtractPassage={handleExtractPassage}
+        onOpenCanvas={() => setActiveWindow('canvas')}
+      />
+
+      {/* Supporting CRPG Modals */}
       {activeWindow === 'tasks' && (
         <TasksModal
-          chapter={chapter}
-          scene={scene}
-          doneSpots={doneSpots}
+          currentMap={currentMap}
+          unlockedMaps={unlockedMaps}
           collectedClues={collectedClues}
+          collectedDossiers={collectedDossiers}
           unlockedTruths={unlockedTruths}
           truthDrafts={truthDrafts}
           relationDrafts={relationDrafts}
-          showHintBox={showHintBox}
-          onToggleHintBox={setShowHintBox}
+          completedBranchKeys={completedBranchKeys}
+          worldEchoes={worldEchoes}
+          onJumpToMap={travelToMap}
           onOpenCanvas={() => setActiveWindow('canvas')}
           onClose={() => setActiveWindow(null)}
         />
@@ -1270,38 +1687,53 @@ export default function App() {
       {activeWindow === 'dictionary' && (
         <DictionaryModal
           encounteredNpcs={encounteredNpcs}
+          currentMap={currentMap}
+          unlockedMaps={unlockedMaps}
+          timePhase={timePhase}
+          npcAttitudesMap={npcAttitudes}
+          onJumpToMap={travelToMap}
+          onJumpToPhase={handleJumpToPhase}
           onClose={() => setActiveWindow(null)}
         />
       )}
 
-      {activeWindow === 'notebook' && (
-        <NotebookModal
+      {activeWindow === 'character' && (
+        <CharacterModal
           coins={coins}
-          fatigue={fatigue}
-          hunger={hunger}
-          thirst={thirst}
-          mood={mood}
-          faction={faction}
+          traits={traits}
+          traitPoints={traitPoints}
           items={items}
-          onChangeFaction={setFaction}
-          onAction={(kind) => {
-            playClick(500);
-            if (kind === 'rest') {
-              advanceTime(60);
-              setFatigue((f) => Math.max(0, f - 24));
-              setLine('短暂休息后，你觉得头脑清醒了不少。');
-            } else if (kind === 'eat') {
-              setHunger((h) => Math.max(0, h - 25));
-              showNotice('吃下干粮，饥饿感减轻了。');
-            } else if (kind === 'drink') {
-              setThirst((t) => Math.max(0, t - 25));
-              showNotice('喝下清水，口渴缓解了。');
-            } else if (kind === 'tea') {
-              setFatigue((f) => Math.max(0, f - 10));
-              setMood((m) => Math.min(100, m + 6));
-              showNotice('一杯热茶让你平静下来。');
+          ownedGearIds={ownedGearIds}
+          equippedGear={equippedGear}
+          activeThoughts={activeThoughts}
+          factions={factions}
+          onUpgradeTrait={(tid) => {
+            if (traitPoints <= 0 || traits[tid] >= 6) return;
+            playStampVerify();
+            setTraitPoints((p) => p - 1);
+            setTraits((prev) => ({ ...prev, [tid]: prev[tid] + 1 }));
+            showNotice(`角色基础特质提升：${TRAITS[tid].name} Lv.${traits[tid] + 1}`);
+          }}
+          onEquipGear={(slot: GearSlotId, gearId: string | null) => {
+            playClick(560);
+            setEquippedGear((prev) => ({ ...prev, [slot]: gearId }));
+            if (gearId && GEAR_MAP[gearId]) {
+              showNotice(`已装备：${GEAR_MAP[gearId].name}`);
+            } else {
+              showNotice('已卸下该槽位装备');
             }
-            setActiveWindow(null);
+          }}
+          onToggleThought={(thoughtId: string) => {
+            playClick(540);
+            setActiveThoughts((prev) => {
+              if (prev.includes(thoughtId)) {
+                return prev.filter((id) => id !== thoughtId);
+              }
+              const next = prev.length >= 2 ? [...prev.slice(1), thoughtId] : [...prev, thoughtId];
+              const th = THOUGHT_MAP[thoughtId];
+              if (th) showNotice(`已内化信条：《${th.name}》`);
+              return next;
+            });
           }}
           onClose={() => setActiveWindow(null)}
         />
@@ -1310,8 +1742,8 @@ export default function App() {
       {activeWindow === 'clue-shop' && (
         <ClueShopModal
           coins={coins}
-          chapter={chapter}
           collectedClues={collectedClues}
+          ownedGearIds={ownedGearIds}
           onBuyClue={(clueId, cost) => {
             if (coins < cost) {
               playErrorTone();
@@ -1322,36 +1754,44 @@ export default function App() {
             setCoins((c) => c - cost);
             grantClues([clueId]);
           }}
+          onBuyGear={(gearId, cost) => {
+            if (coins < cost || ownedGearIds.includes(gearId)) {
+              playErrorTone();
+              showNotice('金币不足或已拥有该装备');
+              return;
+            }
+            const item = GEAR_MAP[gearId];
+            if (!item) return;
+            playStampVerify();
+            setCoins((c) => c - cost);
+            setOwnedGearIds((prev) => [...prev, gearId]);
+            setEquippedGear((prev) => ({ ...prev, [item.slot]: gearId }));
+            showNotice(`已购入并装备：《${item.name}》`);
+          }}
           onClose={() => setActiveWindow(null)}
         />
       )}
 
-      {activeWindow === 'supply' && (
-        <SupplyModal
-          coins={coins}
-          investments={investments}
-          verifiedLinksCount={verifiedLinksCount}
-          onBuySupply={(name, cost) => {
-            if (coins < cost) {
-              playErrorTone();
-              showNotice('金币不足');
-              return;
-            }
-            playClick(600);
-            setCoins((c) => c - cost);
-            setItems((prev) => [...prev, name]);
-            showNotice(`买入补给：${name}`);
+      {activeWindow === 'saves' && (
+        <SaveLoadModal
+          slots={saveSlots}
+          canSaveCurrent={started && !sealedEnding}
+          onSaveToSlot={(slotId: SaveSlotId) => {
+            playStampVerify();
+            writeSaveSlot(slotId, buildCurrentSnapshot());
+            setSaveSlots(readAllSaveSlots());
+            showNotice('已将当前夜行进度写入案卷存档槽');
           }}
-          onInvest={(kind) => {
-            if (coins < 6) {
-              playErrorTone();
-              showNotice('金币不足');
-              return;
-            }
-            playClick(640);
-            setCoins((c) => c - 6);
-            setInvestments((prev) => ({ ...prev, [kind]: prev[kind] + 1 }));
-            showNotice(kind === 'shop' ? '已投资便利店暗线' : '已投资酒吧暗线');
+          onLoadFromSlot={(slotId: SaveSlotId) => {
+            const snap = saveSlots[slotId];
+            if (!snap) return;
+            applySnapshot(snap, '已成功读取选定存档槽进度');
+          }}
+          onDeleteSlot={(slotId: SaveSlotId) => {
+            playClick(420);
+            deleteSaveSlot(slotId);
+            setSaveSlots(readAllSaveSlots());
+            showNotice('已清空该存档槽');
           }}
           onClose={() => setActiveWindow(null)}
         />
@@ -1362,8 +1802,9 @@ export default function App() {
           onSolved={() => {
             setActiveWindow(null);
             setItems((prev) => (prev.includes('检修闸钥匙') ? prev : [...prev, '检修闸钥匙']));
-            showNotice('检修闸开启！你们冲出下水道，奔向雾海堤岸。');
-            beginChapter(2);
+            setUnlockedMaps((prev) => new Set(prev).add('harbor'));
+            showNotice('检修闸开启！已解锁「雾海码头与走私货船」');
+            travelToMap('harbor');
           }}
           onClose={() => setActiveWindow(null)}
         />
@@ -1374,6 +1815,14 @@ export default function App() {
           ending={sealedEnding}
           truthDrafts={truthDrafts}
           relationDrafts={relationDrafts}
+          completedBranchKeys={completedBranchKeys}
+          factions={factions}
+          worldScars={worldScars}
+          equippedGear={equippedGear}
+          activeThoughts={activeThoughts}
+          day={day}
+          collectedCluesCount={collectedClues.size}
+          collectedDossiersCount={collectedDossiers.size}
           onReturnToCanvas={() => {
             setSealedEnding(null);
             setActiveWindow('canvas');

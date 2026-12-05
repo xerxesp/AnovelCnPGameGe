@@ -1,0 +1,480 @@
+/**
+ * 24x24 High-Density 2.5D Isometric District Blueprints for Fogbell Harbor
+ * Includes terrain tiles, walkability collision matrix, Y-sorted 2.5D architectural props,
+ * static nocturnal light sources, rest benches, and entity grid placements.
+ */
+
+import type { MapId } from '../data/crpgWorld';
+import type { GridPoint } from './pathfinding';
+
+export type TileType =
+  | 'cobble'
+  | 'stone'
+  | 'wood'
+  | 'mud'
+  | 'water'
+  | 'carpet'
+  | 'grate'
+  | 'wall'
+  | 'void';
+
+export type PropKind =
+  | 'house'
+  | 'pillar'
+  | 'wall_block'
+  | 'gaslamp'
+  | 'tree'
+  | 'crate'
+  | 'table'
+  | 'bench'
+  | 'statue'
+  | 'ship_cabin'
+  | 'iron_gate'
+  | 'phone_booth'
+  | 'puddle';
+
+export interface IsoProp {
+  id: string;
+  kind: PropKind;
+  /** Anchor grid coordinates (integer or fractional) */
+  gx: number;
+  gy: number;
+  /** Footprint width/depth in tiles (default 1x1) */
+  w?: number;
+  d?: number;
+  /** Extrusion height in pixels */
+  h?: number;
+  roofColor?: string;
+  wallColor?: string;
+  litWindows?: boolean;
+  /** Label shown if interactive (e.g. bench) */
+  label?: string;
+}
+
+export interface LightSource {
+  id: string;
+  gx: number;
+  gy: number;
+  /** Radius in world isometric pixels */
+  radius: number;
+  color: string;
+  intensity: number;
+  flicker?: boolean;
+}
+
+export interface BenchSpot {
+  id: string;
+  name: string;
+  subtitle: string;
+  gx: number;
+  gy: number;
+}
+
+export interface DistrictGridBlueprint {
+  mapId: MapId;
+  size: number; // 24x24
+  tiles: TileType[][];
+  walkable: boolean[][];
+  spawn: GridPoint;
+  props: IsoProp[];
+  lights: LightSource[];
+  bench: BenchSpot;
+  /** Default grid positions for entities belonging to this map */
+  entityPositions: Record<string, GridPoint>;
+}
+
+const GRID_SIZE = 24;
+
+function makeBlankGrid(fill: TileType): TileType[][] {
+  return Array.from({ length: GRID_SIZE }, () =>
+    Array.from({ length: GRID_SIZE }, () => fill)
+  );
+}
+
+function paintRect(
+  tiles: TileType[][],
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  type: TileType
+) {
+  for (let y = Math.max(0, y0); y <= Math.min(GRID_SIZE - 1, y1); y++) {
+    for (let x = Math.max(0, x0); x <= Math.min(GRID_SIZE - 1, x1); x++) {
+      tiles[y][x] = type;
+    }
+  }
+}
+
+function deriveWalkable(tiles: TileType[][], props: IsoProp[]): boolean[][] {
+  const walkable: boolean[][] = tiles.map((row) =>
+    row.map((t) => t !== 'wall' && t !== 'water' && t !== 'void')
+  );
+
+  // Mark solid prop footprints as blocked (except ground puddles & benches that can be approached)
+  for (const p of props) {
+    if (p.kind === 'puddle') continue;
+    const w = p.w ?? 1;
+    const d = p.d ?? 1;
+    const sx = Math.floor(p.gx);
+    const sy = Math.floor(p.gy);
+    for (let dy = 0; dy < d; dy++) {
+      for (let dx = 0; dx < w; dx++) {
+        const tx = sx + dx;
+        const ty = sy + dy;
+        if (ty >= 0 && ty < GRID_SIZE && tx >= 0 && tx < GRID_SIZE) {
+          // Benches, gaslamps, phone booths occupy just their exact tile so player walks right up to them
+          walkable[ty][tx] = false;
+        }
+      }
+    }
+  }
+
+  return walkable;
+}
+
+function ensureWalkable(walkable: boolean[][], pt: GridPoint) {
+  if (pt.y >= 0 && pt.y < GRID_SIZE && pt.x >= 0 && pt.x < GRID_SIZE) {
+    walkable[pt.y][pt.x] = true;
+  }
+}
+
+// =====================================================================
+// 1. YARD: 旧院与雾钟街角 (Courtyard & Rain-Slick Fogbell Alley)
+// =====================================================================
+function buildYardDistrict(): DistrictGridBlueprint {
+  const tiles = makeBlankGrid('wall');
+  // Open courtyard & L-shaped cobbled street
+  paintRect(tiles, 3, 4, 20, 20, 'cobble');
+  // North-west residential terrace (stone paving)
+  paintRect(tiles, 4, 5, 11, 10, 'stone');
+  // Muddy garden wall edge on north-east
+  paintRect(tiles, 12, 4, 19, 7, 'mud');
+  // Rain-slick main street strip running south-east
+  paintRect(tiles, 7, 12, 20, 18, 'cobble');
+  paintRect(tiles, 14, 14, 20, 17, 'stone');
+  // Border outer walls & buildings
+  paintRect(tiles, 0, 0, 23, 3, 'wall');
+  paintRect(tiles, 0, 0, 2, 23, 'wall');
+  paintRect(tiles, 21, 0, 23, 23, 'wall');
+  paintRect(tiles, 0, 21, 23, 23, 'wall');
+  // Inner townhouse footprint blocks
+  paintRect(tiles, 3, 15, 6, 20, 'wall');
+
+  const props: IsoProp[] = [
+    // North-west townhouse facade (neighbor's house)
+    { id: 'y_house_nw', kind: 'house', gx: 3, gy: 1, w: 5, d: 3, h: 98, roofColor: '#252b34', wallColor: '#363b42', litWindows: true },
+    // North townhouse
+    { id: 'y_house_n', kind: 'house', gx: 9, gy: 1, w: 5, d: 3, h: 112, roofColor: '#2b282b', wallColor: '#3d3a39', litWindows: true },
+    // North-east corner clocktower base
+    { id: 'y_house_ne', kind: 'house', gx: 16, gy: 1, w: 4, d: 3, h: 126, roofColor: '#1f2630', wallColor: '#313740', litWindows: true },
+    // West courtyard brick wall & shed
+    { id: 'y_house_sw', kind: 'house', gx: 3, gy: 15, w: 4, d: 5, h: 82, roofColor: '#272c33', wallColor: '#393d42', litWindows: false },
+    // Courtyard arched wall divider
+    { id: 'y_wall_mid1', kind: 'wall_block', gx: 12, gy: 9, w: 2, d: 1, h: 38, wallColor: '#45484c' },
+    { id: 'y_wall_mid2', kind: 'wall_block', gx: 12, gy: 10, w: 1, d: 1, h: 34, wallColor: '#45484c' },
+    // Gaslamps
+    { id: 'y_lamp_1', kind: 'gaslamp', gx: 7, gy: 11, h: 66 },
+    { id: 'y_lamp_2', kind: 'gaslamp', gx: 15, gy: 13, h: 66 },
+    { id: 'y_lamp_3', kind: 'gaslamp', gx: 18, gy: 18, h: 66 },
+    // Autumn trees & crates
+    { id: 'y_tree_1', kind: 'tree', gx: 18, gy: 6, h: 74 },
+    { id: 'y_tree_2', kind: 'tree', gx: 4, gy: 12, h: 68 },
+    { id: 'y_crate_1', kind: 'crate', gx: 15, gy: 6, h: 20 },
+    { id: 'y_crate_2', kind: 'crate', gx: 16, gy: 6, h: 24 },
+    // Stone rest bench
+    { id: 'y_bench', kind: 'bench', gx: 10, gy: 11, h: 14, label: '旧院石凳（静候）' },
+    // Puddles reflecting lamplight
+    { id: 'y_puddle_1', kind: 'puddle', gx: 11, gy: 14 },
+    { id: 'y_puddle_2', kind: 'puddle', gx: 16, gy: 15 },
+    { id: 'y_puddle_3', kind: 'puddle', gx: 8, gy: 8 },
+  ];
+
+  const lights: LightSource[] = [
+    { id: 'yl_1', gx: 7.2, gy: 11.2, radius: 195, color: '#e6a84c', intensity: 0.95, flicker: true },
+    { id: 'yl_2', gx: 15.2, gy: 13.2, radius: 205, color: '#e6a84c', intensity: 0.95, flicker: true },
+    { id: 'yl_3', gx: 18.2, gy: 18.2, radius: 185, color: '#dfa148', intensity: 0.85, flicker: true },
+    { id: 'yl_win1', gx: 5.5, gy: 4.2, radius: 135, color: '#d49a4e', intensity: 0.55 },
+    { id: 'yl_win2', gx: 11.5, gy: 4.2, radius: 130, color: '#c88c42', intensity: 0.5 },
+  ];
+
+  const entityPositions: Record<string, GridPoint> = {
+    ent_yard_bike: { x: 16, y: 14 },
+    ent_yard_neighbor: { x: 6, y: 7 },
+    ent_yard_friend_phone: { x: 9, y: 16 },
+    ent_yard_dossier: { x: 13, y: 6 },
+    ent_portal_to_cellar: { x: 19, y: 18 },
+  };
+
+  const walkable = deriveWalkable(tiles, props);
+  const spawn = { x: 11, y: 12 };
+  ensureWalkable(walkable, spawn);
+  Object.values(entityPositions).forEach((pt) => ensureWalkable(walkable, pt));
+
+  return {
+    mapId: 'yard',
+    size: GRID_SIZE,
+    tiles,
+    walkable,
+    spawn,
+    props,
+    lights,
+    bench: {
+      id: 'bench_yard',
+      name: '旧院石凳',
+      subtitle: '坐下静候至下一夜间时段',
+      gx: 10,
+      gy: 11,
+    },
+    entityPositions,
+  };
+}
+
+// =====================================================================
+// 2. CELLAR: 无名者地库 (Vaulted Underground Printshop Cellar)
+// =====================================================================
+function buildCellarDistrict(): DistrictGridBlueprint {
+  const tiles = makeBlankGrid('wall');
+  // Main subterranean chamber
+  paintRect(tiles, 3, 4, 20, 19, 'stone');
+  // Worn central conference rug
+  paintRect(tiles, 9, 9, 15, 14, 'carpet');
+  // Entry vestibule & drainage grates
+  paintRect(tiles, 4, 5, 7, 9, 'cobble');
+  paintRect(tiles, 17, 11, 20, 15, 'grate');
+  // Storage alcove
+  paintRect(tiles, 5, 15, 8, 18, 'wood');
+
+  const props: IsoProp[] = [
+    // Heavy subterranean brick walls along north/west edges
+    { id: 'c_wall_n1', kind: 'house', gx: 3, gy: 1, w: 6, d: 3, h: 86, roofColor: '#1f1c1d', wallColor: '#3a2d2b', litWindows: false },
+    { id: 'c_wall_n2', kind: 'house', gx: 10, gy: 1, w: 10, d: 3, h: 86, roofColor: '#1f1c1d', wallColor: '#3a2d2b', litWindows: false },
+    // Brick vaulted columns supporting the cellar ceiling
+    { id: 'c_pil_1', kind: 'pillar', gx: 8, gy: 8, h: 74, wallColor: '#4c3a35' },
+    { id: 'c_pil_2', kind: 'pillar', gx: 16, gy: 8, h: 74, wallColor: '#4c3a35' },
+    { id: 'c_pil_3', kind: 'pillar', gx: 8, gy: 15, h: 74, wallColor: '#4c3a35' },
+    { id: 'c_pil_4', kind: 'pillar', gx: 16, gy: 15, h: 74, wallColor: '#4c3a35' },
+    // Long wooden conference table in center
+    { id: 'c_table_1', kind: 'table', gx: 11, gy: 11, w: 3, d: 2, h: 20, wallColor: '#4c3829' },
+    // Archive crates & printing paper stacks
+    { id: 'c_crate_1', kind: 'crate', gx: 5, gy: 16, h: 24 },
+    { id: 'c_crate_2', kind: 'crate', gx: 6, gy: 17, h: 18 },
+    { id: 'c_crate_3', kind: 'crate', gx: 18, gy: 6, h: 24 },
+    // Hanging warm cellar lamps mounted on posts
+    { id: 'c_lamp_1', kind: 'gaslamp', gx: 10, gy: 10, h: 58 },
+    { id: 'c_lamp_2', kind: 'gaslamp', gx: 15, gy: 13, h: 58 },
+    { id: 'c_lamp_3', kind: 'gaslamp', gx: 6, gy: 7, h: 56 },
+    // Rest bench in quiet alcove
+    { id: 'c_bench', kind: 'bench', gx: 6, gy: 13, h: 14, label: '地库长木凳（静候）' },
+    { id: 'c_puddle_1', kind: 'puddle', gx: 18, gy: 12 },
+  ];
+
+  const lights: LightSource[] = [
+    { id: 'cl_1', gx: 12.2, gy: 11.5, radius: 225, color: '#e6a54a', intensity: 1.0, flicker: true },
+    { id: 'cl_2', gx: 6.2, gy: 7.2, radius: 170, color: '#d49543', intensity: 0.85, flicker: true },
+    { id: 'cl_3', gx: 16.2, gy: 15.2, radius: 170, color: '#cb8d3f', intensity: 0.8 },
+    { id: 'cl_tv', gx: 12.0, gy: 5.5, radius: 145, color: '#7ea8b8', intensity: 0.72, flicker: true },
+  ];
+
+  const entityPositions: Record<string, GridPoint> = {
+    ent_cel_minutes: { x: 12, y: 13 },
+    ent_cel_logbook: { x: 8, y: 6 },
+    ent_cel_judge: { x: 14, y: 8 },
+    ent_cel_astro: { x: 7, y: 17 },
+    ent_cel_streamer: { x: 18, y: 9 },
+    ent_cel_phd: { x: 16, y: 16 },
+    ent_cel_friend: { x: 10, y: 16 },
+    ent_cel_tv: { x: 12, y: 5 },
+    ent_portal_cellar_to_yard: { x: 4, y: 8 },
+    ent_portal_cellar_to_park: { x: 19, y: 14 },
+  };
+
+  const walkable = deriveWalkable(tiles, props);
+  const spawn = { x: 5, y: 10 };
+  ensureWalkable(walkable, spawn);
+  Object.values(entityPositions).forEach((pt) => ensureWalkable(walkable, pt));
+
+  return {
+    mapId: 'cellar',
+    size: GRID_SIZE,
+    tiles,
+    walkable,
+    spawn,
+    props,
+    lights,
+    bench: {
+      id: 'bench_cellar',
+      name: '地库长木凳',
+      subtitle: '坐下静候至下一夜间时段',
+      gx: 6,
+      gy: 13,
+    },
+    entityPositions,
+  };
+}
+
+// =====================================================================
+// 3. PARK: 钟楼公园与下水道口 (Clocktower Plaza & Storm Drain)
+// =====================================================================
+function buildParkDistrict(): DistrictGridBlueprint {
+  const tiles = makeBlankGrid('wall');
+  // Park muddy lawns + radial stone plaza
+  paintRect(tiles, 3, 4, 20, 20, 'mud');
+  // Grand cross-shaped cobbled promenades
+  paintRect(tiles, 9, 4, 14, 20, 'cobble');
+  paintRect(tiles, 3, 10, 20, 14, 'cobble');
+  // Central octagonal-feel stone plaza around shattered statue
+  paintRect(tiles, 8, 8, 15, 15, 'stone');
+  // East drainage channel & iron grates
+  paintRect(tiles, 17, 9, 20, 14, 'grate');
+  paintRect(tiles, 18, 4, 20, 8, 'water');
+
+  const props: IsoProp[] = [
+    // Distant civic clocktower hall along north border
+    { id: 'p_hall_n', kind: 'house', gx: 8, gy: 1, w: 7, d: 3, h: 128, roofColor: '#1f2731', wallColor: '#343c47', litWindows: true },
+    // Park pavilion west
+    { id: 'p_pav_w', kind: 'house', gx: 3, gy: 1, w: 4, d: 3, h: 78, roofColor: '#242c33', wallColor: '#373e45', litWindows: true },
+    // Shattered central statue plinth
+    { id: 'p_statue_base', kind: 'statue', gx: 11, gy: 11, w: 2, d: 2, h: 52 },
+    // Bare nocturnal trees
+    { id: 'p_tree_1', kind: 'tree', gx: 5, gy: 6, h: 82 },
+    { id: 'p_tree_2', kind: 'tree', gx: 6, gy: 18, h: 78 },
+    { id: 'p_tree_3', kind: 'tree', gx: 16, gy: 6, h: 84 },
+    { id: 'p_tree_4', kind: 'tree', gx: 16, gy: 18, h: 76 },
+    // Park iron gaslamps
+    { id: 'p_lamp_1', kind: 'gaslamp', gx: 8, gy: 9, h: 68 },
+    { id: 'p_lamp_2', kind: 'gaslamp', gx: 15, gy: 9, h: 68 },
+    { id: 'p_lamp_3', kind: 'gaslamp', gx: 8, gy: 15, h: 68 },
+    { id: 'p_lamp_4', kind: 'gaslamp', gx: 16, gy: 14, h: 68 },
+    // Stone bench overlooking plaza
+    { id: 'p_bench', kind: 'bench', gx: 7, gy: 11, h: 14, label: '公园石凳（静候）' },
+    // Rain puddles
+    { id: 'p_puddle_1', kind: 'puddle', gx: 10, gy: 14 },
+    { id: 'p_puddle_2', kind: 'puddle', gx: 14, gy: 10 },
+    { id: 'p_puddle_3', kind: 'puddle', gx: 13, gy: 17 },
+  ];
+
+  const lights: LightSource[] = [
+    { id: 'pl_1', gx: 8.2, gy: 9.2, radius: 190, color: '#e5a74a', intensity: 0.9, flicker: true },
+    { id: 'pl_2', gx: 15.2, gy: 9.2, radius: 190, color: '#e5a74a', intensity: 0.9, flicker: true },
+    { id: 'pl_3', gx: 8.2, gy: 15.2, radius: 185, color: '#d89b45', intensity: 0.85, flicker: true },
+    { id: 'pl_police', gx: 12.0, gy: 12.0, radius: 165, color: '#c44b45', intensity: 0.65, flicker: true },
+    { id: 'pl_sewer', gx: 18.5, gy: 12.0, radius: 150, color: '#589c8a', intensity: 0.72 },
+  ];
+
+  const entityPositions: Record<string, GridPoint> = {
+    ent_park_statue: { x: 11, y: 13 },
+    ent_park_press: { x: 7, y: 8 },
+    ent_park_blogger: { x: 8, y: 16 },
+    ent_park_sewer: { x: 18, y: 12 },
+    ent_portal_park_to_cellar: { x: 4, y: 10 },
+    ent_portal_park_to_harbor: { x: 19, y: 17 },
+  };
+
+  const walkable = deriveWalkable(tiles, props);
+  const spawn = { x: 5, y: 12 };
+  ensureWalkable(walkable, spawn);
+  Object.values(entityPositions).forEach((pt) => ensureWalkable(walkable, pt));
+
+  return {
+    mapId: 'park',
+    size: GRID_SIZE,
+    tiles,
+    walkable,
+    spawn,
+    props,
+    lights,
+    bench: {
+      id: 'bench_park',
+      name: '钟楼石凳',
+      subtitle: '在雨雾中静候至下一夜间时段',
+      gx: 7,
+      gy: 11,
+    },
+    entityPositions,
+  };
+}
+
+// =====================================================================
+// 4. HARBOR: 雾海码头与走私货船 (Fogsea Pier & Smuggler Freighter)
+// =====================================================================
+function buildHarborDistrict(): DistrictGridBlueprint {
+  const tiles = makeBlankGrid('water');
+  // West stone seawall embankment
+  paintRect(tiles, 2, 4, 8, 20, 'cobble');
+  paintRect(tiles, 3, 5, 7, 19, 'stone');
+  // Wooden pier jutting out into the fogsea
+  paintRect(tiles, 8, 9, 13, 15, 'wood');
+  // Gangplank bridge to moored smuggler ship deck
+  paintRect(tiles, 13, 11, 14, 13, 'wood');
+  // Moored freighter main wooden deck
+  paintRect(tiles, 14, 6, 20, 18, 'wood');
+  // Outer sea borders remain water
+  paintRect(tiles, 0, 0, 1, 23, 'wall');
+  paintRect(tiles, 0, 0, 23, 3, 'water');
+
+  const props: IsoProp[] = [
+    // Stone harbor customs warehouse on west quay
+    { id: 'h_ware_1', kind: 'house', gx: 2, gy: 4, w: 3, d: 5, h: 96, roofColor: '#1d252e', wallColor: '#313942', litWindows: true },
+    // Ship bridge / wheelhouse cabin on north end of freighter
+    { id: 'h_cabin', kind: 'ship_cabin', gx: 15, gy: 6, w: 4, d: 3, h: 78, roofColor: '#25313c', wallColor: '#3b4854', litWindows: true },
+    // Cargo crates & smuggled soda boxes
+    { id: 'h_crate_1', kind: 'crate', gx: 15, gy: 15, h: 22 },
+    { id: 'h_crate_2', kind: 'crate', gx: 16, gy: 16, h: 26 },
+    { id: 'h_crate_3', kind: 'crate', gx: 7, gy: 16, h: 22 },
+    { id: 'h_crate_4', kind: 'crate', gx: 18, gy: 11, h: 20 },
+    // Pier & deck lanterns
+    { id: 'h_lamp_1', kind: 'gaslamp', gx: 8, gy: 10, h: 64 },
+    { id: 'h_lamp_2', kind: 'gaslamp', gx: 14, gy: 10, h: 58 },
+    { id: 'h_lamp_3', kind: 'gaslamp', gx: 18, gy: 15, h: 58 },
+    // Quay bollard rest bench
+    { id: 'h_bench', kind: 'bench', gx: 6, gy: 14, h: 14, label: '堤岸木凳（静候）' },
+    { id: 'h_puddle_1', kind: 'puddle', gx: 6, gy: 11 },
+  ];
+
+  const lights: LightSource[] = [
+    { id: 'hl_1', gx: 8.2, gy: 10.2, radius: 195, color: '#e6a84c', intensity: 0.95, flicker: true },
+    { id: 'hl_2', gx: 14.2, gy: 10.2, radius: 205, color: '#f0b65c', intensity: 1.0, flicker: true },
+    { id: 'hl_3', gx: 18.2, gy: 15.2, radius: 190, color: '#e3a24a', intensity: 0.9, flicker: true },
+    { id: 'hl_cabin', gx: 17.0, gy: 9.2, radius: 165, color: '#5fa091', intensity: 0.7 },
+  ];
+
+  const entityPositions: Record<string, GridPoint> = {
+    ent_harbor_captain: { x: 14, y: 10 },
+    ent_harbor_friend: { x: 16, y: 15 },
+    ent_harbor_ledger: { x: 11, y: 14 },
+    ent_harbor_secret_doc: { x: 18, y: 10 },
+    ent_harbor_radio: { x: 15, y: 9 },
+    ent_portal_harbor_to_park: { x: 5, y: 10 },
+  };
+
+  const walkable = deriveWalkable(tiles, props);
+  const spawn = { x: 6, y: 12 };
+  ensureWalkable(walkable, spawn);
+  Object.values(entityPositions).forEach((pt) => ensureWalkable(walkable, pt));
+
+  return {
+    mapId: 'harbor',
+    size: GRID_SIZE,
+    tiles,
+    walkable,
+    spawn,
+    props,
+    lights,
+    bench: {
+      id: 'bench_harbor',
+      name: '堤岸木凳',
+      subtitle: '听着雾海潮声静候至下一时段',
+      gx: 6,
+      gy: 14,
+    },
+    entityPositions,
+  };
+}
+
+export const DISTRICT_BLUEPRINTS: Record<MapId, DistrictGridBlueprint> = {
+  yard: buildYardDistrict(),
+  cellar: buildCellarDistrict(),
+  park: buildParkDistrict(),
+  harbor: buildHarborDistrict(),
+};
