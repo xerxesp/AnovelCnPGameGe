@@ -1,4 +1,10 @@
-import protagonistImg from '../assets/images/portrait_protagonist_1796489854884.jpg';
+import protagonistPrintImg from '../assets/images/print_protagonist_1796545563645.jpg';
+import neighborPrintImg from '../assets/images/print_neighbor_1796545564573.jpg';
+import streamerPrintImg from '../assets/images/print_streamer_1796545570235.jpg';
+import bloggerPrintImg from '../assets/images/print_blogger_1796545576217.jpg';
+import motherPrintImg from '../assets/images/print_mother_1796545573671.jpg';
+import antaPrintImg from '../assets/images/print_anta_1796545572736.jpg';
+
 import friendImg from '../assets/images/portrait_friend_1796489855442.jpg';
 import judgeImg from '../assets/images/portrait_judge_1796489858089.jpg';
 import phdImg from '../assets/images/portrait_phd_1796489855983.jpg';
@@ -11,83 +17,115 @@ export interface PortraitAsset {
   monogram: string;
   accent: string;
   title: string;
+  /** Apply subtle 1940s woodblock halftone ink harmonization for painterly portraits */
+  harmonizePrint?: boolean;
 }
 
 export const PROTAGONIST_PORTRAIT: PortraitAsset = {
-  src: protagonistImg,
-  alt: '无名调查员油画半身立绘',
+  src: protagonistPrintImg,
+  alt: '无名调查员 1940s 版画拼贴立绘',
   monogram: '查',
-  accent: '#d4a359',
+  accent: '#8c2e26',
   title: '雾钟夜行调查员',
+  harmonizePrint: false,
 };
 
 const PORTRAIT_BY_ENTITY: Record<string, PortraitAsset> = {
   ent_yard_friend_phone: {
     src: friendImg,
-    alt: '好友油画立绘',
+    alt: '好友立绘',
     monogram: '友',
-    accent: '#a84b44',
+    accent: '#8c2e26',
     title: '好友',
+    harmonizePrint: true,
   },
   ent_cel_friend: {
     src: friendImg,
-    alt: '好友油画立绘',
+    alt: '好友立绘',
     monogram: '友',
-    accent: '#a84b44',
+    accent: '#8c2e26',
     title: '好友',
+    harmonizePrint: true,
   },
   ent_harbor_friend: {
     src: friendImg,
-    alt: '好友油画立绘',
+    alt: '好友立绘',
     monogram: '友',
-    accent: '#a84b44',
+    accent: '#8c2e26',
     title: '好友',
+    harmonizePrint: true,
+  },
+  ent_yard_neighbor: {
+    src: neighborPrintImg,
+    alt: '北巷邻居 1940s 版画立绘',
+    monogram: '邻',
+    accent: '#a37528',
+    title: '北巷邻居',
+    harmonizePrint: false,
   },
   ent_cel_judge: {
     src: judgeImg,
-    alt: '59岁候补法官油画立绘',
+    alt: '59岁候补法官立绘',
     monogram: '法',
-    accent: '#4e7a8c',
+    accent: '#3e5e6d',
     title: '59岁候补法官',
+    harmonizePrint: true,
   },
   ent_cel_phd: {
     src: phdImg,
-    alt: '42岁失业哲学博士油画立绘',
+    alt: '42岁失业哲学博士立绘',
     monogram: '哲',
-    accent: '#488066',
+    accent: '#3c6652',
     title: '42岁失业哲学博士',
+    harmonizePrint: true,
   },
   ent_harbor_captain: {
     src: captainImg,
-    alt: '货船船长油画立绘',
+    alt: '货船船长立绘',
     monogram: '船',
-    accent: '#4e7a8c',
+    accent: '#3e5e6d',
     title: '货船船长',
+    harmonizePrint: true,
   },
   ent_cel_astro: {
     src: astrologerImg,
-    alt: '37岁职业占星师油画立绘',
+    alt: '37岁职业占星师立绘',
     monogram: '星',
-    accent: '#8a6c9e',
+    accent: '#6d4e7d',
     title: '37岁职业占星师',
-  },
-  ent_yard_neighbor: {
-    alt: '北巷邻居档案徽记',
-    monogram: '邻',
-    accent: '#9a773c',
-    title: '北巷邻居',
+    harmonizePrint: true,
   },
   ent_cel_streamer: {
-    alt: '13岁游戏主播档案徽记',
+    src: streamerPrintImg,
+    alt: '13岁游戏主播 1940s 版画拼贴立绘',
     monogram: '播',
-    accent: '#b88b43',
+    accent: '#8c2e26',
     title: '13岁游戏主播',
+    harmonizePrint: false,
   },
   ent_park_blogger: {
-    alt: '博客主持人与牙医档案徽记',
+    src: bloggerPrintImg,
+    alt: '阴谋论博客主持人与牙医 1940s 版画拼贴立绘',
     monogram: '博',
-    accent: '#6f7c8a',
+    accent: '#8c2e26',
     title: '博客主持人 & 牙医',
+    harmonizePrint: false,
+  },
+  npc_mother: {
+    src: motherPrintImg,
+    alt: '母亲（创新党领袖）1940s 版画立绘',
+    monogram: '母',
+    accent: '#8c2e26',
+    title: '母亲（创新党领袖）',
+    harmonizePrint: false,
+  },
+  npc_anta: {
+    src: antaPrintImg,
+    alt: 'Anta（保守党领袖）1940s 版画立绘',
+    monogram: 'A',
+    accent: '#8c2e26',
+    title: 'Anta（保守党领袖）',
+    harmonizePrint: false,
   },
 };
 
@@ -101,11 +139,17 @@ const PORTRAIT_BY_NAME: Record<string, PortraitAsset> = {
   邻居: PORTRAIT_BY_ENTITY.ent_yard_neighbor,
   '13岁游戏主播': PORTRAIT_BY_ENTITY.ent_cel_streamer,
   阴谋论博客主持人: PORTRAIT_BY_ENTITY.ent_park_blogger,
+  牙医: PORTRAIT_BY_ENTITY.ent_park_blogger,
   '博客主持人 & 牙医': PORTRAIT_BY_ENTITY.ent_park_blogger,
+  母亲: PORTRAIT_BY_ENTITY.npc_mother,
+  '母亲（创新党领袖）': PORTRAIT_BY_ENTITY.npc_mother,
+  Anta: PORTRAIT_BY_ENTITY.npc_anta,
+  'Anta（保守党领袖）': PORTRAIT_BY_ENTITY.npc_anta,
 };
 
 /**
- * Resolve oil-painting portrait (or graceful archival crest fallback) for any dialogue speaker / NPC.
+ * Resolve 1940s printmaking character portrait (with graceful woodcut crest fallback)
+ * for any dialogue speaker, NPC schedule card, or Truth Canvas suspect.
  */
 export function resolveSpeakerPortrait(
   entityId?: string | null,
@@ -126,7 +170,37 @@ export function resolveSpeakerPortrait(
     if (speaker.includes('占星师')) return PORTRAIT_BY_ENTITY.ent_cel_astro;
     if (speaker.includes('邻居')) return PORTRAIT_BY_ENTITY.ent_yard_neighbor;
     if (speaker.includes('主播')) return PORTRAIT_BY_ENTITY.ent_cel_streamer;
-    if (speaker.includes('博客')) return PORTRAIT_BY_ENTITY.ent_park_blogger;
+    if (speaker.includes('博客') || speaker.includes('牙医')) return PORTRAIT_BY_ENTITY.ent_park_blogger;
+    if (speaker.includes('母亲')) return PORTRAIT_BY_ENTITY.npc_mother;
+    if (speaker.includes('Anta')) return PORTRAIT_BY_ENTITY.npc_anta;
   }
   return PROTAGONIST_PORTRAIT;
+}
+
+/**
+ * Map a Truth Canvas target emblem to a matching character printmaking portrait when available.
+ */
+export function resolvePortraitByEmblem(emblem?: string | null): PortraitAsset | null {
+  switch (emblem) {
+    case 'neighbor':
+      return PORTRAIT_BY_ENTITY.ent_yard_neighbor;
+    case 'friend':
+      return PORTRAIT_BY_ENTITY.ent_cel_friend;
+    case 'judge':
+      return PORTRAIT_BY_ENTITY.ent_cel_judge;
+    case 'streamer':
+      return PORTRAIT_BY_ENTITY.ent_cel_streamer;
+    case 'phd':
+      return PORTRAIT_BY_ENTITY.ent_cel_phd;
+    case 'astro':
+      return PORTRAIT_BY_ENTITY.ent_cel_astro;
+    case 'anta':
+      return PORTRAIT_BY_ENTITY.npc_anta;
+    case 'mother':
+      return PORTRAIT_BY_ENTITY.npc_mother;
+    case 'captain':
+      return PORTRAIT_BY_ENTITY.ent_harbor_captain;
+    default:
+      return null;
+  }
 }

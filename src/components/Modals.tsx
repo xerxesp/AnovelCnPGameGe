@@ -31,6 +31,7 @@ import {
 import {
   CLUES,
   CLUE_MAP,
+  CORE_TRUTH_NODES,
   FOUNTAIN_NPC_META,
   RELATION_LINKS,
   RELATION_TYPES,
@@ -90,10 +91,10 @@ const PortraitFrame: React.FC<{
   const [failed, setFailed] = useState(false);
   return (
     <div
-      className={`${sizeClass} shrink-0 overflow-hidden border relative ${
+      className={`${sizeClass} shrink-0 overflow-hidden border-2 relative ${
         darkFrame
-          ? 'border-[#d4a359]/50 bg-[#10151d]'
-          : 'border-[#6f6657] bg-[#24221d]'
+          ? 'border-[#f1e7d2] bg-[#8c2e26] shadow-[3px_3px_0_#8c2e26]'
+          : 'border-[#191714] bg-[#8c2e26]/15 shadow-[3px_3px_0_#8c2e26]'
       }`}
     >
       {portrait.src && !failed ? (
@@ -102,13 +103,15 @@ const PortraitFrame: React.FC<{
           alt={portrait.alt}
           referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
-          className="w-full h-full object-cover object-top"
+          className={`w-full h-full object-cover object-top ${
+            portrait.harmonizePrint ? 'woodcut-tone' : ''
+          }`}
         />
       ) : (
         <div
           className="w-full h-full flex items-center justify-center text-[#f3ede0] font-display text-lg font-bold"
           style={{
-            background: `radial-gradient(circle at 50% 35%, ${portrait.accent}66 0%, #17191e 85%)`,
+            background: `radial-gradient(circle at 50% 35%, ${portrait.accent}77 0%, #191714 85%)`,
           }}
         >
           {portrait.monogram}
@@ -134,23 +137,25 @@ export const ModalShell: React.FC<ModalShellProps> = ({
   maxWidthClass = 'max-w-4xl',
 }) => (
   <div
-    className="fixed inset-0 z-40 bg-[#181713]/82 flex items-center justify-center p-4"
+    className="fixed inset-0 z-40 bg-[#14120f]/86 flex items-center justify-center p-4"
     role="dialog"
     aria-modal="true"
     aria-label={title}
   >
     <section
-      className={`w-full ${maxWidthClass} max-h-[86vh] bg-[#e9e2d3] border-2 border-[#38352f] shadow-2xl flex flex-col overflow-hidden animate-fade-slide`}
+      className={`w-full ${maxWidthClass} max-h-[86vh] print-paper border-2 border-[#191714] shadow-[8px_8px_0_#191714] flex flex-col overflow-hidden animate-fade-slide`}
     >
-      <header className="px-6 py-4 bg-[#dfd7c6] border-b border-[#8c8374] flex items-center justify-between gap-4 shrink-0">
+      <header className="px-6 py-4 bg-[#191714] text-[#f1e7d2] border-b-2 border-[#8c2e26] flex items-center justify-between gap-4 shrink-0">
         <div>
-          <h2 className="text-xl font-bold text-[#24221d]">{title}</h2>
-          {subtitle && <p className="text-xs text-[#686257] mt-0.5">{subtitle}</p>}
+          <h2 className="font-display italic text-xl font-bold text-[#f1e7d2] tracking-wide">
+            {title}
+          </h2>
+          {subtitle && <p className="text-xs text-[#c7bca7] mt-0.5">{subtitle}</p>}
         </div>
         <button
           type="button"
           onClick={onClose}
-          className="px-3 py-1.5 text-xs font-medium bg-[#f3ede0] border border-[#615c51] text-[#24221d] hover:bg-[#d1c3aa] transition-colors cursor-pointer flex items-center gap-1 whitespace-nowrap shrink-0"
+          className="px-3 py-1.5 text-xs font-bold bg-[#f1e7d2] border border-[#191714] text-[#191714] hover:bg-[#dfd3b8] transition-colors cursor-pointer flex items-center gap-1 whitespace-nowrap shrink-0"
         >
           <span>关闭</span>
           <X className="w-3.5 h-3.5" />
@@ -198,13 +203,18 @@ export const TasksModal: React.FC<TasksModalProps> = ({
   );
 
   const activeBranchQuests = BRANCH_QUESTS.filter((q) => verifiedTargetIds.has(q.triggerTargetId));
-  const verifiedTruthCount = Object.values(truthDrafts).filter((d) => d.status === 'verified').length;
+  const verifiedCoreCount = CORE_TRUTH_NODES.filter(
+    (n) => truthDrafts[n.id]?.status === 'verified'
+  ).length;
+  const unlockedExpandedNodes = TRUTH_NODES.filter(
+    (n) => n.kind !== 'core' && unlockedTruths.has(n.id)
+  );
   const consistentLinks = Object.values(relationDrafts).filter((r) => r.status === 'consistent').length;
 
   return (
     <ModalShell
       title="任务日志与分歧追踪"
-      subtitle={`当前区划：${CRPG_MAPS[currentMap].name} · 已锁定真相 ${verifiedTruthCount}/4 · 已闭环关联 ${consistentLinks}/${RELATION_LINKS.length}`}
+      subtitle={`当前区划：${CRPG_MAPS[currentMap].name} · 核心真相 ${verifiedCoreCount}/4 · 交叉扩展 ${unlockedExpandedNodes.length} 项 · 闭环关联 ${consistentLinks}/${RELATION_LINKS.length}`}
       onClose={onClose}
     >
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -276,7 +286,7 @@ export const TasksModal: React.FC<TasksModalProps> = ({
             <h3 className="text-base font-bold text-[#24221d]">四份核心真相与资料进度</h3>
 
             <div className="space-y-1.5">
-              {TRUTH_NODES.map((node) => {
+              {CORE_TRUTH_NODES.map((node) => {
                 const unlocked = unlockedTruths.has(node.id);
                 const draft = truthDrafts[node.id];
                 const target = node.targets.find((t) => t.id === draft.verifiedTargetId);
@@ -285,9 +295,9 @@ export const TasksModal: React.FC<TasksModalProps> = ({
                     key={node.id}
                     className={`px-3 py-2 border text-xs flex items-center justify-between gap-2 ${
                       draft.status === 'verified'
-                        ? 'bg-[#edf3ee] border-[#b4cab9] text-[#1f4431]'
+                        ? 'bg-[#e6f0e9] border-[#2b5941] text-[#1b3d2b]'
                         : unlocked
-                        ? 'bg-[#faf6ed] border-[#8c8374] text-[#24221d]'
+                        ? 'bg-[#fbf6ea] border-[#5c5345] text-[#191714]'
                         : 'bg-[#e5ddc9] border-[#c4baa7] text-[#7a7263]'
                     }`}
                   >
@@ -297,7 +307,7 @@ export const TasksModal: React.FC<TasksModalProps> = ({
                     </div>
                     <span className="text-[11px] shrink-0">
                       {draft.status === 'verified' && target
-                        ? `已锁定：${target.label}`
+                        ? `已核验：${target.label}`
                         : unlocked
                         ? '推演中'
                         : '未触发'}
@@ -305,6 +315,39 @@ export const TasksModal: React.FC<TasksModalProps> = ({
                   </div>
                 );
               })}
+
+              {unlockedExpandedNodes.length > 0 && (
+                <div className="pt-2 space-y-1.5">
+                  <div className="text-[11px] font-mono-num text-[#8c2e26] font-bold">
+                    交叉线索触发的扩展档案（子真相 / 新增真相）
+                  </div>
+                  {unlockedExpandedNodes.map((node) => {
+                    const draft = truthDrafts[node.id];
+                    const target = node.targets.find((t) => t.id === draft.verifiedTargetId);
+                    const isSub = node.kind === 'sub';
+                    return (
+                      <div
+                        key={node.id}
+                        className={`px-3 py-2 border text-xs flex items-center justify-between gap-2 ${
+                          isSub
+                            ? 'bg-[#f3e6c5] border-[#8f6319] text-[#5c3c09]'
+                            : 'bg-[#f8e7e4] border-[#8c2e26] text-[#6d1f18]'
+                        }`}
+                      >
+                        <div className="truncate">
+                          <span className="font-mono-num font-bold mr-1.5">
+                            {isSub ? '↳ 子真相' : '✦ 新增真相'}
+                          </span>
+                          <span className="font-semibold">{node.title}</span>
+                        </div>
+                        <span className="text-[11px] shrink-0 font-semibold">
+                          {draft.status === 'verified' && target ? `已核验：${target.label}` : '待填线索'}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-2 pt-2 text-xs font-mono-num">
@@ -1247,7 +1290,7 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
         const snap = slots[meta.id];
         const isAuto = meta.id === 'auto';
         const verifiedCount = snap
-          ? Object.values(snap.truthDrafts).filter((d) => d.status === 'verified').length
+          ? CORE_TRUTH_NODES.filter((n) => snap.truthDrafts?.[n.id]?.status === 'verified').length
           : 0;
         const clockText = snap ? formatNocturnalClock(snap.day ?? 1, snap.minutes ?? 1140).fullLabel : '';
 
@@ -1431,59 +1474,106 @@ export const EndingScreen: React.FC<EndingScreenProps> = ({
     .map((id) => THOUGHT_MAP[id]?.name)
     .filter((n): n is string => Boolean(n));
 
+  const verifiedSubNodes = TRUTH_NODES.filter(
+    (n) => n.kind === 'sub' && truthDrafts[n.id]?.status === 'verified'
+  );
+  const verifiedExtNodes = TRUTH_NODES.filter(
+    (n) => n.kind === 'extended' && truthDrafts[n.id]?.status === 'verified'
+  );
+
   return (
-    <div className="fixed inset-0 z-50 bg-[#11151b] text-[#e9e2d3] overflow-y-auto flex items-start justify-center p-5 md:p-8">
-      <div className="w-full max-w-4xl border border-[#6e6656] bg-[#1a2028] p-6 md:p-10 space-y-6 animate-fade-slide my-auto">
-        {/* Top Archival Masthead with Protagonist Oil-Painting Portrait */}
-        <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6 border-b border-[#46505a] pb-6">
+    <div className="fixed inset-0 z-50 bg-[#14120f] text-[#f1e7d2] overflow-y-auto flex items-start justify-center p-5 md:p-8">
+      <div className="w-full max-w-4xl border-2 border-[#8c2e26] bg-[#191714] shadow-[8px_8px_0_#8c2e26] p-6 md:p-10 space-y-6 animate-fade-slide my-auto">
+        {/* Top 1940s Printmaking Masthead with Protagonist Woodblock Portrait */}
+        <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6 border-b-2 border-[#8c2e26]/60 pb-6">
           <PortraitFrame
             portrait={PROTAGONIST_PORTRAIT}
             sizeClass="w-24 h-[128px]"
             darkFrame
           />
           <div className="flex-1 text-center sm:text-left space-y-2">
-            <div className="text-xs font-mono-num tracking-[0.2em] text-[#d4a359]">
+            <div className="inline-block vermilion-ribbon px-2.5 py-0.5 text-[11px] font-mono-num tracking-[0.18em] font-bold">
               {ending.code} · {ending.coherenceGrade} · 历经 {day} 夜
             </div>
-            <h1 className="font-display italic text-3xl md:text-4xl text-[#f3ede0] text-balance">
+            <h1 className="font-display italic text-3xl md:text-4xl text-[#f4ede0] text-balance">
               {ending.title}
             </h1>
-            <p className="text-sm text-[#c7bdac]">{ending.subtitle}</p>
-            <div className="text-[11px] font-mono-num text-[#9ca6b2] pt-1 flex flex-wrap justify-center sm:justify-start gap-x-3 gap-y-1">
+            <p className="text-sm text-[#c7bca7]">{ending.subtitle}</p>
+            <div className="text-[11px] font-mono-num text-[#b8ae99] pt-1 flex flex-wrap justify-center sm:justify-start gap-x-3 gap-y-1">
               <span>线索 {collectedCluesCount}/35</span>
               <span aria-hidden="true">·</span>
               <span>档案 {collectedDossiersCount}/{DOSSIERS.length}</span>
               <span aria-hidden="true">·</span>
               <span>稳固联动 {ending.verifiedLinksCount}/{RELATION_LINKS.length}</span>
               <span aria-hidden="true">·</span>
-              <span>红检定印记 {worldScars.length} 处</span>
+              <span className="text-[#e2be70]">子真相 {ending.verifiedSubCount}/3</span>
+              <span aria-hidden="true">·</span>
+              <span className="text-[#ef8e85]">延申真相 {ending.verifiedExtendedCount}/2</span>
             </div>
           </div>
         </div>
 
-        <p className="text-sm md:text-base leading-8 text-[#e4dccb]">
+        <p className="text-sm md:text-base leading-8 text-[#e4dac3]">
           {ending.epilogue}
         </p>
 
-        {/* Four Truths Verdict Recap */}
+        {/* Four Core Truths Verdict Recap */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {TRUTH_NODES.map((node) => {
+          {CORE_TRUTH_NODES.map((node) => {
             const draft = truthDrafts[node.id];
             const target = node.targets.find((t) => t.id === draft.verifiedTargetId);
             return (
-              <div key={node.id} className="border border-[#46505a] bg-[#222933] p-3 space-y-1">
-                <div className="text-[11px] font-mono-num text-[#a39886]">{node.caseCode}</div>
-                <div className="text-xs font-bold text-[#f3ede0]">{node.title}</div>
-                <div className="text-xs text-[#e5b96c] font-semibold pt-1">
+              <div key={node.id} className="border-2 border-[#524a3e] bg-[#24201b] p-3 space-y-1">
+                <div className="text-[11px] font-mono-num text-[#c59b45]">{node.caseCode}</div>
+                <div className="text-xs font-bold text-[#f1e7d2]">{node.title}</div>
+                <div className="text-xs text-[#e2be70] font-bold pt-1">
                   {target ? target.label : '未定论'}
                 </div>
-                <div className="text-[11px] text-[#b9c0c7] leading-snug">
+                <div className="text-[11px] text-[#c7bca7] leading-snug">
                   {target?.verdictTitle}
                 </div>
               </div>
             );
           })}
         </div>
+
+        {/* Distinct Recap of Discovered Sub-Truths & Extended New Truths */}
+        {(verifiedSubNodes.length > 0 || verifiedExtNodes.length > 0) && (
+          <div className="border-2 border-[#8c2e26]/70 bg-[#201c17] p-4 space-y-2.5">
+            <div className="text-xs font-bold text-[#f1e7d2] flex items-center gap-2">
+              <Sparkles className="w-3.5 h-3.5 text-[#c59b45]" />
+              <span>交叉线索扩展卷宗 · 已核验的子真相与新增延申真相</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {verifiedSubNodes.map((node) => {
+                const target = node.targets.find((t) => t.id === truthDrafts[node.id]?.verifiedTargetId);
+                return (
+                  <div key={node.id} className="border-2 border-[#8f6319] bg-[#2a2315] p-3 space-y-1">
+                    <div className="text-[10px] font-mono-num text-[#e2be70] font-bold">
+                      ↳ 子真相 · {node.caseCode}
+                    </div>
+                    <div className="text-xs font-bold text-[#f5eedc]">{node.title}</div>
+                    <div className="text-xs text-[#e2be70] font-semibold">{target?.label}</div>
+                    <div className="text-[11px] text-[#cfc2a8] leading-snug">{target?.verdictTitle}</div>
+                  </div>
+                );
+              })}
+              {verifiedExtNodes.map((node) => {
+                const target = node.targets.find((t) => t.id === truthDrafts[node.id]?.verifiedTargetId);
+                return (
+                  <div key={node.id} className="border-2 border-[#8c2e26] bg-[#2d1715] p-3 space-y-1">
+                    <div className="text-[10px] font-mono-num text-[#ef8e85] font-bold">
+                      ✦ 新增延申真相 · {node.caseCode}
+                    </div>
+                    <div className="text-xs font-bold text-[#f5eedc]">{node.title}</div>
+                    <div className="text-xs text-[#f29d96] font-semibold">{target?.label}</div>
+                    <div className="text-[11px] text-[#e0c7c4] leading-snug">{target?.verdictTitle}</div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Four-Faction Final Balance */}
         {factions && (

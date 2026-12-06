@@ -1,13 +1,17 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
+  CornerDownRight,
   GitBranch,
+  GripHorizontal,
+  LayoutGrid,
   Link2,
   Lock,
   Maximize2,
   RotateCcw,
   Search,
+  Sparkles,
   Stamp,
   Unlock,
   X,
@@ -16,15 +20,21 @@ import {
 } from 'lucide-react';
 import {
   CLUE_MAP,
+  CORE_TRUTH_NODES,
   RELATION_LINKS,
   RELATION_TYPES,
   TRUTH_MAP,
   TRUTH_NODES,
+  getCrossClueHintForCoreTruth,
+  type CoreTruthId,
   type RelationDraftState,
   type RelationTypeId,
+  type SpawnedTruthMeta,
   type TruthDraftState,
   type TruthId,
+  type TruthNodeDef,
 } from '../data/gameData';
+import { resolvePortraitByEmblem } from '../data/portraits';
 import { playClick } from '../utils/sound';
 import { TruthEmblem } from './TruthEmblem';
 
@@ -35,6 +45,7 @@ interface TruthCanvasModalProps {
   unlockedTruths: Set<TruthId>;
   truthDrafts: Record<TruthId, TruthDraftState>;
   relationDrafts: Record<string, RelationDraftState>;
+  spawnedExpansions: SpawnedTruthMeta[];
   onSelectTarget: (truthId: TruthId, targetId: string | null) => void;
   onAssignClueSlot: (truthId: TruthId, slotIndex: 0 | 1 | 2, clueId: number | null) => void;
   onVerifyTruth: (truthId: TruthId) => void;
@@ -54,10 +65,26 @@ type ArmedSlot =
   | { kind: 'relation'; linkId: string }
   | null;
 
-const BOARD_W = 1420;
-const BOARD_H = 920;
-const CARD_W = 336;
-const CARD_H = 354;
+const CORE_CARD_W = 360;
+const SUB_CARD_W = 336;
+const DEFAULT_CORE_H = 440;
+const DEFAULT_SUB_H = 380;
+
+function getCardWidth(node: TruthNodeDef): number {
+  return node.kind === 'sub' ? SUB_CARD_W : CORE_CARD_W;
+}
+
+function getDefaultCardHeight(node: TruthNodeDef): number {
+  return node.kind === 'sub' ? DEFAULT_SUB_H : DEFAULT_CORE_H;
+}
+
+function buildDefaultPositions(): Record<TruthId, { x: number; y: number }> {
+  const rec = {} as Record<TruthId, { x: number; y: number }>;
+  TRUTH_NODES.forEach((n) => {
+    rec[n.id] = { ...n.position };
+  });
+  return rec;
+}
 
 interface EdgeGeometry {
   path: string;
@@ -69,48 +96,62 @@ interface EdgeGeometry {
   midY: number;
 }
 
-function getEdgeGeometry(linkId: string): EdgeGeometry {
-  const t0 = TRUTH_MAP.TRUTH_0.position;
-  const t1 = TRUTH_MAP.TRUTH_1.position;
-  const t2 = TRUTH_MAP.TRUTH_2.position;
-  const t3 = TRUTH_MAP.TRUTH_3.position;
+/**
+ * Dynamically calculates clean, non-overlapping edge geometry using each card's
+ * live canvas position AND live measured height so connectors never enter a card's interior.
+ */
+function computeRelationGeometry(
+  linkId: string,
+  positions: Record<TruthId, { x: number; y: number }>,
+  heights: Partial<Record<TruthId, number>>
+): EdgeGeometry {
+  const p = (id: TruthId) => positions[id];
+  const h = (id: TruthId) => heights[id] ?? getDefaultCardHeight(TRUTH_MAP[id]);
+  const w = (id: TruthId) => getCardWidth(TRUTH_MAP[id]);
+
+  const t0 = p('TRUTH_0');
+  const t1 = p('TRUTH_1');
+  const t2 = p('TRUTH_2');
+  const t3 = p('TRUTH_3');
 
   switch (linkId) {
     case 'REL_0_1': {
-      const x1 = t0.x + CARD_W;
-      const y1 = t0.y + 150;
+      const x1 = t0.x + w('TRUTH_0');
+      const y1 = t0.y + Math.min(185, h('TRUTH_0') * 0.42);
       const x2 = t1.x;
-      const y2 = t1.y + 150;
+      const y2 = t1.y + Math.min(185, h('TRUTH_1') * 0.42);
+      const mx = (x1 + x2) / 2;
       return {
-        path: `M ${x1} ${y1} L ${x2} ${y2}`,
+        path: `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`,
+        startX: x1,
+        startY: y1,
+        endX: x2,
+        endY: y2,
+        midX: mx,
+        midY: (y1 + y2) / 2,
+      };
+    }
+    case 'REL_1_2': {
+      const x1 = t1.x + w('TRUTH_1') / 2;
+      const y1 = t1.y + h('TRUTH_1');
+      const x2 = t2.x + w('TRUTH_2') / 2;
+      const y2 = t2.y;
+      const my = (y1 + y2) / 2;
+      return {
+        path: `M ${x1} ${y1} C ${x1} ${my}, ${x2} ${my}, ${x2} ${y2}`,
         startX: x1,
         startY: y1,
         endX: x2,
         endY: y2,
         midX: (x1 + x2) / 2,
-        midY: y1,
-      };
-    }
-    case 'REL_1_2': {
-      const x1 = t1.x + CARD_W / 2;
-      const y1 = t1.y + CARD_H;
-      const x2 = t2.x + CARD_W / 2;
-      const y2 = t2.y;
-      return {
-        path: `M ${x1} ${y1} L ${x2} ${y2}`,
-        startX: x1,
-        startY: y1,
-        endX: x2,
-        endY: y2,
-        midX: x1,
-        midY: (y1 + y2) / 2,
+        midY: my,
       };
     }
     case 'REL_2_3': {
-      const x1 = t2.x + CARD_W;
-      const y1 = t2.y + 170;
+      const x1 = t2.x + w('TRUTH_2');
+      const y1 = t2.y + Math.min(220, h('TRUTH_2') * 0.5);
       const x2 = t3.x;
-      const y2 = t3.y + 245;
+      const y2 = t3.y + Math.min(220, h('TRUTH_3') * 0.5);
       const mx = (x1 + x2) / 2;
       return {
         path: `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`,
@@ -123,26 +164,29 @@ function getEdgeGeometry(linkId: string): EdgeGeometry {
       };
     }
     case 'REL_0_2': {
-      const x1 = t0.x + CARD_W / 2;
-      const y1 = t0.y + CARD_H;
+      // Exits lower-right of TRUTH_0 and enters upper-left of TRUTH_2 across the wide center gutter
+      const x1 = t0.x + w('TRUTH_0');
+      const y1 = t0.y + Math.max(260, h('TRUTH_0') - 80);
       const x2 = t2.x;
-      const y2 = t2.y + 175;
+      const y2 = t2.y + 135;
+      const mx = (x1 + x2) / 2;
       return {
-        path: `M ${x1} ${y1} L ${x1} ${y2} L ${x2} ${y2}`,
+        path: `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`,
         startX: x1,
         startY: y1,
         endX: x2,
         endY: y2,
-        midX: (x1 + x2) / 2 - 20,
-        midY: y2,
+        midX: mx,
+        midY: (y1 + y2) / 2,
       };
     }
     case 'REL_1_3':
     default: {
-      const x1 = t1.x + CARD_W;
-      const y1 = t1.y + 165;
+      // Exits lower-right of TRUTH_1 and enters upper-left of TRUTH_3 across the wide right gutter
+      const x1 = t1.x + w('TRUTH_1');
+      const y1 = t1.y + Math.max(260, h('TRUTH_1') - 80);
       const x2 = t3.x;
-      const y2 = t3.y + 105;
+      const y2 = t3.y + 115;
       const mx = (x1 + x2) / 2;
       return {
         path: `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`,
@@ -157,6 +201,53 @@ function getEdgeGeometry(linkId: string): EdgeGeometry {
   }
 }
 
+function computeExpansionGeometry(
+  parentNode: TruthNodeDef,
+  childNode: TruthNodeDef,
+  positions: Record<TruthId, { x: number; y: number }>,
+  heights: Partial<Record<TruthId, number>>
+): EdgeGeometry {
+  const pPos = positions[parentNode.id];
+  const cPos = positions[childNode.id];
+  const pW = getCardWidth(parentNode);
+  const cW = getCardWidth(childNode);
+  const pH = heights[parentNode.id] ?? getDefaultCardHeight(parentNode);
+
+  if (childNode.kind === 'sub') {
+    // Stepped vertical ochre drop from exact bottom center of parent Core Truth to top center of Sub-Truth
+    const x1 = pPos.x + pW / 2;
+    const y1 = pPos.y + pH;
+    const x2 = cPos.x + cW / 2;
+    const y2 = cPos.y;
+    const midY = (y1 + y2) / 2;
+    return {
+      path: `M ${x1} ${y1} L ${x1} ${midY} L ${x2} ${midY} L ${x2} ${y2}`,
+      startX: x1,
+      startY: y1,
+      endX: x2,
+      endY: y2,
+      midX: (x1 + x2) / 2,
+      midY,
+    };
+  }
+
+  // Extended New Truth sweeps outward to the right with a bold vermilion curve
+  const x1 = pPos.x + pW;
+  const y1 = pPos.y + 155;
+  const x2 = cPos.x;
+  const y2 = cPos.y + 155;
+  const mx = (x1 + x2) / 2;
+  return {
+    path: `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`,
+    startX: x1,
+    startY: y1,
+    endX: x2,
+    endY: y2,
+    midX: mx,
+    midY: (y1 + y2) / 2,
+  };
+}
+
 export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
   open,
   onClose,
@@ -164,9 +255,9 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
   unlockedTruths,
   truthDrafts,
   relationDrafts,
+  spawnedExpansions,
   onSelectTarget,
   onAssignClueSlot,
-  onVerifyTruth,
   onReopenTruth,
   onVerifyAll,
   onUpdateRelation,
@@ -175,10 +266,20 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
   allTruthsVerified,
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
-  const [zoom, setZoom] = useState(0.76);
-  const [pan, setPan] = useState({ x: 24, y: 18 });
+  const cardRefs = useRef<Partial<Record<TruthId, HTMLElement | null>>>({});
+
+  const [zoom, setZoom] = useState(0.68);
+  const [pan, setPan] = useState({ x: 36, y: 24 });
   const [isPanning, setIsPanning] = useState(false);
   const panStart = useRef({ x: 0, y: 0, px: 0, py: 0 });
+
+  // Free-form card positions on the infinite canvas + live measured heights
+  const [nodePositions, setNodePositions] = useState<Record<TruthId, { x: number; y: number }>>(
+    buildDefaultPositions
+  );
+  const [cardHeights, setCardHeights] = useState<Partial<Record<TruthId, number>>>({});
+  const [draggingNodeId, setDraggingNodeId] = useState<TruthId | null>(null);
+  const nodeDragStart = useRef({ mouseX: 0, mouseY: 0, origX: 0, origY: 0 });
 
   const [armedSlot, setArmedSlot] = useState<ArmedSlot>(null);
   const [openTargetPicker, setOpenTargetPicker] = useState<TruthId | null>(null);
@@ -194,36 +295,129 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
   const [clueSearch, setClueSearch] = useState('');
   const [draggingClueId, setDraggingClueId] = useState<number | null>(null);
 
-  // Auto-fit canvas on open
-  const fitBoard = () => {
-    const el = viewportRef.current;
-    if (!el) return;
-    const vw = el.clientWidth;
-    const vh = el.clientHeight;
-    const scale = Math.max(0.54, Math.min(0.95, Math.min((vw - 40) / BOARD_W, (vh - 40) / BOARD_H)));
-    setZoom(Number(scale.toFixed(2)));
-    setPan({
-      x: Math.round((vw - BOARD_W * scale) / 2),
-      y: Math.round((vh - BOARD_H * scale) / 2),
+  const visibleNodes = useMemo(
+    () => TRUTH_NODES.filter((n) => n.kind === 'core' || unlockedTruths.has(n.id)),
+    [unlockedTruths]
+  );
+
+  const unlockedSubNodes = useMemo(
+    () => TRUTH_NODES.filter((n) => n.kind === 'sub' && unlockedTruths.has(n.id)),
+    [unlockedTruths]
+  );
+
+  const unlockedExtendedNodes = useMemo(
+    () => TRUTH_NODES.filter((n) => n.kind === 'extended' && unlockedTruths.has(n.id)),
+    [unlockedTruths]
+  );
+
+  const expansionMetaByNode = useMemo(() => {
+    const map: Partial<Record<TruthId, SpawnedTruthMeta>> = {};
+    spawnedExpansions.forEach((exp) => {
+      map[exp.nodeId] = exp;
     });
-  };
+    return map;
+  }, [spawnedExpansions]);
+
+  // Measure actual rendered heights of all visible cards so vertical edges NEVER overlap cards
+  useEffect(() => {
+    if (!open) return;
+
+    const measureAll = () => {
+      setCardHeights((prev) => {
+        let changed = false;
+        const next = { ...prev };
+        visibleNodes.forEach((n) => {
+          const el = cardRefs.current[n.id];
+          if (el) {
+            const h = Math.round(el.offsetHeight);
+            if (h > 0 && next[n.id] !== h) {
+              next[n.id] = h;
+              changed = true;
+            }
+          }
+        });
+        return changed ? next : prev;
+      });
+    };
+
+    measureAll();
+    const ro = new ResizeObserver(() => measureAll());
+    visibleNodes.forEach((n) => {
+      const el = cardRefs.current[n.id];
+      if (el) ro.observe(el);
+    });
+    return () => ro.disconnect();
+  }, [open, visibleNodes, truthDrafts, unlockedTruths]);
+
+  // Smartly fit all visible cards in the infinite canvas viewport
+  const fitBoard = useCallback(
+    (customPositions?: Record<TruthId, { x: number; y: number }>) => {
+      const el = viewportRef.current;
+      if (!el) return;
+      const vw = el.clientWidth;
+      const vh = el.clientHeight;
+      const posMap = customPositions ?? nodePositions;
+
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+
+      visibleNodes.forEach((n) => {
+        const pos = posMap[n.id];
+        const w = getCardWidth(n);
+        const h = cardHeights[n.id] ?? getDefaultCardHeight(n);
+        minX = Math.min(minX, pos.x);
+        minY = Math.min(minY, pos.y);
+        maxX = Math.max(maxX, pos.x + w);
+        maxY = Math.max(maxY, pos.y + h);
+      });
+
+      const contentW = Math.max(960, maxX - minX + 140);
+      const contentH = Math.max(760, maxY - minY + 140);
+      const scale = Math.max(
+        0.38,
+        Math.min(0.88, Math.min((vw - 48) / contentW, (vh - 48) / contentH))
+      );
+      const cx = (minX + maxX) / 2;
+      const cy = (minY + maxY) / 2;
+
+      setZoom(Number(scale.toFixed(2)));
+      setPan({
+        x: Math.round(vw / 2 - cx * scale),
+        y: Math.round(vh / 2 - cy * scale),
+      });
+    },
+    [visibleNodes, nodePositions, cardHeights]
+  );
 
   useEffect(() => {
     if (open) {
-      const timer = setTimeout(fitBoard, 30);
-      return () => clearTimeout(timer);
+      const timer = window.setTimeout(() => fitBoard(), 40);
+      return () => window.clearTimeout(timer);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  const handleResetLayout = () => {
+    playClick(540);
+    const fresh = buildDefaultPositions();
+    setNodePositions(fresh);
+    window.setTimeout(() => fitBoard(fresh), 30);
+  };
 
   const focusTruth = (truthId: TruthId) => {
     const el = viewportRef.current;
     if (!el) return;
-    const pos = TRUTH_MAP[truthId].position;
-    const targetZoom = 0.88;
+    const node = TRUTH_MAP[truthId];
+    const pos = nodePositions[truthId];
+    const w = getCardWidth(node);
+    const h = cardHeights[truthId] ?? getDefaultCardHeight(node);
+    const targetZoom = 0.84;
     setZoom(targetZoom);
     setPan({
-      x: Math.round(el.clientWidth / 2 - (pos.x + CARD_W / 2) * targetZoom),
-      y: Math.round(el.clientHeight / 2 - (pos.y + CARD_H / 2) * targetZoom),
+      x: Math.round(el.clientWidth / 2 - (pos.x + w / 2) * targetZoom),
+      y: Math.round(el.clientHeight / 2 - (pos.y + h / 2) * targetZoom),
     });
     playClick(540);
   };
@@ -232,7 +426,7 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
   const clueCitations = useMemo(() => {
     const map: Record<number, string[]> = {};
     TRUTH_NODES.forEach((t) => {
-      truthDrafts[t.id].clueSlots.forEach((cid) => {
+      truthDrafts[t.id]?.clueSlots.forEach((cid) => {
         if (cid !== null) {
           map[cid] = map[cid] || [];
           map[cid].push(t.caseCode);
@@ -271,9 +465,9 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
 
   const focusRelation = (linkId: string) => {
     const el = viewportRef.current;
-    const geom = getEdgeGeometry(linkId);
+    const geom = computeRelationGeometry(linkId, nodePositions, cardHeights);
     if (el) {
-      const targetZoom = Math.max(zoom, 0.82);
+      const targetZoom = Math.max(zoom, 0.76);
       setZoom(Number(targetZoom.toFixed(2)));
       setPan({
         x: Math.round(el.clientWidth / 2 - geom.midX * targetZoom),
@@ -288,9 +482,19 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
     playClick(560);
   };
 
-  const verifiedTruthCount = useMemo(
-    () => Object.values(truthDrafts).filter((d) => d.status === 'verified').length,
+  const verifiedCoreCount = useMemo(
+    () => CORE_TRUTH_NODES.filter((n) => truthDrafts[n.id]?.status === 'verified').length,
     [truthDrafts]
+  );
+
+  const verifiedSubCount = useMemo(
+    () => unlockedSubNodes.filter((n) => truthDrafts[n.id]?.status === 'verified').length,
+    [unlockedSubNodes, truthDrafts]
+  );
+
+  const verifiedExtCount = useMemo(
+    () => unlockedExtendedNodes.filter((n) => truthDrafts[n.id]?.status === 'verified').length,
+    [unlockedExtendedNodes, truthDrafts]
   );
 
   const consistentLinks = useMemo(
@@ -320,7 +524,32 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
     panStart.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y };
   };
 
+  const handleStartDragNode = (truthId: TruthId, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setOpenTargetPicker(null);
+    setDraggingNodeId(truthId);
+    const cur = nodePositions[truthId];
+    nodeDragStart.current = {
+      mouseX: e.clientX,
+      mouseY: e.clientY,
+      origX: cur.x,
+      origY: cur.y,
+    };
+  };
+
   const handleBoardMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (draggingNodeId) {
+      const dx = (e.clientX - nodeDragStart.current.mouseX) / zoom;
+      const dy = (e.clientY - nodeDragStart.current.mouseY) / zoom;
+      setNodePositions((prev) => ({
+        ...prev,
+        [draggingNodeId]: {
+          x: Math.round(nodeDragStart.current.origX + dx),
+          y: Math.round(nodeDragStart.current.origY + dy),
+        },
+      }));
+      return;
+    }
     if (!isPanning) return;
     setPan({
       x: panStart.current.px + (e.clientX - panStart.current.x),
@@ -330,13 +559,29 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
 
   const handleBoardMouseUp = () => {
     setIsPanning(false);
+    setDraggingNodeId(null);
   };
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('[data-scroll-inner="true"]')) return;
     e.preventDefault();
+    const rect = viewportRef.current?.getBoundingClientRect();
     const delta = e.deltaY > 0 ? -0.06 : 0.06;
-    setZoom((z) => Number(Math.max(0.5, Math.min(1.3, z + delta)).toFixed(2)));
+    const nextZoom = Number(Math.max(0.35, Math.min(1.25, zoom + delta)).toFixed(2));
+    if (rect && nextZoom !== zoom) {
+      // Zoom smoothly toward cursor position for true infinite-canvas feel
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const worldX = (mx - pan.x) / zoom;
+      const worldY = (my - pan.y) / zoom;
+      setZoom(nextZoom);
+      setPan({
+        x: Math.round(mx - worldX * nextZoom),
+        y: Math.round(my - worldY * nextZoom),
+      });
+    } else {
+      setZoom(nextZoom);
+    }
   };
 
   const handleCluePickFromDrawer = (clueId: number) => {
@@ -345,14 +590,16 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
       return;
     }
     if (armedSlot.kind === 'truth') {
+      const nodeDef = TRUTH_MAP[armedSlot.truthId];
       const draft = truthDrafts[armedSlot.truthId];
-      if (draft.status === 'verified') return;
+      const canEdit =
+        draft.status !== 'verified' || (nodeDef.kind === 'core' && armedSlot.slotIndex === 2);
+      if (!canEdit) return;
       onAssignClueSlot(armedSlot.truthId, armedSlot.slotIndex, clueId);
-      // Advance armed slot to next empty slot on same truth if available
-      const nextEmpty = ([0, 1, 2] as const).find(
+      const nextEmpty = ([0, 1] as const).find(
         (idx) => idx !== armedSlot.slotIndex && draft.clueSlots[idx] === null
       );
-      if (nextEmpty !== undefined && armedSlot.slotIndex < 1) {
+      if (draft.status !== 'verified' && nextEmpty !== undefined && armedSlot.slotIndex < 1) {
         setArmedSlot({ kind: 'truth', truthId: armedSlot.truthId, slotIndex: nextEmpty });
       } else {
         setArmedSlot(null);
@@ -378,79 +625,139 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
     : null;
   const activeRelationDraft = activeRelationId ? relationDrafts[activeRelationId] : null;
 
+  // Dynamic infinite dot-grid that moves smoothly with pan & zoom
+  const gridMinor = Math.max(10, Math.round(24 * zoom));
+  const gridMajor = Math.max(50, Math.round(120 * zoom));
+
   return (
     <div
-      className="fixed inset-0 z-40 bg-[#181713]/85 flex items-center justify-center p-2 sm:p-4"
+      className="fixed inset-0 z-40 bg-[#14120f]/88 flex items-center justify-center p-2 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="雾钟真相图谱画布"
+      aria-label="雾钟真相图谱无限画布"
     >
-      <div className="w-full h-full max-w-[1600px] max-h-[960px] bg-[#e9e2d3] border-2 border-[#312e28] shadow-2xl flex flex-col overflow-hidden">
-        {/* Top Toolbar */}
-        <header className="shrink-0 bg-[#dfd7c6] border-b border-[#8c8374] px-4 py-2.5 flex items-center justify-between gap-4">
+      <div className="w-full h-full max-w-[1640px] max-h-[960px] print-paper border-2 border-[#191714] shadow-[8px_8px_0_#191714] flex flex-col overflow-hidden">
+        {/* Top Toolbar — 1940s Printmaking Header Slab */}
+        <header className="shrink-0 bg-[#191714] text-[#f1e7d2] border-b-2 border-[#8c2e26] px-4 py-2.5 flex items-center justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">
-            <h2 className="text-lg font-bold tracking-tight text-[#24221d] whitespace-nowrap shrink-0">
+            <h2 className="font-display italic text-lg font-bold tracking-wide text-[#f1e7d2] whitespace-nowrap shrink-0">
               雾钟真相图谱
             </h2>
-            <div className="hidden md:flex items-center gap-2 text-xs text-[#5d564b] font-mono-num whitespace-nowrap">
-              <span>已核验真相 {verifiedTruthCount}/4</span>
+            <div className="hidden md:flex items-center gap-2 text-xs text-[#c7bca7] font-mono-num whitespace-nowrap">
+              <span>核心 {verifiedCoreCount}/4</span>
+              {unlockedSubNodes.length > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-[#e2be70]">
+                    子真相 {verifiedSubCount}/{unlockedSubNodes.length}
+                  </span>
+                </>
+              )}
+              {unlockedExtendedNodes.length > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-[#ef8e85]">
+                    延申真相 {verifiedExtCount}/{unlockedExtendedNodes.length}
+                  </span>
+                </>
+              )}
               <span aria-hidden="true">·</span>
-              <span>稳固联动 {consistentRelationCount}/{RELATION_LINKS.length}</span>
+              <span>联动 {consistentRelationCount}/{RELATION_LINKS.length}</span>
               {staleOrConflictRelationCount > 0 && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="text-[#7a2e29] font-semibold">
-                    待维护关联 {staleOrConflictRelationCount}
+                  <span className="text-[#ef8e85] font-bold">
+                    待维护 {staleOrConflictRelationCount}
                   </span>
                 </>
               )}
             </div>
           </div>
 
-          {/* Quick Jump & Zoom Controls */}
+          {/* Quick Jump (Core + Sub + Extended), Zoom, Fit & Auto-Arrange */}
           <div className="flex items-center gap-2 shrink-0">
-            <div className="hidden xl:flex items-center gap-1 pr-2 border-r border-[#a59b89]">
-              {TRUTH_NODES.map((node, idx) => {
+            <div className="hidden xl:flex items-center gap-1 pr-2 border-r border-[#494238]">
+              {CORE_TRUTH_NODES.map((node, idx) => {
                 const unlocked = unlockedTruths.has(node.id);
-                const verified = truthDrafts[node.id].status === 'verified';
+                const verified = truthDrafts[node.id]?.status === 'verified';
                 return (
                   <button
                     key={node.id}
                     type="button"
                     disabled={!unlocked}
                     onClick={() => focusTruth(node.id)}
-                    className={`px-2 py-1 text-xs font-mono-num border transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                    className={`px-2 py-1 text-xs font-mono-num border transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
                       verified
-                        ? 'bg-[#2b5941] text-[#f3ede0] border-[#2b5941]'
+                        ? 'bg-[#2b5941] text-[#f3ede0] border-[#4f8b6b]'
                         : unlocked
-                        ? 'bg-[#f3ede0] text-[#24221d] border-[#8c8374] hover:bg-[#d8cfbe]'
-                        : 'bg-[#d8cfbe] text-[#686257] border-[#a59b89]'
+                        ? 'bg-[#f1e7d2] text-[#191714] border-[#191714] hover:bg-[#ded2b8]'
+                        : 'bg-[#2a2620] text-[#7a7265] border-[#453f36]'
                     }`}
-                    title={`定位到 ${node.caseCode}：${node.title}`}
+                    title={`定位核心真相 ${node.caseCode}：${node.title}`}
                   >
                     0{idx + 1}
                   </button>
                 );
               })}
+
+              {unlockedSubNodes.map((node) => {
+                const verified = truthDrafts[node.id]?.status === 'verified';
+                return (
+                  <button
+                    key={node.id}
+                    type="button"
+                    onClick={() => focusTruth(node.id)}
+                    className={`px-2 py-1 text-[11px] font-mono-num border transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-0.5 ${
+                      verified
+                        ? 'bg-[#2b5941] text-[#f3ede0] border-[#8f6319]'
+                        : 'bg-[#f3e6c5] text-[#6d480e] border-[#8f6319] hover:bg-[#ebd6a2]'
+                    }`}
+                    title={`定位子真相 ${node.caseCode}：${node.title}`}
+                  >
+                    <CornerDownRight className="w-3 h-3" />
+                    <span>{node.caseCode.replace('附卷 ', '')}</span>
+                  </button>
+                );
+              })}
+
+              {unlockedExtendedNodes.map((node) => {
+                const verified = truthDrafts[node.id]?.status === 'verified';
+                return (
+                  <button
+                    key={node.id}
+                    type="button"
+                    onClick={() => focusTruth(node.id)}
+                    className={`px-2 py-1 text-[11px] font-mono-num border transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-0.5 ${
+                      verified
+                        ? 'bg-[#2b5941] text-[#f3ede0] border-[#c5554c]'
+                        : 'bg-[#8c2e26] text-[#f3ead8] border-[#c5554c] hover:bg-[#a6392f]'
+                    }`}
+                    title={`定位新增延申真相 ${node.caseCode}：${node.title}`}
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    <span>{node.caseCode.replace('延展卷 ', '')}</span>
+                  </button>
+                );
+              })}
             </div>
 
-            <div className="flex items-center border border-[#8c8374] bg-[#f3ede0]">
+            <div className="flex items-center border border-[#5a5246] bg-[#24201b]">
               <button
                 type="button"
-                onClick={() => setZoom((z) => Number(Math.max(0.5, z - 0.1).toFixed(2)))}
-                className="p-1.5 text-[#24221d] hover:bg-[#ded6c6] cursor-pointer"
+                onClick={() => setZoom((z) => Number(Math.max(0.35, z - 0.1).toFixed(2)))}
+                className="p-1.5 text-[#e4dac3] hover:bg-[#342e27] cursor-pointer"
                 aria-label="缩小画布"
                 title="缩小"
               >
                 <ZoomOut className="w-4 h-4" />
               </button>
-              <span className="px-2 text-xs font-mono-num text-[#4c473e] select-none">
+              <span className="px-2 text-xs font-mono-num text-[#d4c8b0] select-none">
                 {Math.round(zoom * 100)}%
               </span>
               <button
                 type="button"
-                onClick={() => setZoom((z) => Number(Math.min(1.3, z + 0.1).toFixed(2)))}
-                className="p-1.5 text-[#24221d] hover:bg-[#ded6c6] cursor-pointer"
+                onClick={() => setZoom((z) => Number(Math.min(1.25, z + 0.1).toFixed(2)))}
+                className="p-1.5 text-[#e4dac3] hover:bg-[#342e27] cursor-pointer"
                 aria-label="放大画布"
                 title="放大"
               >
@@ -458,29 +765,39 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
               </button>
               <button
                 type="button"
-                onClick={fitBoard}
-                className="p-1.5 border-l border-[#bfb5a3] text-[#24221d] hover:bg-[#ded6c6] cursor-pointer"
+                onClick={() => fitBoard()}
+                className="p-1.5 border-l border-[#5a5246] text-[#e4dac3] hover:bg-[#342e27] cursor-pointer"
                 aria-label="重置视角并适配全图"
                 title="全图适配"
               >
                 <Maximize2 className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={handleResetLayout}
+                className="p-1.5 border-l border-[#5a5246] text-[#c59b45] hover:bg-[#342e27] cursor-pointer"
+                aria-label="整理案卷排版"
+                title="一键整理全部案卷位置并适配全图"
+              >
+                <LayoutGrid className="w-4 h-4" />
               </button>
             </div>
 
             <button
               type="button"
               onClick={onVerifyAll}
-              className="px-3 py-1.5 text-xs font-medium bg-[#f3ede0] border border-[#5d564b] text-[#24221d] hover:bg-[#d6cbb7] transition-colors whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5"
+              className="px-2.5 py-1.5 text-xs font-medium bg-[#2a251f] border border-[#6e6454] text-[#e4dac3] hover:border-[#c59b45] transition-colors whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1"
+              title="填满对象与两条证据时会自动核验；也可手动触发一次全图复检"
             >
-              <Stamp className="w-3.5 h-3.5 text-[#7a2e29]" />
-              <span>核验全部</span>
+              <Stamp className="w-3.5 h-3.5 text-[#c59b45]" />
+              <span>全图复检</span>
             </button>
 
             {allTruthsVerified && (
               <button
                 type="button"
                 onClick={onSealFinalCase}
-                className="px-3.5 py-1.5 text-xs font-semibold bg-[#7a2e29] text-[#f5efe2] border border-[#521d1a] hover:bg-[#61231f] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-3.5 py-1.5 text-xs font-bold vermilion-ribbon hover:brightness-110 transition-all whitespace-nowrap shrink-0 cursor-pointer"
               >
                 封存终局档案
               </button>
@@ -489,7 +806,7 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-3 py-1.5 text-xs font-medium bg-[#24221d] text-[#f3ede0] hover:bg-[#3a362e] transition-colors whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1"
+              className="px-3 py-1.5 text-xs font-bold bg-[#f1e7d2] text-[#191714] border border-[#191714] hover:bg-[#dfd3b8] transition-colors whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1"
             >
               <span>返回场景</span>
               <X className="w-3.5 h-3.5" />
@@ -497,9 +814,9 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
           </div>
         </header>
 
-        {/* Main Split Workspace: Interactive Deduction Tree Board + Right Clue/Relation Drawer */}
+        {/* Main Split Workspace: Boundless Infinite Canvas + Right Clue/Relation Drawer */}
         <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
-          {/* Center Pannable & Zoomable Truth Tree Canvas */}
+          {/* Infinite Pannable, Zoomable & Card-Draggable Drafting Surface */}
           <div
             ref={viewportRef}
             onMouseDown={handleBoardMouseDown}
@@ -507,60 +824,74 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
             onMouseUp={handleBoardMouseUp}
             onMouseLeave={handleBoardMouseUp}
             onWheel={handleWheel}
-            className={`relative flex-1 min-h-[360px] board-grid overflow-hidden select-none ${
-              isPanning ? 'cursor-grabbing' : 'cursor-grab'
+            style={{
+              backgroundColor: '#d7cbb1',
+              backgroundImage:
+                'radial-gradient(circle, rgba(25, 23, 20, 0.16) 1px, transparent 1px), linear-gradient(to right, rgba(96, 86, 70, 0.13) 1px, transparent 1px), linear-gradient(to bottom, rgba(96, 86, 70, 0.13) 1px, transparent 1px)',
+              backgroundSize: `${gridMinor}px ${gridMinor}px, ${gridMajor}px ${gridMajor}px, ${gridMajor}px ${gridMajor}px`,
+              backgroundPosition: `${pan.x}px ${pan.y}px`,
+            }}
+            className={`relative flex-1 min-h-[360px] overflow-hidden select-none ${
+              draggingNodeId ? 'cursor-grabbing' : isPanning ? 'cursor-grabbing' : 'cursor-grab'
             }`}
           >
-            {/* Subtle usage guide bar at top-left of board */}
-            <div className="absolute top-3 left-3 z-20 bg-[#f3ede0]/95 border border-[#8c8374] px-3 py-1.5 text-xs text-[#4c473e] pointer-events-none max-w-lg">
+            {/* Usage Guide Strip */}
+            <div className="absolute top-3 left-3 z-20 bg-[#f3ead8]/96 border-2 border-[#191714] shadow-[3px_3px_0_#191714] px-3 py-1.5 text-xs text-[#26221c] pointer-events-none max-w-2xl">
               {armedSlot ? (
-                <span className="text-[#7a2e29] font-semibold">
+                <span className="text-[#8c2e26] font-bold">
                   正在指派线索：请点击右侧「线索档案库」中的任意线索填入高亮槽位（或按 Esc 取消）
                 </span>
               ) : (
                 <span>
-                  拖动画布平移 · 滚轮缩放 · 点击/拖拽右侧线索填入案卷 · 点击连线节点维护多真相联动关系
+                  拖动画布平移 · 滚轮以指针为中心缩放 · 拖拽案卷顶栏可自由挪动位置 · 选定对象 + 2 条线索<strong>自动核验</strong>
                 </span>
               )}
             </div>
 
-            {/* Compact Line Legend at bottom-left of board */}
-            <div className="absolute bottom-3 left-3 z-20 bg-[#f3ede0]/95 border border-[#8c8374] px-3 py-1.5 text-[11px] text-[#4c473e] pointer-events-none flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="inline-block w-4 h-0.5 bg-[#2b5941]" />
-                <span>已稳固</span>
+            {/* Distinct Node & Line Legend at bottom-left */}
+            <div className="absolute bottom-3 left-3 z-20 bg-[#f3ead8]/96 border-2 border-[#191714] shadow-[3px_3px_0_#191714] px-3 py-1.5 text-[11px] text-[#26221c] pointer-events-none flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="inline-flex items-center gap-1.5 font-semibold">
+                <span className="inline-block w-3 h-3 bg-[#191714] border border-[#191714]" />
+                <span>核心真相</span>
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="inline-block w-4 border-t-2 border-dashed border-[#9a6b1f]" />
-                <span>过期需重审</span>
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[#755013]">
+                <span className="inline-block w-3 h-3 bg-[#f3e6c5] border-2 border-[#8f6319]" />
+                <span>子真相（附卷）</span>
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="inline-block w-4 border-t-2 border-dashed border-[#7a2e29]" />
-                <span>逻辑冲突</span>
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[#8c2e26]">
+                <span className="inline-block w-3 h-3 bg-[#8c2e26] border border-[#191714]" />
+                <span>新增延申真相</span>
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="inline-block w-4 border-t-2 border-dashed border-[#8c8374]" />
-                <span>未建立</span>
+              <span className="text-[#a59b89]">|</span>
+              <span className="inline-flex items-center gap-1">
+                <span className="inline-block w-3.5 h-0.5 bg-[#2b5941]" />
+                <span>稳固联动</span>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="inline-block w-3.5 border-t-2 border-dashed border-[#8f6319]" />
+                <span>派生 / 过期</span>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="inline-block w-3.5 border-t-2 border-dashed border-[#8c2e26]" />
+                <span>延申 / 冲突</span>
               </span>
             </div>
 
-            {/* Transformed Virtual Tree Plane */}
+            {/* Transformed Infinite World Plane (Zero Clipping in Any Direction) */}
             <div
               style={{
-                width: BOARD_W,
-                height: BOARD_H,
                 transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
                 transformOrigin: '0 0',
               }}
-              className="relative will-change-transform"
+              className="absolute top-0 left-0 w-0 h-0 overflow-visible will-change-transform"
             >
-              {/* SVG Layer: Dynamic State-Driven Cross-Truth Connection Lines */}
+              {/* SVG Layer (overflow-visible so lines extend infinitely to any dragged position) */}
               <svg
-                width={BOARD_W}
-                height={BOARD_H}
-                className="absolute inset-0 pointer-events-none overflow-visible"
+                width="1"
+                height="1"
+                className="absolute top-0 left-0 pointer-events-none overflow-visible"
                 role="img"
-                aria-label="真相节点关联连线层"
+                aria-label="真相节点关联与派生连线层"
               >
                 <defs>
                   <marker
@@ -594,7 +925,7 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                     markerHeight="6"
                     orient="auto-start-reverse"
                   >
-                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#9a6b1f" />
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#8f6319" />
                   </marker>
                   <marker
                     id="arrow-conflict"
@@ -605,12 +936,13 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                     markerHeight="6"
                     orient="auto-start-reverse"
                   >
-                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#7a2e29" />
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#8c2e26" />
                   </marker>
                 </defs>
 
+                {/* 1. Core Truth-to-Truth Relation Links */}
                 {RELATION_LINKS.map((link) => {
-                  const geom = getEdgeGeometry(link.id);
+                  const geom = computeRelationGeometry(link.id, nodePositions, cardHeights);
                   const relState = relationDrafts[link.id];
                   const unlocked = unlockedTruths.has(link.from) && unlockedTruths.has(link.to);
                   const isSelected = activeRelationId === link.id;
@@ -618,36 +950,36 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                   const emphasized = isSelected || isHovered;
                   const isConsistent = unlocked && relState.status === 'consistent';
 
-                  let stroke = '#8c8374';
-                  let strokeDasharray: string | undefined = '6 6';
-                  let strokeWidth = emphasized ? 3.4 : 2.2;
+                  let stroke = '#857b6b';
+                  let strokeDasharray: string | undefined = '7 6';
+                  let strokeWidth = emphasized ? 3.6 : 2.4;
                   let markerEnd = 'url(#arrow-unlinked)';
                   let animClass = '';
 
                   if (!unlocked) {
-                    stroke = '#bfb6a6';
+                    stroke = '#b5ab98';
                     strokeDasharray = '4 8';
-                    strokeWidth = 1.6;
+                    strokeWidth = 1.8;
                   } else if (relState.status === 'consistent') {
                     stroke = '#2b5941';
                     strokeDasharray = undefined;
-                    strokeWidth = emphasized ? 4.4 : 3.4;
+                    strokeWidth = emphasized ? 4.6 : 3.6;
                     markerEnd = 'url(#arrow-consistent)';
                   } else if (relState.status === 'stale') {
-                    stroke = '#9a6b1f';
+                    stroke = '#8f6319';
                     strokeDasharray = '9 5';
-                    strokeWidth = emphasized ? 4 : 3;
+                    strokeWidth = emphasized ? 4.2 : 3.2;
                     markerEnd = 'url(#arrow-stale)';
                     animClass = 'edge-flow-stale';
                   } else if (relState.status === 'conflict') {
-                    stroke = '#7a2e29';
+                    stroke = '#8c2e26';
                     strokeDasharray = '7 4';
-                    strokeWidth = emphasized ? 4.2 : 3.2;
+                    strokeWidth = emphasized ? 4.4 : 3.4;
                     markerEnd = 'url(#arrow-conflict)';
                     animClass = 'edge-flow-conflict';
                   } else if (emphasized) {
-                    stroke = '#24221d';
-                    strokeWidth = 3.2;
+                    stroke = '#191714';
+                    strokeWidth = 3.4;
                   }
 
                   const nativeTitle = `${link.title}：${relState.feedback || link.subtitle}`;
@@ -655,8 +987,6 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                   return (
                     <g key={link.id}>
                       <title>{nativeTitle}</title>
-
-                      {/* Soft luminous ribbon under verified consistent connections */}
                       {isConsistent && (
                         <path
                           d={geom.path}
@@ -667,8 +997,6 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                           strokeLinecap="round"
                         />
                       )}
-
-                      {/* Base Dynamic Connection Path */}
                       <path
                         d={geom.path}
                         fill="none"
@@ -679,8 +1007,6 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                         markerEnd={unlocked ? markerEnd : undefined}
                         className={`transition-colors duration-150 ${animClass}`}
                       />
-
-                      {/* Flowing light stream + path-gliding beads when status === 'consistent' */}
                       {isConsistent && (
                         <>
                           <path
@@ -695,39 +1021,27 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                           <circle r={emphasized ? 4.5 : 3.5} fill="#e9f7ee" stroke="#2b5941" strokeWidth="1.5">
                             <animateMotion dur="2.6s" repeatCount="indefinite" path={geom.path} />
                           </circle>
-                          <circle r={emphasized ? 3.5 : 2.8} fill="#98dbb5" opacity="0.9">
-                            <animateMotion dur="2.6s" begin="1.3s" repeatCount="indefinite" path={geom.path} />
-                          </circle>
                         </>
                       )}
-
-                      {/* Start & End Anchor Pins */}
                       {unlocked && (
                         <>
                           <circle
                             cx={geom.startX}
                             cy={geom.startY}
-                            r={emphasized ? 5 : 4}
-                            fill="#f3ede0"
+                            r={emphasized ? 5.5 : 4.5}
+                            fill="#f3ead8"
                             stroke={stroke}
                             strokeWidth="2"
                           />
-                          <circle
-                            cx={geom.endX}
-                            cy={geom.endY}
-                            r={emphasized ? 4.5 : 3.5}
-                            fill={stroke}
-                          />
+                          <circle cx={geom.endX} cy={geom.endY} r={emphasized ? 5 : 4} fill={stroke} />
                         </>
                       )}
-
-                      {/* Wide Invisible Interactive Stroke Hit-Target for Hover Tooltip & Click */}
                       <path
                         data-interactive="true"
                         d={geom.path}
                         fill="none"
                         stroke="transparent"
-                        strokeWidth={22}
+                        strokeWidth={24}
                         style={{ pointerEvents: 'stroke' }}
                         className={unlocked ? 'cursor-pointer' : 'cursor-default'}
                         onMouseEnter={(e) => updateRelationHover(link.id, e)}
@@ -745,11 +1059,127 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                     </g>
                   );
                 })}
+
+                {/* 2. Sub-Truth & Extended New Truth Expansion Lineage Connectors */}
+                {[...unlockedSubNodes, ...unlockedExtendedNodes].map((childNode) => {
+                  const meta = expansionMetaByNode[childNode.id];
+                  const sourceId = meta?.sourceTruthId ?? childNode.parentTruthId;
+                  if (!sourceId) return null;
+                  const parentNode = TRUTH_MAP[sourceId];
+                  const geom = computeExpansionGeometry(
+                    parentNode,
+                    childNode,
+                    nodePositions,
+                    cardHeights
+                  );
+                  const isSub = childNode.kind === 'sub';
+                  const verified = truthDrafts[childNode.id]?.status === 'verified';
+
+                  return (
+                    <g key={`exp-line-${childNode.id}`}>
+                      {isSub ? (
+                        <>
+                          <path
+                            d={geom.path}
+                            fill="none"
+                            stroke="#8f6319"
+                            strokeWidth={7}
+                            strokeOpacity={0.18}
+                          />
+                          <path
+                            d={geom.path}
+                            fill="none"
+                            stroke={verified ? '#2b5941' : '#8f6319'}
+                            strokeWidth={2.8}
+                            strokeDasharray="6 4"
+                            markerEnd={verified ? 'url(#arrow-consistent)' : 'url(#arrow-stale)'}
+                          />
+                          <rect
+                            x={geom.startX - 5}
+                            y={geom.startY - 5}
+                            width={10}
+                            height={10}
+                            transform={`rotate(45 ${geom.startX} ${geom.startY})`}
+                            fill="#f3e6c5"
+                            stroke="#8f6319"
+                            strokeWidth={2}
+                          />
+                        </>
+                      ) : (
+                        <>
+                          <path
+                            d={geom.path}
+                            fill="none"
+                            stroke="#8c2e26"
+                            strokeWidth={10}
+                            strokeOpacity={0.16}
+                          />
+                          <path
+                            d={geom.path}
+                            fill="none"
+                            stroke={verified ? '#2b5941' : '#8c2e26'}
+                            strokeWidth={3.4}
+                            strokeDasharray="10 6"
+                            className={verified ? '' : 'edge-flow-ext'}
+                            markerEnd={verified ? 'url(#arrow-consistent)' : 'url(#arrow-conflict)'}
+                          />
+                          <circle
+                            cx={geom.startX}
+                            cy={geom.startY}
+                            r={5.5}
+                            fill="#8c2e26"
+                            stroke="#f1e7d2"
+                            strokeWidth={2}
+                          />
+                        </>
+                      )}
+                    </g>
+                  );
+                })}
               </svg>
 
-              {/* Interactive Relationship Connector Nodes on the Branches */}
+              {/* Expansion Lineage Badges floating cleanly in open air */}
+              {[...unlockedSubNodes, ...unlockedExtendedNodes].map((childNode) => {
+                const meta = expansionMetaByNode[childNode.id];
+                const sourceId = meta?.sourceTruthId ?? childNode.parentTruthId;
+                if (!sourceId) return null;
+                const parentNode = TRUTH_MAP[sourceId];
+                const geom = computeExpansionGeometry(
+                  parentNode,
+                  childNode,
+                  nodePositions,
+                  cardHeights
+                );
+                const triggerClueName = meta ? CLUE_MAP[meta.triggerClueId]?.name : null;
+                const isSub = childNode.kind === 'sub';
+
+                return (
+                  <button
+                    key={`exp-badge-${childNode.id}`}
+                    type="button"
+                    data-interactive="true"
+                    onClick={() => focusTruth(childNode.id)}
+                    style={{
+                      left: geom.midX,
+                      top: geom.midY,
+                      transform: 'translate(-50%, -50%)',
+                    }}
+                    className={`absolute z-10 px-2.5 py-1 text-[11px] font-bold border-2 whitespace-nowrap cursor-pointer transition-transform hover:scale-105 ${
+                      isSub
+                        ? 'bg-[#f3e6c5] border-[#8f6319] text-[#6d480e] shadow-[2px_2px_0_#8f6319]'
+                        : 'bg-[#8c2e26] border-[#191714] text-[#f3ead8] shadow-[2px_2px_0_#191714]'
+                    }`}
+                    title={meta?.reason ?? childNode.spawnConditionDesc}
+                  >
+                    {isSub ? '↳ 交叉派生 · 子真相' : '✦ 交叉延申 · 新增真相'}
+                    {triggerClueName ? `（${triggerClueName}）` : ''}
+                  </button>
+                );
+              })}
+
+              {/* Interactive Relationship Connector Badges positioned cleanly in wide channels */}
               {RELATION_LINKS.map((link) => {
-                const geom = getEdgeGeometry(link.id);
+                const geom = computeRelationGeometry(link.id, nodePositions, cardHeights);
                 const unlocked = unlockedTruths.has(link.from) && unlockedTruths.has(link.to);
                 const relState = relationDrafts[link.id];
                 const isSelected = activeRelationId === link.id;
@@ -787,19 +1217,19 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                       top: geom.midY,
                       transform: 'translate(-50%, -50%)',
                     }}
-                    className={`absolute z-10 px-2.5 py-1.5 border text-left transition-transform cursor-pointer disabled:cursor-not-allowed ${
+                    className={`absolute z-10 px-3 py-1.5 border-2 text-left transition-transform cursor-pointer disabled:cursor-not-allowed max-w-[215px] ${
                       !unlocked
-                        ? 'bg-[#e3dccd]/85 border-[#b8af9e] text-[#857d6e] opacity-75'
+                        ? 'bg-[#e3dccd]/90 border-[#b8af9e] text-[#857d6e] opacity-80'
                         : relState.status === 'consistent'
-                        ? 'bg-[#edf3ee] border-[#2b5941] text-[#1f4431] shadow-[2px_2px_0_rgba(43,89,65,0.28)] hover:scale-105'
+                        ? 'bg-[#edf3ee] border-[#2b5941] text-[#1f4431] shadow-[2px_2px_0_#2b5941] hover:scale-105'
                         : relState.status === 'stale'
-                        ? 'bg-[#fbf4e4] border-[#9a6b1f] text-[#7a5314] shadow-[2px_2px_0_rgba(154,107,31,0.28)] hover:scale-105'
+                        ? 'bg-[#fbf4e4] border-[#8f6319] text-[#6d480e] shadow-[2px_2px_0_#8f6319] hover:scale-105'
                         : relState.status === 'conflict'
-                        ? 'bg-[#f8ecea] border-[#7a2e29] text-[#7a2e29] shadow-[2px_2px_0_rgba(122,46,41,0.3)] hover:scale-105'
-                        : 'bg-[#f3ede0] border-[#5d564b] text-[#24221d] shadow-[2px_2px_0_rgba(93,86,75,0.28)] hover:scale-105'
-                    } ${isSelected ? 'ring-2 ring-[#24221d] ring-offset-1 ring-offset-[#ded6c6]' : ''}`}
+                        ? 'bg-[#f8ecea] border-[#8c2e26] text-[#8c2e26] shadow-[2px_2px_0_#8c2e26] hover:scale-105'
+                        : 'bg-[#f3ead8] border-[#191714] text-[#191714] shadow-[2px_2px_0_#191714] hover:scale-105'
+                    } ${isSelected ? 'ring-2 ring-[#8c2e26] ring-offset-1 ring-offset-[#ded6c6]' : ''}`}
                   >
-                    <div className="flex items-center gap-1.5 text-[11px] font-bold whitespace-nowrap">
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold truncate">
                       {relState.status === 'consistent' ? (
                         <Check className="w-3.5 h-3.5 shrink-0" />
                       ) : relState.status === 'stale' ? (
@@ -809,48 +1239,73 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                       ) : (
                         <Link2 className="w-3.5 h-3.5 shrink-0" />
                       )}
-                      <span>{link.title}</span>
+                      <span className="truncate">{link.title}</span>
                     </div>
-                    <div className="text-[10px] opacity-85 whitespace-nowrap mt-0.5 flex items-center gap-1">
-                      <span>{unlocked ? statusLabel : '双方案卷解锁后开启'}</span>
-                      {unlocked && bridgeName && (
-                        <>
-                          <span>·</span>
-                          <span className="font-semibold">{bridgeName}</span>
-                        </>
-                      )}
+                    <div className="text-[10px] opacity-85 truncate mt-0.5">
+                      {unlocked ? statusLabel : '双卷解锁后开启'}
+                      {unlocked && bridgeName ? ` · ${bridgeName}` : ''}
                     </div>
                   </button>
                 );
               })}
 
-              {/* 4 Truth Dossier Cards (Roottrees Family Member Equivalent) */}
-              {TRUTH_NODES.map((node) => {
+              {/* Truth Dossier Cards on Infinite Canvas (Draggable Headers, Measured Heights, Zero Overlap) */}
+              {visibleNodes.map((node) => {
                 const unlocked = unlockedTruths.has(node.id);
                 const draft = truthDrafts[node.id];
                 const isVerified = draft.status === 'verified';
                 const selectedTarget = node.targets.find((t) => t.id === draft.targetId) || null;
+                const targetPortrait = resolvePortraitByEmblem(selectedTarget?.emblem);
                 const pickerOpen = openTargetPicker === node.id;
+                const pos = nodePositions[node.id];
+                const width = getCardWidth(node);
+
+                const isCore = node.kind === 'core';
+                const isSub = node.kind === 'sub';
+                const isExtended = node.kind === 'extended';
+                const isBeingDragged = draggingNodeId === node.id;
+
+                const childExpansionsForCore = isCore
+                  ? TRUTH_NODES.filter(
+                      (n) =>
+                        n.kind !== 'core' &&
+                        unlockedTruths.has(n.id) &&
+                        (expansionMetaByNode[n.id]?.sourceTruthId === node.id ||
+                          n.parentTruthId === node.id)
+                    )
+                  : [];
 
                 if (!unlocked) {
                   return (
                     <article
                       key={node.id}
+                      ref={(el) => {
+                        cardRefs.current[node.id] = el;
+                      }}
                       data-interactive="true"
                       style={{
-                        left: node.position.x,
-                        top: node.position.y,
-                        width: CARD_W,
-                        minHeight: CARD_H,
+                        left: pos.x,
+                        top: pos.y,
+                        width,
+                        minHeight: 340,
                       }}
-                      className="absolute bg-[#dcd4c4]/90 border-2 border-dashed border-[#968d7d] p-5 flex flex-col items-center justify-center text-center text-[#686257]"
+                      className="absolute bg-[#dfd6c3]/94 border-2 border-dashed border-[#7c7364] p-6 flex flex-col items-center justify-center text-center text-[#5c5448] z-10"
                     >
-                      <Lock className="w-7 h-7 mb-3 text-[#7c7466]" />
-                      <div className="text-xs font-mono-num tracking-wider text-[#686257]">
+                      <button
+                        type="button"
+                        onMouseDown={(e) => handleStartDragNode(node.id, e)}
+                        className="absolute top-2 right-2 p-1 text-[#7c7364] hover:text-[#191714] cursor-move"
+                        title="拖动挪动此占位案卷"
+                        aria-label="拖动挪动案卷"
+                      >
+                        <GripHorizontal className="w-4 h-4" />
+                      </button>
+                      <Lock className="w-7 h-7 mb-3 text-[#6c6356]" />
+                      <div className="text-xs font-mono-num tracking-wider text-[#5c5448]">
                         {node.caseCode}
                       </div>
-                      <h3 className="text-base font-bold text-[#4c473e] mt-1">{node.title}</h3>
-                      <p className="text-xs mt-2 leading-relaxed max-w-[230px]">
+                      <h3 className="text-base font-bold text-[#2b2620] mt-1">{node.title}</h3>
+                      <p className="text-xs mt-2 leading-relaxed max-w-[250px]">
                         档案尚未触发。请继续在雾钟镇探索当前章节并推进剧情以解锁此真相节点。
                       </p>
                     </article>
@@ -861,71 +1316,132 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                   if (!targetQuery.trim()) return true;
                   const q = targetQuery.trim().toLowerCase();
                   return (
-                    t.label.toLowerCase().includes(q) ||
-                    t.roleTag.toLowerCase().includes(q)
+                    t.label.toLowerCase().includes(q) || t.roleTag.toLowerCase().includes(q)
                   );
                 });
+
+                const cardShellClass = isSub
+                  ? `sub-truth-card animate-node-pop ${
+                      isVerified
+                        ? 'ring-2 ring-[#2b5941]'
+                        : draft.status === 'error'
+                        ? 'ring-2 ring-[#8c2e26]'
+                        : ''
+                    }`
+                  : isExtended
+                  ? `ext-truth-card animate-node-pop ${
+                      isVerified
+                        ? 'ring-2 ring-[#2b5941]'
+                        : draft.status === 'error'
+                        ? 'ring-2 ring-[#191714]'
+                        : ''
+                    }`
+                  : `print-paper collage-card ${
+                      isVerified
+                        ? 'border-[#2b5941]! shadow-[5px_5px_0_#2b5941]!'
+                        : draft.status === 'error'
+                        ? 'border-[#8c2e26]! shadow-[5px_5px_0_#8c2e26]!'
+                        : ''
+                    }`;
 
                 return (
                   <article
                     key={node.id}
+                    ref={(el) => {
+                      cardRefs.current[node.id] = el;
+                    }}
                     data-interactive="true"
                     style={{
-                      left: node.position.x,
-                      top: node.position.y,
-                      width: CARD_W,
-                      minHeight: CARD_H,
+                      left: pos.x,
+                      top: pos.y,
+                      width,
                     }}
-                    className={`absolute bg-[#f3ede0] border-2 transition-shadow flex flex-col ${
-                      isVerified
-                        ? 'border-[#2b5941] shadow-[5px_5px_0_rgba(43,89,65,0.22)]'
-                        : draft.status === 'error'
-                        ? 'border-[#7a2e29] shadow-[5px_5px_0_rgba(122,46,41,0.22)]'
-                        : 'border-[#38352f] shadow-[5px_5px_0_rgba(56,53,47,0.22)]'
+                    className={`absolute flex flex-col ${cardShellClass} ${
+                      pickerOpen || isBeingDragged ? 'z-30' : 'z-10'
                     }`}
                   >
-                    {/* Archival Wax Seal Overlay when Verified */}
-                    {isVerified && (
+                    {/* Subtle Archival Masking Tape Pin */}
+                    {(isCore || isExtended) && (
                       <div
-                        className="pointer-events-none absolute top-3 right-3 z-20 border-2 border-[#7a2e29] text-[#7a2e29] bg-[#f3ede0]/90 px-2 py-0.5 text-[11px] font-bold tracking-widest animate-seal"
-                        aria-label="档案已归档"
-                      >
-                        已归档
-                      </div>
+                        aria-hidden="true"
+                        className="collage-tape absolute -top-2 left-1/2 -translate-x-1/2 w-20 h-3.5 pointer-events-none"
+                      />
                     )}
 
-                    {/* Card Header */}
+                    {/* Draggable Card Header — Clearly Differentiated by Kind, Stamp cleanly inside header */}
                     <div
-                      className={`px-3.5 py-2.5 border-b flex items-center justify-between gap-2 ${
-                        isVerified
-                          ? 'bg-[#e6efe8] border-[#b4cab9]'
-                          : 'bg-[#e5ddc9] border-[#b7ad9b]'
+                      onMouseDown={(e) => handleStartDragNode(node.id, e)}
+                      title="按住顶栏可在无限画布上自由拖拽此案卷"
+                      className={`px-3.5 py-2.5 border-b-2 flex items-center justify-between gap-2 cursor-move select-none ${
+                        isSub
+                          ? 'bg-[#8f6319] text-[#fbf5e6] border-[#6b480e]'
+                          : isExtended
+                          ? 'vermilion-ribbon border-[#191714]'
+                          : 'bg-[#191714] text-[#f1e7d2] border-[#191714]'
                       }`}
                     >
                       <div className="min-w-0">
-                        <div className="text-[11px] font-mono-num text-[#686257] flex items-center gap-1.5">
-                          <span>{node.caseCode}</span>
+                        <div className="text-[10px] font-mono-num opacity-90 flex items-center gap-1.5">
+                          {isSub && <CornerDownRight className="w-3 h-3 shrink-0" />}
+                          {isExtended && <Sparkles className="w-3 h-3 shrink-0" />}
+                          <span className="font-bold">
+                            {isSub
+                              ? node.spawnBadge ?? `子真相 · ${node.caseCode}`
+                              : isExtended
+                              ? node.spawnBadge ?? `新增延申真相 · ${node.caseCode}`
+                              : `核心案卷 · ${node.caseCode}`}
+                          </span>
                           <span>·</span>
-                          <span>{node.subtitle}</span>
+                          <span className="truncate">{node.subtitle}</span>
                         </div>
-                        <h3 className="text-[15px] font-bold text-[#24221d] truncate mt-0.5">
+                        <h3 className="text-[15px] font-bold truncate mt-0.5 tracking-tight">
                           {node.title}
                         </h3>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {isVerified ? (
+                          <span className="border-2 border-[#f3ead8] bg-[#2b5941] text-[#f3ead8] px-2 py-0.5 text-[10px] font-bold tracking-widest animate-seal">
+                            已核验
+                          </span>
+                        ) : (
+                          <GripHorizontal className="w-4 h-4 opacity-55" />
+                        )}
                       </div>
                     </div>
 
                     {/* Card Body */}
                     <div className="p-3.5 flex-1 flex flex-col gap-2.5">
-                      {/* Target / Identity Slot (Roottrees Portrait + Name Field) */}
+                      {/* Target / Identity Slot with 1940s Woodblock Portrait */}
                       <div className="relative">
-                        <div className="text-[11px] text-[#686257] mb-1 flex items-center justify-between">
-                          <span>核心结论 / 嫌疑对象</span>
+                        <div className="text-[11px] text-[#5c5345] mb-1 flex items-center justify-between gap-2">
+                          <span className="font-semibold">
+                            {isSub ? '附卷结论判定' : isExtended ? '延申真相定性' : '核心结论 / 嫌疑对象'}
+                          </span>
                           {selectedTarget && (
-                            <span className="text-[#4c473e]">{selectedTarget.roleTag}</span>
+                            <span className="text-[#3d362c] font-medium truncate">
+                              {selectedTarget.roleTag}
+                            </span>
                           )}
                         </div>
                         <div className="flex items-center gap-2.5">
-                          <TruthEmblem emblem={selectedTarget?.emblem} verified={isVerified} />
+                          {targetPortrait?.src ? (
+                            <div
+                              className={`w-12 h-12 shrink-0 border-2 overflow-hidden relative bg-[#8c2e26]/15 shadow-[2px_2px_0_#191714] ${
+                                isVerified ? 'border-[#2b5941]' : 'border-[#191714]'
+                              }`}
+                            >
+                              <img
+                                src={targetPortrait.src}
+                                alt={targetPortrait.alt}
+                                className={`w-full h-full object-cover object-top ${
+                                  targetPortrait.harmonizePrint ? 'woodcut-tone' : ''
+                                }`}
+                              />
+                            </div>
+                          ) : (
+                            <TruthEmblem emblem={selectedTarget?.emblem} verified={isVerified} />
+                          )}
                           <button
                             type="button"
                             disabled={isVerified}
@@ -934,16 +1450,16 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                               setTargetQuery('');
                               setOpenTargetPicker(pickerOpen ? null : node.id);
                             }}
-                            className={`flex-1 min-w-0 text-left px-2.5 py-2 border text-sm transition-colors cursor-pointer disabled:cursor-default ${
+                            className={`flex-1 min-w-0 text-left px-2.5 py-2 border-2 text-sm transition-colors cursor-pointer disabled:cursor-default ${
                               isVerified
-                                ? 'bg-[#edf3ee] border-[#96b8a2] text-[#1f4431] font-semibold'
+                                ? 'bg-[#e6f0e9] border-[#2b5941] text-[#1b3d2b] font-bold'
                                 : selectedTarget
-                                ? 'bg-[#faf6ed] border-[#615a4f] text-[#24221d] font-semibold hover:bg-[#efe7d6]'
-                                : 'bg-[#ebe3d3] border-dashed border-[#8c8374] text-[#686257] hover:border-[#24221d]'
+                                ? 'bg-[#fbf6ea] border-[#191714] text-[#191714] font-bold hover:bg-[#efe5ce]'
+                                : 'bg-[#eae0cb] border-dashed border-[#7c7364] text-[#5c5345] hover:border-[#191714]'
                             }`}
                           >
                             <div className="truncate">
-                              {selectedTarget ? selectedTarget.label : '点击选择或检索结论对象...'}
+                              {selectedTarget ? selectedTarget.label : '点击选择结论对象...'}
                             </div>
                           </button>
                         </div>
@@ -952,20 +1468,20 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                         {pickerOpen && !isVerified && (
                           <div
                             data-scroll-inner="true"
-                            className="absolute left-0 right-0 top-full mt-1 z-30 bg-[#f6f1e6] border-2 border-[#312e28] shadow-xl p-2"
+                            className="absolute left-0 right-0 top-full mt-1 z-40 bg-[#f6f0e2] border-2 border-[#191714] shadow-[4px_4px_0_#191714] p-2"
                           >
                             <div className="relative mb-1.5">
-                              <Search className="w-3.5 h-3.5 text-[#686257] absolute left-2 top-2" />
+                              <Search className="w-3.5 h-3.5 text-[#5c5345] absolute left-2 top-2" />
                               <input
                                 type="text"
                                 value={targetQuery}
                                 onChange={(e) => setTargetQuery(e.target.value)}
-                                placeholder="筛选嫌疑人或路线..."
-                                className="w-full pl-7 pr-2 py-1 text-xs bg-[#fffdf8] border border-[#a59b89] text-[#24221d] focus:outline-none focus:border-[#7a2e29]"
+                                placeholder="筛选嫌疑人或判定结论..."
+                                className="w-full pl-7 pr-2 py-1 text-xs bg-[#fffdf7] border border-[#8c816f] text-[#191714] focus:outline-none focus:border-[#8c2e26]"
                                 autoFocus
                               />
                             </div>
-                            <div className="max-h-44 overflow-y-auto divide-y divide-[#dfd7c7]">
+                            <div className="max-h-44 overflow-y-auto divide-y divide-[#dfd5c1]">
                               {filteredTargets.map((opt) => (
                                 <button
                                   key={opt.id}
@@ -975,23 +1491,25 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                                     onSelectTarget(node.id, opt.id);
                                     setOpenTargetPicker(null);
                                   }}
-                                  className={`w-full text-left px-2 py-1.5 text-xs hover:bg-[#e5dcc9] flex items-center justify-between gap-2 cursor-pointer ${
-                                    draft.targetId === opt.id ? 'bg-[#e5dcc9] font-bold text-[#7a2e29]' : 'text-[#24221d]'
+                                  className={`w-full text-left px-2 py-1.5 text-xs hover:bg-[#e5dac2] flex items-center justify-between gap-2 cursor-pointer ${
+                                    draft.targetId === opt.id
+                                      ? 'bg-[#e5dac2] font-bold text-[#8c2e26]'
+                                      : 'text-[#191714]'
                                   }`}
                                 >
                                   <span>{opt.label}</span>
-                                  <span className="text-[11px] text-[#686257]">{opt.roleTag}</span>
+                                  <span className="text-[11px] text-[#5c5345]">{opt.roleTag}</span>
                                 </button>
                               ))}
                               {filteredTargets.length === 0 && (
-                                <div className="py-2 text-center text-xs text-[#686257]">无匹配项</div>
+                                <div className="py-2 text-center text-xs text-[#5c5345]">无匹配项</div>
                               )}
                             </div>
                           </div>
                         )}
                       </div>
 
-                      {/* 3 Clue Evidence Slots */}
+                      {/* 3 Clue Evidence Slots (Slot 2 on Core Truths STAYS EDITABLE AFTER VERIFICATION) */}
                       <div className="space-y-1.5">
                         {([0, 1, 2] as const).map((slotIdx) => {
                           const assignedId = draft.clueSlots[slotIdx];
@@ -1001,15 +1519,17 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                             armedSlot.truthId === node.id &&
                             armedSlot.slotIndex === slotIdx;
                           const isRequired = slotIdx < 2;
+                          const isCrossExpansionSlot = isCore && slotIdx === 2;
+                          const slotLocked = isVerified && !isCrossExpansionSlot;
 
                           return (
                             <div
                               key={slotIdx}
                               onDragOver={(e) => {
-                                if (!isVerified) e.preventDefault();
+                                if (!slotLocked) e.preventDefault();
                               }}
                               onDrop={(e) => {
-                                if (isVerified) return;
+                                if (slotLocked) return;
                                 e.preventDefault();
                                 const cid = Number(e.dataTransfer.getData('text/clue-id'));
                                 if (!Number.isNaN(cid) && collectedClues.has(cid)) {
@@ -1019,56 +1539,75 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                                 }
                               }}
                               className={`flex items-center justify-between gap-2 px-2.5 py-1.5 border text-xs transition-colors ${
-                                isVerified
-                                  ? 'bg-[#edf3ee] border-[#b4cab9] text-[#1f4431]'
-                                  : isArmed
-                                  ? 'bg-[#f8ecea] border-[#7a2e29] ring-1 ring-[#7a2e29]'
+                                isArmed
+                                  ? 'bg-[#f8e7e4] border-[#8c2e26] ring-1 ring-[#8c2e26]'
+                                  : isCrossExpansionSlot && isVerified
+                                  ? 'bg-[#fbf1dc] border-2 border-dashed border-[#8f6319] text-[#4c340b]'
+                                  : slotLocked
+                                  ? 'bg-[#e6f0e9] border-[#8cb59b] text-[#1b3d2b]'
                                   : draggingClueId !== null
-                                  ? 'bg-[#f9f4e7] border-dashed border-[#9a773c]'
+                                  ? 'bg-[#fbf4e1] border-dashed border-[#8f6319]'
                                   : clue
-                                  ? 'bg-[#faf6ed] border-[#8c8374] text-[#24221d]'
-                                  : 'bg-[#ebe3d3]/75 border-dashed border-[#a59b89] text-[#686257]'
+                                  ? 'bg-[#fbf6ea] border-[#5c5345] text-[#191714]'
+                                  : 'bg-[#ebe1cd]/80 border-dashed border-[#8c816f] text-[#5c5345]'
                               }`}
                             >
                               <button
                                 type="button"
-                                disabled={isVerified}
+                                disabled={slotLocked}
                                 onClick={() => {
                                   playClick(500);
                                   setOpenTargetPicker(null);
                                   setArmedSlot(
-                                    isArmed ? null : { kind: 'truth', truthId: node.id, slotIndex: slotIdx }
+                                    isArmed
+                                      ? null
+                                      : { kind: 'truth', truthId: node.id, slotIndex: slotIdx }
                                   );
                                 }}
                                 className="flex-1 min-w-0 text-left cursor-pointer disabled:cursor-default"
                               >
-                                <div className="text-[10px] text-[#686257] leading-none mb-0.5">
-                                  {node.slotLabels[slotIdx]}
-                                  {isRequired ? ' *' : ''}
+                                <div className="text-[10px] leading-none mb-0.5 flex items-center justify-between gap-1">
+                                  <span
+                                    className={
+                                      isCrossExpansionSlot && isVerified
+                                        ? 'text-[#8c2e26] font-bold'
+                                        : 'text-[#5c5345]'
+                                    }
+                                  >
+                                    {node.slotLabels[slotIdx]}
+                                    {isRequired ? ' *' : ''}
+                                  </span>
+                                  {isCrossExpansionSlot && isVerified && (
+                                    <span className="text-[9px] font-mono-num text-[#8f6319] font-bold">
+                                      可随时替换扩展
+                                    </span>
+                                  )}
                                 </div>
                                 <div className="truncate font-medium">
                                   {clue ? (
-                                    <span className="text-[#24221d]">
+                                    <span className="text-[#191714]">
                                       {clue.name}{' '}
-                                      <span className="text-[10px] text-[#686257] font-normal">
+                                      <span className="text-[10px] text-[#5c5345] font-normal">
                                         · {clue.category}
                                       </span>
                                     </span>
                                   ) : isArmed ? (
-                                    <span className="text-[#7a2e29]">← 请点击右侧线索填入</span>
+                                    <span className="text-[#8c2e26] font-bold">← 请点击右侧线索填入</span>
+                                  ) : isCrossExpansionSlot && isVerified ? (
+                                    <span className="text-[#755013]">拖入或点击填入交叉线索以扩展图谱...</span>
                                   ) : (
                                     <span>点击指派或拖入线索...</span>
                                   )}
                                 </div>
                               </button>
-                              {clue && !isVerified && (
+                              {clue && !slotLocked && (
                                 <button
                                   type="button"
                                   onClick={() => {
                                     playClick(380);
                                     onAssignClueSlot(node.id, slotIdx, null);
                                   }}
-                                  className="p-0.5 text-[#686257] hover:text-[#7a2e29] cursor-pointer"
+                                  className="p-0.5 text-[#5c5345] hover:text-[#8c2e26] cursor-pointer"
                                   aria-label={`移除线索 ${clue.name}`}
                                 >
                                   <X className="w-3.5 h-3.5" />
@@ -1079,15 +1618,49 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                         })}
                       </div>
 
-                      {/* Diagnostic Feedback / Verdict Summary */}
+                      {/* Cross-Clue Expansion Hint & Spawned Node Quick-Jump Buttons */}
+                      {isCore && isVerified && (
+                        <div className="space-y-1">
+                          {childExpansionsForCore.length > 0 && (
+                            <div className="flex flex-wrap gap-1">
+                              {childExpansionsForCore.map((child) => (
+                                <button
+                                  key={child.id}
+                                  type="button"
+                                  onClick={() => focusTruth(child.id)}
+                                  className={`px-2 py-0.5 text-[10px] font-bold border cursor-pointer inline-flex items-center gap-1 transition-colors ${
+                                    child.kind === 'sub'
+                                      ? 'bg-[#f3e6c5] border-[#8f6319] text-[#6d480e] hover:bg-[#ead49e]'
+                                      : 'bg-[#8c2e26] border-[#191714] text-[#f3ead8] hover:bg-[#a6392f]'
+                                  }`}
+                                >
+                                  {child.kind === 'sub' ? (
+                                    <CornerDownRight className="w-3 h-3" />
+                                  ) : (
+                                    <Sparkles className="w-3 h-3" />
+                                  )}
+                                  <span>
+                                    {child.kind === 'sub' ? '已派生子真相' : '已新增延申真相'}：{child.title}
+                                  </span>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                          <p className="text-[10px] leading-snug text-[#6c5a3d]">
+                            {getCrossClueHintForCoreTruth(node.id as CoreTruthId)}
+                          </p>
+                        </div>
+                      )}
+
+                      {/* Diagnostic Feedback / Auto-Verdict Summary */}
                       {draft.feedback && (
                         <p
                           className={`text-[11px] leading-relaxed px-2 py-1.5 border ${
                             isVerified
-                              ? 'bg-[#edf3ee] border-[#b4cab9] text-[#1f4431]'
+                              ? 'bg-[#e6f0e9] border-[#8cb59b] text-[#1b3d2b]'
                               : draft.status === 'error'
-                              ? 'bg-[#f8ecea] border-[#d3a7a2] text-[#7a2e29]'
-                              : 'bg-[#ece5d7] border-[#c4baa7] text-[#4c473e]'
+                              ? 'bg-[#f8e7e4] border-[#c5827b] text-[#8c2e26] font-medium'
+                              : 'bg-[#ece3cf] border-[#b7aa93] text-[#443d33]'
                           }`}
                         >
                           {draft.feedback}
@@ -1095,13 +1668,21 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                       )}
                     </div>
 
-                    {/* Card Footer Action */}
-                    <div className="px-3.5 py-2.5 border-t border-[#c9bfa9] bg-[#ebe4d5] flex items-center justify-between gap-2">
+                    {/* Card Footer: Auto-Verification Status + Reopen Action */}
+                    <div
+                      className={`px-3.5 py-2 border-t flex items-center justify-between gap-2 ${
+                        isSub
+                          ? 'border-[#c5a15e] bg-[#ebdcb8]'
+                          : isExtended
+                          ? 'border-[#b97a72] bg-[#e9d8c4]'
+                          : 'border-[#b7aa93] bg-[#e6dcc6]'
+                      }`}
+                    >
                       {isVerified ? (
                         <>
-                          <span className="text-[11px] text-[#2b5941] font-semibold flex items-center gap-1">
+                          <span className="text-[11px] text-[#2b5941] font-bold flex items-center gap-1">
                             <Check className="w-3.5 h-3.5" />
-                            结论已锁定
+                            自动核验已锁定
                           </span>
                           <button
                             type="button"
@@ -1109,7 +1690,7 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                               playClick(420);
                               onReopenTruth(node.id);
                             }}
-                            className="px-2.5 py-1 text-xs border border-[#686257] bg-[#f3ede0] text-[#24221d] hover:bg-[#ded6c6] cursor-pointer flex items-center gap-1"
+                            className="px-2.5 py-1 text-xs font-medium border border-[#191714] bg-[#f3ead8] text-[#191714] hover:bg-[#dfd3b8] cursor-pointer flex items-center gap-1"
                           >
                             <Unlock className="w-3 h-3" />
                             <span>重新勘验</span>
@@ -1117,17 +1698,19 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                         </>
                       ) : (
                         <>
-                          <span className="text-[11px] text-[#686257]">
+                          <span className="text-[11px] font-mono-num text-[#5c5345]">
                             已填 {draft.clueSlots.filter((c) => c !== null).length}/2+ 线索
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => onVerifyTruth(node.id)}
-                            className="px-3 py-1 text-xs font-semibold bg-[#24221d] text-[#f3ede0] hover:bg-[#7a2e29] transition-colors cursor-pointer flex items-center gap-1"
+                          <span
+                            className={`text-[11px] font-semibold flex items-center gap-1 ${
+                              draft.status === 'error' ? 'text-[#8c2e26]' : 'text-[#5c5345]'
+                            }`}
                           >
                             <Stamp className="w-3 h-3" />
-                            <span>核验档案</span>
-                          </button>
+                            {draft.status === 'error'
+                              ? '证据不符 · 修改自动重验'
+                              : '填满对象与2线索自动核验'}
+                          </span>
                         </>
                       )}
                     </div>
@@ -1175,7 +1758,7 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                     top: placeBelow ? hoveredRelation.y + 18 : hoveredRelation.y - 16,
                     transform: placeBelow ? 'translate(-50%, 0)' : 'translate(-50%, -100%)',
                   }}
-                  className="pointer-events-none absolute z-30 w-[280px] bg-[#24221d]/95 text-[#f3ede0] border border-[#8c8374] shadow-xl px-3.5 py-2.5 text-xs space-y-1 animate-fade-slide"
+                  className="pointer-events-none absolute z-30 w-[280px] bg-[#191714]/96 text-[#f1e7d2] border-2 border-[#8c2e26] shadow-xl px-3.5 py-2.5 text-xs space-y-1 animate-fade-slide"
                 >
                   <div className="flex items-center justify-between gap-2 text-[11px] text-[#c7bdac] font-mono-num">
                     <span>
@@ -1210,26 +1793,26 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
             })()}
           </div>
 
-          {/* Right Side Panel: Relationship Maintainer (when a link is selected) + Clue Archive Drawer */}
-          <aside className="w-full lg:w-[370px] xl:w-[395px] shrink-0 bg-[#ebe4d6] border-t lg:border-t-0 lg:border-l border-[#8c8374] flex flex-col min-h-0">
+          {/* Right Side Panel: Relationship Maintainer + Clue Archive Drawer */}
+          <aside className="w-full lg:w-[370px] xl:w-[395px] shrink-0 bg-[#e8dec9] border-t-2 lg:border-t-0 lg:border-l-2 border-[#191714] flex flex-col min-h-0">
             {/* Active Relationship Maintenance Inspector */}
             {activeRelationDef && activeRelationDraft && (
-              <section className="shrink-0 border-b-2 border-[#38352f] bg-[#f5efe2] p-3.5 space-y-2.5">
+              <section className="shrink-0 border-b-2 border-[#191714] bg-[#f4ecda] p-3.5 space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="text-[11px] font-mono-num text-[#7a2e29] flex items-center gap-1">
+                    <div className="text-[11px] font-mono-num text-[#8c2e26] font-bold flex items-center gap-1">
                       <GitBranch className="w-3.5 h-3.5" />
                       <span>多真相联动 · 关系维护</span>
                     </div>
-                    <h3 className="text-sm font-bold text-[#24221d] mt-0.5">
+                    <h3 className="text-sm font-bold text-[#191714] mt-0.5">
                       {activeRelationDef.title}
                     </h3>
-                    <p className="text-[11px] text-[#686257]">{activeRelationDef.subtitle}</p>
+                    <p className="text-[11px] text-[#5c5345]">{activeRelationDef.subtitle}</p>
                   </div>
                   <button
                     type="button"
                     onClick={() => setActiveRelationId(null)}
-                    className="p-1 text-[#686257] hover:text-[#24221d] cursor-pointer"
+                    className="p-1 text-[#5c5345] hover:text-[#191714] cursor-pointer"
                     aria-label="关闭关系检查器"
                   >
                     <X className="w-4 h-4" />
@@ -1243,24 +1826,29 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                     const tDraft = truthDrafts[tid];
                     const target = tDef.targets.find((x) => x.id === tDraft.verifiedTargetId);
                     return (
-                      <div key={tid} className="p-2 bg-[#ebe4d5] border border-[#bdb3a1]">
-                        <div className="text-[#686257] font-mono-num">{tDef.caseCode}</div>
-                        <div className="font-bold text-[#24221d] truncate">{tDef.title}</div>
+                      <button
+                        key={tid}
+                        type="button"
+                        onClick={() => focusTruth(tid)}
+                        className="text-left p-2 bg-[#e8dec9] border border-[#8c816f] hover:border-[#191714] cursor-pointer transition-colors"
+                      >
+                        <div className="text-[#5c5345] font-mono-num">{tDef.caseCode}</div>
+                        <div className="font-bold text-[#191714] truncate">{tDef.title}</div>
                         <div className="mt-1 text-[11px]">
                           {tDraft.status === 'verified' && target ? (
                             <span className="text-[#2b5941] font-semibold">定论：{target.label}</span>
                           ) : (
-                            <span className="text-[#7a2e29]">尚未核验定论</span>
+                            <span className="text-[#8c2e26]">尚未核验定论</span>
                           )}
                         </div>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
 
                 {/* Relation Type Selector */}
                 <div>
-                  <div className="text-[11px] text-[#5d564b] mb-1">1. 选择两案之间的逻辑关系</div>
+                  <div className="text-[11px] text-[#4c453a] mb-1">1. 选择两案之间的逻辑关系</div>
                   <div className="grid grid-cols-2 gap-1.5">
                     {(Object.keys(RELATION_TYPES) as RelationTypeId[]).map((rt) => {
                       const active = activeRelationDraft.relationType === rt;
@@ -1274,8 +1862,8 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                           }}
                           className={`px-2 py-1.5 text-left text-xs border transition-colors cursor-pointer ${
                             active
-                              ? 'bg-[#24221d] text-[#f3ede0] border-[#24221d] font-semibold'
-                              : 'bg-[#f9f5eb] text-[#24221d] border-[#a59b89] hover:bg-[#e5dcc9]'
+                              ? 'bg-[#191714] text-[#f1e7d2] border-[#191714] font-bold'
+                              : 'bg-[#fbf6ea] text-[#191714] border-[#8c816f] hover:bg-[#e5dac2]'
                           }`}
                           title={RELATION_TYPES[rt].desc}
                         >
@@ -1288,7 +1876,7 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
 
                 {/* Bridge Clue Drop/Click Slot */}
                 <div>
-                  <div className="text-[11px] text-[#5d564b] mb-1">2. 指派桥梁线索（点击下方档案库或拖入）</div>
+                  <div className="text-[11px] text-[#4c453a] mb-1">2. 指派桥梁线索（点击下方档案库或拖入）</div>
                   <div
                     onDragOver={(e) => e.preventDefault()}
                     onDrop={(e) => {
@@ -1302,8 +1890,8 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                     }}
                     className={`flex items-center justify-between gap-2 px-2.5 py-2 border text-xs ${
                       armedSlot?.kind === 'relation' && armedSlot.linkId === activeRelationDef.id
-                        ? 'bg-[#f8ecea] border-[#7a2e29] ring-1 ring-[#7a2e29]'
-                        : 'bg-[#faf6ed] border-dashed border-[#7a7263]'
+                        ? 'bg-[#f8e7e4] border-[#8c2e26] ring-1 ring-[#8c2e26]'
+                        : 'bg-[#fbf6ea] border-dashed border-[#7c7364]'
                     }`}
                   >
                     <button
@@ -1319,20 +1907,20 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                       className="flex-1 text-left cursor-pointer truncate"
                     >
                       {activeRelationDraft.bridgeClueId !== null ? (
-                        <span className="font-semibold text-[#24221d]">
+                        <span className="font-semibold text-[#191714]">
                           桥梁线索：{CLUE_MAP[activeRelationDraft.bridgeClueId]?.name}
                         </span>
                       ) : armedSlot?.kind === 'relation' && armedSlot.linkId === activeRelationDef.id ? (
-                        <span className="text-[#7a2e29] font-semibold">↓ 请点击下方任意线索作为桥梁</span>
+                        <span className="text-[#8c2e26] font-bold">↓ 请点击下方任意线索作为桥梁</span>
                       ) : (
-                        <span className="text-[#686257]">点击此处并从下方选择桥梁线索...</span>
+                        <span className="text-[#5c5345]">点击此处并从下方选择桥梁线索...</span>
                       )}
                     </button>
                     {activeRelationDraft.bridgeClueId !== null && (
                       <button
                         type="button"
                         onClick={() => onUpdateRelation(activeRelationDef.id, { bridgeClueId: null })}
-                        className="text-[#686257] hover:text-[#7a2e29] cursor-pointer"
+                        className="text-[#5c5345] hover:text-[#8c2e26] cursor-pointer"
                         aria-label="清除桥梁线索"
                       >
                         <X className="w-3.5 h-3.5" />
@@ -1345,8 +1933,8 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                   <p
                     className={`text-[11px] leading-relaxed p-2 border ${
                       activeRelationDraft.status === 'consistent'
-                        ? 'bg-[#edf3ee] border-[#96b8a2] text-[#1f4431]'
-                        : 'bg-[#f8ecea] border-[#d3a7a2] text-[#7a2e29]'
+                        ? 'bg-[#e6f0e9] border-[#8cb59b] text-[#1b3d2b]'
+                        : 'bg-[#f8e7e4] border-[#c5827b] text-[#8c2e26]'
                     }`}
                   >
                     {activeRelationDraft.feedback}
@@ -1357,12 +1945,12 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                   <button
                     type="button"
                     onClick={() => onVerifyRelation(activeRelationDef.id)}
-                    className="flex-1 py-1.5 px-3 text-xs font-semibold bg-[#7a2e29] text-[#f3ede0] hover:bg-[#61231f] transition-colors cursor-pointer"
+                    className="flex-1 py-1.5 px-3 text-xs font-bold vermilion-ribbon hover:brightness-110 transition-all cursor-pointer"
                   >
                     校验并维护此关联
                   </button>
                   {activeRelationDraft.status === 'stale' && (
-                    <span className="text-[11px] text-[#7a2e29] flex items-center gap-1 shrink-0">
+                    <span className="text-[11px] text-[#8c2e26] flex items-center gap-1 shrink-0 font-semibold">
                       <RotateCcw className="w-3 h-3" />
                       案卷已变动
                     </span>
@@ -1372,24 +1960,22 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
             )}
 
             {/* Clue Evidence Drawer Header */}
-            <div className="shrink-0 p-3 border-b border-[#b7ad9b] bg-[#e2dac9] space-y-2">
+            <div className="shrink-0 p-3 border-b-2 border-[#191714] bg-[#ded3bc] space-y-2">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-[#24221d]">
-                  线索档案库
-                </h3>
-                <span className="text-xs font-mono-num text-[#5d564b]">
+                <h3 className="text-sm font-bold text-[#191714] tracking-wide">线索档案库</h3>
+                <span className="text-xs font-mono-num text-[#4c453a] font-bold">
                   已收录 {collectedClues.size}/35
                 </span>
               </div>
 
               <div className="relative">
-                <Search className="w-3.5 h-3.5 text-[#686257] absolute left-2.5 top-2" />
+                <Search className="w-3.5 h-3.5 text-[#5c5345] absolute left-2.5 top-2" />
                 <input
                   type="text"
                   value={clueSearch}
                   onChange={(e) => setClueSearch(e.target.value)}
                   placeholder="检索线索名称、证人或内容..."
-                  className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-[#faf6ed] border border-[#9e9482] text-[#24221d] focus:outline-none focus:border-[#7a2e29]"
+                  className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-[#fbf6ea] border border-[#5c5345] text-[#191714] focus:outline-none focus:border-[#8c2e26]"
                 />
               </div>
 
@@ -1409,8 +1995,8 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                     onClick={() => setClueFilterChapter(val)}
                     className={`flex-1 py-1 text-[11px] border transition-colors cursor-pointer whitespace-nowrap ${
                       clueFilterChapter === val
-                        ? 'bg-[#24221d] text-[#f3ede0] border-[#24221d] font-medium'
-                        : 'bg-[#f3ede0] text-[#4c473e] border-[#b7ad9b] hover:bg-[#ded6c6]'
+                        ? 'bg-[#191714] text-[#f1e7d2] border-[#191714] font-bold'
+                        : 'bg-[#f3ead8] text-[#3d362c] border-[#8c816f] hover:bg-[#e5dac2]'
                     }`}
                   >
                     {label}
@@ -1422,9 +2008,9 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
             {/* Scrollable Clue Cards */}
             <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2">
               {sortedCollectedClues.length === 0 ? (
-                <div className="py-10 text-center text-xs text-[#686257] leading-relaxed">
+                <div className="py-10 text-center text-xs text-[#5c5345] leading-relaxed">
                   {collectedClues.size === 0
-                    ? '尚未收集到线索。请先返回雾钟镇场景勘查物证、与人物对话，或在「线索商店」购入情报。'
+                    ? '尚未收集到线索。请先返回雾钟镇场景勘查物证、与人物对话，或在「装备与情报」购入情报。'
                     : '当前筛选条件下没有匹配的线索。'}
                 </div>
               ) : (
@@ -1440,23 +2026,23 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                       }}
                       onDragEnd={() => setDraggingClueId(null)}
                       onClick={() => handleCluePickFromDrawer(clue.id)}
-                      className={`p-2.5 border transition-colors ${
+                      className={`p-2.5 border-2 transition-colors ${
                         armedSlot
-                          ? 'bg-[#faf6ed] border-[#7a2e29]/70 hover:bg-[#f8ecea] cursor-pointer'
-                          : 'bg-[#f5efe2] border-[#b7ad9b] hover:border-[#4c473e] cursor-grab active:cursor-grabbing'
+                          ? 'bg-[#fbf6ea] border-[#8c2e26] hover:bg-[#f8e7e4] cursor-pointer shadow-[2px_2px_0_#8c2e26]'
+                          : 'bg-[#f4ecda] border-[#7c7364] hover:border-[#191714] cursor-grab active:cursor-grabbing'
                       }`}
                     >
                       <div className="flex items-baseline justify-between gap-2">
-                        <span className="text-xs font-bold text-[#24221d]">{clue.name}</span>
-                        <span className="text-[11px] text-[#686257] shrink-0">
+                        <span className="text-xs font-bold text-[#191714]">{clue.name}</span>
+                        <span className="text-[11px] text-[#5c5345] shrink-0">
                           {clue.category} · {clue.source}
                         </span>
                       </div>
-                      <p className="text-[11px] text-[#4c473e] leading-relaxed mt-1">
+                      <p className="text-[11px] text-[#3d362c] leading-relaxed mt-1">
                         {clue.summary}
                       </p>
                       {citedIn.length > 0 && (
-                        <div className="mt-1.5 text-[10px] text-[#2b5941] font-medium">
+                        <div className="mt-1.5 text-[10px] text-[#2b5941] font-bold">
                           已引用：{citedIn.join(' / ')}
                         </div>
                       )}
@@ -1468,45 +2054,42 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
           </aside>
         </div>
 
-        {/* Bottom Global Linkage Status Panel */}
+        {/* Bottom Global Linkage & Expansion Status Panel */}
         <footer
-          aria-label="全局联动状态面板"
-          className="shrink-0 bg-[#dfd7c6] border-t border-[#8c8374] px-4 py-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 text-xs"
+          aria-label="全局联动与扩展状态面板"
+          className="shrink-0 bg-[#ded3bc] border-t-2 border-[#191714] px-4 py-2 flex flex-col lg:flex-row lg:items-center justify-between gap-2 text-xs"
         >
-          {/* Closed-Loop Total & Progress */}
-          <div className="flex items-center gap-3 shrink-0">
-            <div className="flex items-center gap-1.5 font-bold text-[#24221d] whitespace-nowrap">
-              <GitBranch className="w-3.5 h-3.5 text-[#7a2e29]" />
-              <span>全局联动状态</span>
+          <div className="flex items-center gap-3 shrink-0 flex-wrap">
+            <div className="flex items-center gap-1.5 font-bold text-[#191714] whitespace-nowrap">
+              <GitBranch className="w-3.5 h-3.5 text-[#8c2e26]" />
+              <span>全局联动与扩展</span>
             </div>
-            <div className="flex items-center gap-2 font-mono-num text-[#4c473e] whitespace-nowrap">
+            <div className="flex items-center gap-2 font-mono-num text-[#3d362c] whitespace-nowrap">
               <span>
                 已闭环 <strong className="text-[#2b5941]">{consistentLinks.length}</strong>/
                 {RELATION_LINKS.length}
               </span>
-              <div className="w-20 h-1.5 bg-[#c5bca9] overflow-hidden" aria-hidden="true">
-                <div
-                  className="h-full bg-[#2b5941] transition-all duration-200"
-                  style={{
-                    width: `${Math.round((consistentLinks.length / RELATION_LINKS.length) * 100)}%`,
-                  }}
-                />
-              </div>
+              <span aria-hidden="true">·</span>
+              <span className="text-[#755013] font-semibold">
+                子真相 {unlockedSubNodes.length}/3
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="text-[#8c2e26] font-semibold">
+                新增真相 {unlockedExtendedNodes.length}/2
+              </span>
               {conflictLinks.length > 0 && (
-                <span className="text-[#7a2e29] font-semibold">· 冲突 {conflictLinks.length}</span>
+                <span className="text-[#8c2e26] font-bold">· 冲突 {conflictLinks.length}</span>
               )}
             </div>
           </div>
 
-          {/* Live Consistent & Stale Lists */}
-          <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center lg:justify-end gap-x-5 gap-y-1.5">
-            {/* Consistent Links List */}
+          <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center lg:justify-end gap-x-4 gap-y-1">
             <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-              <span className="text-[11px] font-semibold text-[#2b5941] whitespace-nowrap shrink-0">
+              <span className="text-[11px] font-bold text-[#2b5941] whitespace-nowrap shrink-0">
                 已达成一致：
               </span>
               {consistentLinks.length === 0 ? (
-                <span className="text-[11px] text-[#686257]">暂无闭环关联</span>
+                <span className="text-[11px] text-[#5c5345]">暂无闭环关联</span>
               ) : (
                 consistentLinks.map((link) => {
                   const relType = relationDrafts[link.id]?.relationType;
@@ -1515,8 +2098,7 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                       key={link.id}
                       type="button"
                       onClick={() => focusRelation(link.id)}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] bg-[#edf3ee] border border-[#2b5941]/70 text-[#1f4431] hover:bg-[#dce9df] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                      title={`定位并查看「${link.title}」`}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] bg-[#e6f0e9] border border-[#2b5941] text-[#1b3d2b] hover:bg-[#d5e7da] transition-colors cursor-pointer whitespace-nowrap shrink-0"
                     >
                       <Check className="w-3 h-3 shrink-0" />
                       <span>
@@ -1529,32 +2111,29 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
               )}
             </div>
 
-            <span className="hidden sm:inline text-[#a59b89]" aria-hidden="true">
-              |
-            </span>
-
-            {/* Stale Links List */}
-            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-              <span className="text-[11px] font-semibold text-[#8c5e17] whitespace-nowrap shrink-0">
-                过期需重审：
-              </span>
-              {staleLinks.length === 0 ? (
-                <span className="text-[11px] text-[#686257]">无过期关联</span>
-              ) : (
-                staleLinks.map((link) => (
-                  <button
-                    key={link.id}
-                    type="button"
-                    onClick={() => focusRelation(link.id)}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] bg-[#fbf4e4] border border-[#9a6b1f] text-[#7a5314] hover:bg-[#f4e5c3] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                    title={`案卷已改动，点击重新校验「${link.title}」`}
-                  >
-                    <RotateCcw className="w-3 h-3 shrink-0" />
-                    <span>{link.title}</span>
-                  </button>
-                ))
-              )}
-            </div>
+            {staleLinks.length > 0 && (
+              <>
+                <span className="hidden sm:inline text-[#8c816f]" aria-hidden="true">
+                  |
+                </span>
+                <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                  <span className="text-[11px] font-bold text-[#755013] whitespace-nowrap shrink-0">
+                    过期需重审：
+                  </span>
+                  {staleLinks.map((link) => (
+                    <button
+                      key={link.id}
+                      type="button"
+                      onClick={() => focusRelation(link.id)}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] bg-[#fbf1dc] border border-[#8f6319] text-[#6d480e] hover:bg-[#f2dfba] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <RotateCcw className="w-3 h-3 shrink-0" />
+                      <span>{link.title}</span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
         </footer>
       </div>

@@ -16,10 +16,12 @@ import {
 } from 'lucide-react';
 import {
   CLUE_MAP,
+  CORE_TRUTH_NODES,
   RELATION_LINKS,
   TRUTH_MAP,
   TRUTH_NODES,
   evaluateRelationLink,
+  evaluateTruthExpansions,
   synthesizeFinalEnding,
   validateTruthDraft,
   type RelationDraftState,
@@ -27,6 +29,7 @@ import {
   type TruthDraftState,
   type TruthId,
 } from './data/gameData';
+import { PROTAGONIST_PORTRAIT, resolveSpeakerPortrait } from './data/portraits';
 import {
   BRANCH_QUESTS,
   CRPG_MAPS,
@@ -117,12 +120,17 @@ type ActiveWindow =
   | 'sewer-puzzle';
 
 function createInitialTruthDrafts(): Record<TruthId, TruthDraftState> {
-  return {
-    TRUTH_0: { targetId: null, clueSlots: [null, null, null], status: 'unverified', feedback: '', verifiedTargetId: null },
-    TRUTH_1: { targetId: null, clueSlots: [null, null, null], status: 'unverified', feedback: '', verifiedTargetId: null },
-    TRUTH_2: { targetId: null, clueSlots: [null, null, null], status: 'unverified', feedback: '', verifiedTargetId: null },
-    TRUTH_3: { targetId: null, clueSlots: [null, null, null], status: 'unverified', feedback: '', verifiedTargetId: null },
-  };
+  const rec = {} as Record<TruthId, TruthDraftState>;
+  TRUTH_NODES.forEach((node) => {
+    rec[node.id] = {
+      targetId: null,
+      clueSlots: [null, null, null],
+      status: 'unverified',
+      feedback: '',
+      verifiedTargetId: null,
+    };
+  });
+  return rec;
 }
 
 function createInitialRelationDrafts(): Record<string, RelationDraftState> {
@@ -395,7 +403,12 @@ export default function App() {
   );
 
   const allTruthsVerified = useMemo(
-    () => TRUTH_NODES.every((n) => truthDrafts[n.id].status === 'verified'),
+    () => CORE_TRUTH_NODES.every((n) => truthDrafts[n.id].status === 'verified'),
+    [truthDrafts]
+  );
+
+  const spawnedExpansions = useMemo(
+    () => evaluateTruthExpansions(truthDrafts),
     [truthDrafts]
   );
 
@@ -1033,83 +1046,208 @@ export default function App() {
     });
   }, []);
 
+  const unlockExpansionsForDrafts = useCallback(
+    (nextAllDrafts: Record<TruthId, TruthDraftState>) => {
+      const expansions = evaluateTruthExpansions(nextAllDrafts);
+      const newlyUnlocked = expansions.filter((exp) => !unlockedTruths.has(exp.nodeId));
+      if (newlyUnlocked.length === 0) return;
+
+      setUnlockedTruths((prev) => {
+        const next = new Set(prev);
+        newlyUnlocked.forEach((exp) => next.add(exp.nodeId));
+        return next;
+      });
+
+      playStampVerify();
+      const first = newlyUnlocked[0];
+      const firstDef = TRUTH_MAP[first.nodeId];
+      const kindPrefix = first.kind === 'sub' ? '派生子真相' : '新增延申真相';
+      showNotice(
+        newlyUnlocked.length === 1
+          ? `${kindPrefix}：${firstDef.caseCode} · ${firstDef.title}`
+          : `交叉线索触发 ${newlyUnlocked.length} 项图谱扩展！`
+      );
+
+      newlyUnlocked.forEach((exp) => {
+        const expDef = TRUTH_MAP[exp.nodeId];
+        appendChronicle({
+          kind: 'branch',
+          text: `${exp.kind === 'sub' ? '子真相已派生' : '新增延申真相'}：${expDef.caseCode}「${expDef.title}」`,
+          detail: exp.reason,
+        });
+      });
+    },
+    [unlockedTruths, showNotice, appendChronicle]
+  );
+
+  const applyVerificationSideEffects = useCallback(
+    (truthId: TruthId, target: { id: string; label: string }) => {
+      const nodeDef = TRUTH_MAP[truthId];
+      if (truthId === 'TRUTH_0') {
+        setUnlockedMaps((prev) => new Set(prev).add('cellar'));
+      } else if (truthId === 'TRUTH_1') {
+        setUnlockedMaps((prev) => new Set(prev).add('park'));
+      }
+
+      if (!rewardedTruths.has(truthId)) {
+        setRewardedTruths((prev) => new Set(prev).add(truthId));
+        const coinReward = nodeDef.kind === 'extended' ? 4 : nodeDef.kind === 'sub' ? 2 : 3;
+        setCoins((c) => c + coinReward);
+        if (nodeDef.kind === 'core' || nodeDef.kind === 'extended') {
+          setTraitPoints((p) => p + 1);
+        }
+      }
+
+      const shifts = TRUTH_TARGET_FACTION_SHIFTS[target.id];
+      if (shifts) {
+        applyFactionShifts(shifts);
+      }
+
+      const branchQuest = BRANCH_QUESTS.find((q) => q.triggerTargetId === target.id);
+      if (branchQuest) {
+        showNotice(`自动核验通过！分歧已锁定，触发任务：《${branchQuest.title}》`);
+        appendChronicle({
+          kind: 'branch',
+          text: `真相自动核验（${nodeDef.caseCode} → ${target.label}）`,
+          detail: `触发专属后续任务《${branchQuest.title}》：${branchQuest.objective}。`,
+        });
+      } else if (nodeDef.kind === 'sub') {
+        showNotice(`子真相「${nodeDef.title}」自动核验通过！`);
+      } else if (nodeDef.kind === 'extended') {
+        showNotice(`延申真相「${nodeDef.title}」自动核验通过！（+4 金币，+1 特质点）`);
+      } else {
+        showNotice(`${nodeDef.caseCode} 自动核验通过！可在补充交叉线索槽尝试扩展子真相或新真相。`);
+      }
+    },
+    [rewardedTruths, applyFactionShifts, showNotice, appendChronicle]
+  );
+
+  const commitDraftWithAutoVerify = useCallback(
+    (truthId: TruthId, candidateDraft: TruthDraftState, wasAlreadyVerified: boolean) => {
+      const res = validateTruthDraft(truthId, candidateDraft);
+
+      if (!res.ready) {
+        const updatedDraft: TruthDraftState = {
+          ...candidateDraft,
+          status: 'unverified',
+          feedback: res.feedback,
+          verifiedTargetId: null,
+        };
+        setTruthDrafts((prev) => ({ ...prev, [truthId]: updatedDraft }));
+        if (wasAlreadyVerified) {
+          markConnectedRelationsStale(truthId);
+        }
+        return;
+      }
+
+      if (!res.ok || !res.target) {
+        playErrorTone();
+        const updatedDraft: TruthDraftState = {
+          ...candidateDraft,
+          status: 'error',
+          feedback: res.feedback,
+          verifiedTargetId: null,
+        };
+        setTruthDrafts((prev) => ({ ...prev, [truthId]: updatedDraft }));
+        if (wasAlreadyVerified) {
+          markConnectedRelationsStale(truthId);
+        }
+        return;
+      }
+
+      // Auto-verification succeeded!
+      const target = res.target;
+      const branchQuest = BRANCH_QUESTS.find((q) => q.triggerTargetId === target.id);
+      const verifiedDraft: TruthDraftState = {
+        ...candidateDraft,
+        status: 'verified',
+        feedback: branchQuest
+          ? `${res.feedback} 【已触发后续分歧任务：《${branchQuest.title}》】`
+          : res.feedback,
+        verifiedTargetId: target.id,
+      };
+
+      const nextAllDrafts: Record<TruthId, TruthDraftState> = {
+        ...truthDrafts,
+        [truthId]: verifiedDraft,
+      };
+      setTruthDrafts(nextAllDrafts);
+
+      if (!wasAlreadyVerified) {
+        playStampVerify();
+        applyVerificationSideEffects(truthId, target);
+      } else {
+        // Core Truth was already verified and player just updated Slot 2 (补充交叉线索)
+        const newlyTriggered = evaluateTruthExpansions(nextAllDrafts).filter(
+          (exp) => !unlockedTruths.has(exp.nodeId)
+        );
+        if (newlyTriggered.length === 0 && candidateDraft.clueSlots[2] !== null) {
+          const clueName = CLUE_MAP[candidateDraft.clueSlots[2]]?.name ?? '交叉线索';
+          showNotice(`已收录补充交叉线索「${clueName}」（暂未触发新扩展，可尝试其他关联线索）`);
+        }
+      }
+
+      unlockExpansionsForDrafts(nextAllDrafts);
+    },
+    [
+      truthDrafts,
+      unlockedTruths,
+      markConnectedRelationsStale,
+      applyVerificationSideEffects,
+      unlockExpansionsForDrafts,
+      showNotice,
+    ]
+  );
+
   const handleSelectTarget = (truthId: TruthId, targetId: string | null) => {
-    setTruthDrafts((prev) => ({
-      ...prev,
-      [truthId]: { ...prev[truthId], targetId, status: 'unverified', feedback: '' },
-    }));
+    const prevDraft = truthDrafts[truthId];
+    if (prevDraft.status === 'verified') return;
+    const candidate: TruthDraftState = {
+      ...prevDraft,
+      targetId,
+      status: 'unverified',
+      feedback: '',
+      verifiedTargetId: null,
+    };
+    commitDraftWithAutoVerify(truthId, candidate, false);
   };
 
   const handleAssignClueSlot = (truthId: TruthId, slotIndex: 0 | 1 | 2, clueId: number | null) => {
+    const prevDraft = truthDrafts[truthId];
+    const isCore = TRUTH_MAP[truthId].kind === 'core';
+    const wasVerified = prevDraft.status === 'verified';
+
+    // When already verified, ONLY Slot 2 (补充交叉线索) on Core Truths remains editable to trigger expansions
+    if (wasVerified && !(isCore && slotIndex === 2)) {
+      return;
+    }
+
+    // Prevent breaking an already-verified Core Truth if user drops a duplicate of Slot 0/1 into Slot 2
+    if (
+      wasVerified &&
+      slotIndex === 2 &&
+      clueId !== null &&
+      (prevDraft.clueSlots[0] === clueId || prevDraft.clueSlots[1] === clueId)
+    ) {
+      playErrorTone();
+      showNotice('该线索已在核心证据槽中，请另选一条不同的「补充交叉线索」。');
+      return;
+    }
+
     playClick(580);
-    setTruthDrafts((prev) => {
-      const slots: [number | null, number | null, number | null] = [...prev[truthId].clueSlots];
-      slots[slotIndex] = clueId;
-      return {
-        ...prev,
-        [truthId]: { ...prev[truthId], clueSlots: slots, status: 'unverified', feedback: '' },
-      };
-    });
+    const slots: [number | null, number | null, number | null] = [...prevDraft.clueSlots];
+    slots[slotIndex] = clueId;
+
+    const candidate: TruthDraftState = {
+      ...prevDraft,
+      clueSlots: slots,
+    };
+    commitDraftWithAutoVerify(truthId, candidate, wasVerified);
   };
 
   const handleVerifyTruth = (truthId: TruthId) => {
     const draft = truthDrafts[truthId];
-    const result = validateTruthDraft(truthId, draft);
-
-    if (!result.ok || !result.target) {
-      playErrorTone();
-      setTruthDrafts((prev) => ({
-        ...prev,
-        [truthId]: { ...prev[truthId], status: 'error', feedback: result.feedback },
-      }));
-      return;
-    }
-
-    playStampVerify();
-    const target = result.target;
-    const branchQuest = BRANCH_QUESTS.find((q) => q.triggerTargetId === target.id);
-
-    setTruthDrafts((prev) => ({
-      ...prev,
-      [truthId]: {
-        ...draft,
-        status: 'verified',
-        feedback: branchQuest
-          ? `${result.feedback} 【已触发后续分歧任务：《${branchQuest.title}》】`
-          : result.feedback,
-        verifiedTargetId: target.id,
-      },
-    }));
-
-    // Unlock downstream CRPG districts smoothly when key Truths lock
-    if (truthId === 'TRUTH_0') {
-      setUnlockedMaps((prev) => new Set(prev).add('cellar'));
-    } else if (truthId === 'TRUTH_1') {
-      setUnlockedMaps((prev) => new Set(prev).add('park'));
-    }
-
-    if (!rewardedTruths.has(truthId)) {
-      setRewardedTruths((prev) => new Set(prev).add(truthId));
-      setCoins((c) => c + 4);
-      setTraitPoints((p) => p + 1);
-    }
-
-    // Apply four-faction reputation shift immediately when Truth target locks
-    const shifts = TRUTH_TARGET_FACTION_SHIFTS[target.id];
-    if (shifts) {
-      applyFactionShifts(shifts);
-    }
-
-    if (branchQuest) {
-      showNotice(`分歧已锁定！触发后续任务：《${branchQuest.title}》`);
-      appendChronicle({
-        kind: 'branch',
-        text: `真相分歧锁定（${TRUTH_MAP[truthId].caseCode} → ${target.label}）`,
-        detail: `触发专属后续任务《${branchQuest.title}》：${branchQuest.objective}。`,
-      });
-    } else {
-      showNotice(`${TRUTH_MAP[truthId].caseCode} 已核验归档！可在图谱中维护多真相联动关系。`);
-    }
+    commitDraftWithAutoVerify(truthId, draft, draft.status === 'verified');
   };
 
   const handleReopenTruth = (truthId: TruthId) => {
@@ -1118,17 +1256,17 @@ export default function App() {
       [truthId]: {
         ...prev[truthId],
         status: 'unverified',
-        feedback: '案卷已重开：改选不同结论对象后，后续分歧任务与相连关联也会随之改变。',
+        verifiedTargetId: null,
+        feedback: '案卷已重开：改选不同结论对象或调整证据槽后将自动重新核验。',
       },
     }));
     markConnectedRelationsStale(truthId);
   };
 
   const handleVerifyAll = () => {
-    const nextDrafts = { ...truthDrafts };
+    const nextDrafts: Record<TruthId, TruthDraftState> = { ...truthDrafts };
     const newlyVerifiedNodes: { id: TruthId; targetId: string }[] = [];
     let failedCount = 0;
-    const triggeredQuests: string[] = [];
 
     TRUTH_NODES.forEach((node) => {
       if (!unlockedTruths.has(node.id)) return;
@@ -1139,14 +1277,13 @@ export default function App() {
       if (res.ok && res.target) {
         newlyVerifiedNodes.push({ id: node.id, targetId: res.target.id });
         const bq = BRANCH_QUESTS.find((q) => q.triggerTargetId === res.target!.id);
-        if (bq) triggeredQuests.push(bq.title);
         nextDrafts[node.id] = {
           ...d,
           status: 'verified',
           feedback: bq ? `${res.feedback} 【已触发分歧任务：《${bq.title}》】` : res.feedback,
           verifiedTargetId: res.target.id,
         };
-      } else {
+      } else if (res.ready) {
         failedCount++;
         nextDrafts[node.id] = { ...d, status: 'error', feedback: res.feedback };
       }
@@ -1158,47 +1295,18 @@ export default function App() {
 
     if (newlyVerifiedNodes.length > 0) {
       playStampVerify();
-      let bonusCoins = 0;
-      let bonusTraitPts = 0;
-      const newRewarded = new Set(rewardedTruths);
-      const unlockTargets: MapId[] = [];
-
       newlyVerifiedNodes.forEach(({ id, targetId }) => {
-        if (id === 'TRUTH_0') unlockTargets.push('cellar');
-        if (id === 'TRUTH_1') unlockTargets.push('park');
-        if (!newRewarded.has(id)) {
-          newRewarded.add(id);
-          bonusCoins += 4;
-          bonusTraitPts += 1;
-        }
-        const shifts = TRUTH_TARGET_FACTION_SHIFTS[targetId];
-        if (shifts) applyFactionShifts(shifts);
+        const tObj = TRUTH_MAP[id].targets.find((t) => t.id === targetId);
+        if (tObj) applyVerificationSideEffects(id, tObj);
       });
-
-      if (unlockTargets.length > 0) {
-        setUnlockedMaps((prev) => {
-          const next = new Set(prev);
-          unlockTargets.forEach((m) => next.add(m));
-          return next;
-        });
-      }
-      if (bonusCoins > 0) {
-        setRewardedTruths(newRewarded);
-        setCoins((c) => c + bonusCoins);
-        setTraitPoints((p) => p + bonusTraitPts);
-      }
-
-      showNotice(
-        `批量核验归档 ${newlyVerifiedNodes.length} 份真相${
-          triggeredQuests.length ? `，触发分歧任务：《${triggeredQuests.join('》《')}》` : ''
-        }`
-      );
+      unlockExpansionsForDrafts(nextDrafts);
     } else if (failedCount > 0) {
       playErrorTone();
-      showNotice(`有 ${failedCount} 份案卷证据不匹配，请查看卡片内的红色批注。`);
+      showNotice(`有 ${failedCount} 份案卷证据不匹配，请查看卡片内的朱红批注。`);
     } else {
+      unlockExpansionsForDrafts(nextDrafts);
       playClick(420);
-      showNotice('当前没有待核验的已填案卷。');
+      showNotice('当前已填完整的真相均已自动核验。');
     }
   };
 
@@ -1284,11 +1392,11 @@ export default function App() {
   const activeNode = activeDialogueId ? DIALOGUE_NODES[activeDialogueId] ?? null : null;
 
   return (
-    <div className="w-screen h-screen bg-[#0c1015] flex flex-col overflow-hidden">
-      {/* Top Bar Contract: 1-line Brand — 4 Single-Line District Links — 1 Primary Action */}
-      <header className="shrink-0 h-13 bg-[#12171f] border-b border-[#d6c6a8]/14 px-5 flex items-center justify-between gap-8 text-[#ebe3d3]">
+    <div className="w-screen h-screen bg-[#14120f] flex flex-col overflow-hidden">
+      {/* Top Bar Contract (1940s Printmaking Collage): 1-line Brand — 4 Single-Line District Links — 1 Primary Action */}
+      <header className="shrink-0 h-13 bg-[#191714] border-b-2 border-[#8c2e26] px-5 flex items-center justify-between gap-8 text-[#e4dac3]">
         {/* Zone 1: Single-line Wordmark */}
-        <span className="font-display italic text-xl font-semibold text-[#f4ede0] whitespace-nowrap shrink-0 tracking-wide">
+        <span className="font-display italic text-xl font-bold text-[#f1e7d2] whitespace-nowrap shrink-0 tracking-wide">
           无名者：雾钟档案
         </span>
 
@@ -1308,15 +1416,15 @@ export default function App() {
                 onClick={() => travelToMap(mid)}
                 className={`py-1 text-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 border-b-2 ${
                   active
-                    ? 'text-[#f4ede0] border-[#d4a359] font-semibold'
+                    ? 'text-[#f1e7d2] border-[#c59b45] font-bold'
                     : unlocked
-                    ? 'text-[#b6c0cb] border-transparent hover:text-[#f4ede0] hover:border-[#d6c6a8]/40'
-                    : 'text-[#626d7a] border-transparent hover:text-[#96a1ae]'
+                    ? 'text-[#c2b8a3] border-transparent hover:text-[#f1e7d2] hover:border-[#8c2e26]'
+                    : 'text-[#6c655a] border-transparent hover:text-[#a89e8c]'
                 }`}
               >
-                <Compass className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                <Compass className="w-3.5 h-3.5 shrink-0 opacity-85" />
                 <span>{def.name.split('与')[0]}</span>
-                {hasActiveQuestHere && <Sparkles className="w-3 h-3 text-[#d4a359] shrink-0" />}
+                {hasActiveQuestHere && <Sparkles className="w-3 h-3 text-[#c59b45] shrink-0" />}
               </button>
             );
           })}
@@ -1331,7 +1439,7 @@ export default function App() {
               setChronicleOpen(false);
               setActiveWindow('canvas');
             }}
-            className="px-4 py-1.5 text-xs font-semibold bg-[#7a2e29] text-[#f5efe2] border border-[#a54a44] hover:bg-[#913933] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="px-4 py-1.5 text-xs font-bold vermilion-ribbon hover:brightness-110 transition-all cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <GitBranch className="w-3.5 h-3.5" />
             <span>
@@ -1362,9 +1470,9 @@ export default function App() {
           controlsDisabled={!started || Boolean(activeWindow) || Boolean(sealedEnding)}
         />
 
-        {/* Floating Notification Toast */}
+        {/* Floating Printmaking Newsprint Toast */}
         {noticeText && (
-          <div className="absolute left-1/2 top-4 -translate-x-1/2 z-30 bg-[#151b24]/95 border border-[#d4a359] px-4 py-2 text-xs sm:text-sm font-medium text-[#f4ede0] shadow-xl max-w-lg text-center animate-fade-slide">
+          <div className="absolute left-1/2 top-4 -translate-x-1/2 z-30 print-paper border-2 border-[#191714] shadow-[4px_4px_0_#8c2e26] px-4 py-2 text-xs sm:text-sm font-bold text-[#191714] max-w-lg text-center animate-fade-slide">
             {noticeText}
           </div>
         )}
@@ -1399,11 +1507,11 @@ export default function App() {
         />
       </div>
 
-      {/* Unified Bottom CRPG Action Bar (Merged Truth Canvas, Dossier Inspector & All Systems) */}
-      <footer className="shrink-0 bg-[#12171f] border-t border-[#d6c6a8]/14 px-5 py-2 flex flex-wrap items-center justify-between gap-3 text-xs text-[#d5dce3]">
+      {/* Unified Bottom CRPG Action Bar (1940s Printmaking Charcoal Ink Slab) */}
+      <footer className="shrink-0 bg-[#191714] border-t-2 border-[#c59b45]/45 px-5 py-2 flex flex-wrap items-center justify-between gap-3 text-xs text-[#e4dac3]">
         {/* Unboxed Status Metadata & Active Branch Quest */}
-        <div className="flex items-center gap-2.5 min-w-0 truncate text-[#a9b4c0]">
-          <span className="font-mono-num text-[#d4a359] whitespace-nowrap shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0 truncate text-[#b8ae99]">
+          <span className="font-mono-num text-[#c59b45] font-bold whitespace-nowrap shrink-0">
             {timeString}
           </span>
           <span aria-hidden="true" className="shrink-0">·</span>
@@ -1413,7 +1521,7 @@ export default function App() {
           {activeBranchQuests.length > 0 && (
             <>
               <span aria-hidden="true" className="hidden xl:inline shrink-0">·</span>
-              <span className="hidden xl:inline truncate text-[#e8dfd0]">
+              <span className="hidden xl:inline truncate text-[#f1e7d2]">
                 分歧：
                 {(
                   activeBranchQuests.find((q) => !completedBranchKeys.has(q.completeByKey)) ??
@@ -1433,7 +1541,7 @@ export default function App() {
               setChronicleOpen(false);
               setActiveWindow('canvas');
             }}
-            className="px-3 py-1.5 bg-[#7a2e29] border border-[#a54a44] text-[#f5efe2] font-semibold hover:bg-[#913933] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+            className="px-3 py-1.5 vermilion-ribbon font-bold hover:brightness-110 transition-all cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
           >
             <GitBranch className="w-3.5 h-3.5" />
             <span>
@@ -1450,11 +1558,11 @@ export default function App() {
             }}
             className={`px-2.5 py-1.5 border transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap ${
               pendingDossierPassages > 0
-                ? 'bg-[#2a241b] border-[#d4a359] text-[#f3dfb6] hover:bg-[#352d21]'
-                : 'bg-[#1c232d] border-[#3d4856] text-[#e8decb] hover:border-[#d4a359]'
+                ? 'bg-[#2e2416] border-[#c59b45] text-[#f3dfb6] hover:bg-[#3a2d1b]'
+                : 'bg-[#24201b] border-[#524a3e] text-[#e4dac3] hover:border-[#c59b45]'
             }`}
           >
-            <FileSearch className="w-3.5 h-3.5 text-[#d4a359]" />
+            <FileSearch className="w-3.5 h-3.5 text-[#c59b45]" />
             <span>
               资料检视 ({collectedDossiers.size}/{DOSSIERS.length}
               {pendingDossierPassages > 0 ? ` · 待提 ${pendingDossierPassages}` : ''})
@@ -1467,12 +1575,12 @@ export default function App() {
               playClick(520);
               setActiveWindow('character');
             }}
-            className="px-2.5 py-1.5 bg-[#1c232d] border border-[#3d4856] text-[#e8decb] hover:border-[#d4a359] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+            className="px-2.5 py-1.5 bg-[#24201b] border border-[#524a3e] text-[#e4dac3] hover:border-[#c59b45] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
           >
             <Sliders className="w-3.5 h-3.5" />
             <span>角色与声望</span>
             {traitPoints > 0 && (
-              <span className="font-mono-num text-[11px] text-[#6cb39e] font-bold">+{traitPoints}</span>
+              <span className="font-mono-num text-[11px] text-[#c59b45] font-bold">+{traitPoints}</span>
             )}
           </button>
 
@@ -1482,12 +1590,12 @@ export default function App() {
               playClick(520);
               setActiveWindow('tasks');
             }}
-            className="px-2.5 py-1.5 bg-[#1c232d] border border-[#3d4856] text-[#e8decb] hover:border-[#d4a359] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+            className="px-2.5 py-1.5 bg-[#24201b] border border-[#524a3e] text-[#e4dac3] hover:border-[#c59b45] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
           >
             <ClipboardList className="w-3.5 h-3.5" />
             <span>分歧任务</span>
             {uncompletedBranchCount > 0 && (
-              <span className="font-mono-num text-[11px] text-[#d4a359] font-bold">
+              <span className="font-mono-num text-[11px] text-[#c59b45] font-bold">
                 · {uncompletedBranchCount}
               </span>
             )}
@@ -1499,7 +1607,7 @@ export default function App() {
               playClick(520);
               setActiveWindow('clue-shop');
             }}
-            className="px-2.5 py-1.5 bg-[#1c232d] border border-[#3d4856] text-[#e8decb] hover:border-[#d4a359] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+            className="px-2.5 py-1.5 bg-[#24201b] border border-[#524a3e] text-[#e4dac3] hover:border-[#c59b45] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
           >
             <ShoppingBag className="w-3.5 h-3.5" />
             <span>装备与情报</span>
@@ -1511,7 +1619,7 @@ export default function App() {
               playClick(520);
               setActiveWindow('dictionary');
             }}
-            className="px-2.5 py-1.5 bg-[#1c232d] border border-[#3d4856] text-[#e8decb] hover:border-[#d4a359] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+            className="px-2.5 py-1.5 bg-[#24201b] border border-[#524a3e] text-[#e4dac3] hover:border-[#c59b45] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
           >
             <Users className="w-3.5 h-3.5" />
             <span>人物与日程</span>
@@ -1525,8 +1633,8 @@ export default function App() {
             }}
             className={`px-2.5 py-1.5 border transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap ${
               chronicleOpen || activeNode
-                ? 'bg-[#d4a359] text-[#14181e] border-[#e7be7b] font-semibold'
-                : 'bg-[#1c232d] border-[#3d4856] text-[#e8decb] hover:border-[#d4a359]'
+                ? 'bg-[#e4dac3] text-[#191714] border-[#191714] font-bold'
+                : 'bg-[#24201b] border-[#524a3e] text-[#e4dac3] hover:border-[#c59b45]'
             }`}
           >
             <BookOpen className="w-3.5 h-3.5" />
@@ -1540,7 +1648,7 @@ export default function App() {
               setSaveSlots(readAllSaveSlots());
               setActiveWindow('saves');
             }}
-            className="px-2.5 py-1.5 bg-[#1c232d] border border-[#3d4856] text-[#e8decb] hover:border-[#d4a359] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+            className="px-2.5 py-1.5 bg-[#24201b] border border-[#524a3e] text-[#e4dac3] hover:border-[#c59b45] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
           >
             <Save className="w-3.5 h-3.5" />
             <span>存读档</span>
@@ -1553,8 +1661,8 @@ export default function App() {
             aria-label={audioMuted ? '开启雾钟夜雨声景与音效' : '静音全部声景与音效'}
             className={`px-2 py-1.5 border transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
               audioMuted
-                ? 'bg-[#161c24] border-[#343e4a] text-[#7c8896] hover:text-[#e8decb]'
-                : 'bg-[#1c232d] border-[#3d4856] text-[#d4a359] hover:border-[#d4a359]'
+                ? 'bg-[#191714] border-[#3d372e] text-[#7c7467] hover:text-[#e4dac3]'
+                : 'bg-[#24201b] border-[#524a3e] text-[#c59b45] hover:border-[#c59b45]'
             }`}
           >
             {audioMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
@@ -1569,7 +1677,7 @@ export default function App() {
               setActiveWindow(null);
               setChronicleOpen(false);
             }}
-            className="px-2.5 py-1.5 bg-[#161c24] border border-[#343e4a] text-[#a9b4c0] hover:text-[#f3ede0] hover:border-[#d6c6a8]/40 transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
+            className="px-2.5 py-1.5 bg-[#191714] border border-[#3d372e] text-[#a99f8c] hover:text-[#f1e7d2] hover:border-[#c59b45]/50 transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>主菜单</span>
@@ -1577,66 +1685,129 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Nocturnal CRPG Title Screen */}
+      {/* 1940s Printmaking Collage Poster Title Screen */}
       {!started && !sealedEnding && (
-        <div
-          className="fixed inset-0 z-40 flex flex-col items-center justify-center text-center px-6"
-          style={{
-            background:
-              'radial-gradient(ellipse at 50% 35%, #202935 0%, #11161e 62%, #080b0f 100%)',
-          }}
-        >
-          <div className="max-w-xl space-y-5 animate-fade-slide">
-            <p className="text-xs font-mono-num tracking-[0.26em] text-[#d4a359]">
-              FOGBELL NOCTURNE · 2.5D 侦探 CRPG
-            </p>
-            <h1 className="font-display italic text-4xl sm:text-6xl text-[#f4ede0] text-balance">
-              无名者：雾钟档案
-            </h1>
-            <p className="text-sm sm:text-base tracking-[0.14em] text-[#c7bdac]">
-              雨夜孤灯 · 自由漫游 · 角色构筑与真相图谱
-            </p>
-            <div className="text-xs text-[#d5dce3] leading-relaxed max-w-md mx-auto bg-[#151b24]/90 border border-[#d6c6a8]/20 px-5 py-3.5 text-left space-y-1.5">
-              <p>· 在 2.5D 动态光影与昼夜时钟驱动的雾钟街区中自动寻路探索，观察人物日程变化。</p>
-              <p>· 穿戴夜间装备与思维内化提升 2d6 检定成功率，平衡四方阵营声望并搜集纸质档案。</p>
-              <p>· 在「真相图谱」中维护跨案关联与锁定裁决，触发不同的分歧任务与多维终局。</p>
+        <div className="fixed inset-0 z-40 print-paper flex items-center justify-center p-5 sm:p-8 overflow-y-auto">
+          <div className="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 gap-6 items-center animate-fade-slide">
+            {/* Left Poster Typography & Actions Column */}
+            <div className="lg:col-span-7 space-y-5 text-left">
+              <div className="inline-block vermilion-ribbon px-3 py-1 text-[11px] font-mono-num tracking-[0.22em] font-bold">
+                1940s ARCHIVE PRINT · FOGBELL NOCTURNE
+              </div>
+
+              <div className="border-y-2 border-[#191714] py-4 space-y-2">
+                <p className="text-xs font-mono-num tracking-[0.24em] text-[#8c2e26] font-bold">
+                  THE NAMELESS · 2.5D 侦探推演 CRPG
+                </p>
+                <h1 className="font-display italic text-4xl sm:text-6xl font-bold text-[#191714] leading-tight">
+                  无名者：雾钟档案
+                </h1>
+                <p className="text-sm sm:text-base tracking-[0.14em] text-[#4c453a] font-medium">
+                  雨夜孤灯 · 人物日程 · 自动核验与交叉扩展真相图谱
+                </p>
+              </div>
+
+              <div className="print-dark-slab p-4 text-xs leading-relaxed space-y-1.5 shadow-[5px_5px_0_#8c2e26]">
+                <p>▸ 在昼夜时钟与日程驱动的 2.5D 雾钟街区中自由勘查，追踪涉案人物的跨区动向。</p>
+                <p>▸ 穿戴夜间装备与思维内化提升 2d6 检定，平衡四方阵营声望并从纸质档案提取关键证据。</p>
+                <p>▸ 在「真相图谱」填入对象与两条证据后自动核验，再借「补充交叉线索」派生子真相与新增延申真相。</p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                {latestSave && (
+                  <button
+                    type="button"
+                    onClick={resumeSavedGame}
+                    className="px-5 py-2.5 text-sm font-bold vermilion-ribbon hover:brightness-110 transition-all cursor-pointer"
+                  >
+                    继续夜行（{CRPG_MAPS[latestSave.currentMap].name.split('与')[0]} · {latestSave.collectedClues.length}/35 线索）
+                  </button>
+                )}
+                {latestSave && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playClick(500);
+                      setSaveSlots(readAllSaveSlots());
+                      setActiveWindow('saves');
+                    }}
+                    className="px-4 py-2.5 text-sm font-bold bg-[#f1e7d2] text-[#191714] border-2 border-[#191714] shadow-[3px_3px_0_#191714] hover:bg-[#e5d8bc] transition-colors cursor-pointer"
+                  >
+                    选择存档槽
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={startNewGame}
+                  className="px-6 py-2.5 text-sm font-bold bg-[#191714] text-[#f1e7d2] border-2 border-[#191714] shadow-[4px_4px_0_#8c2e26] hover:bg-[#2c2721] transition-colors cursor-pointer"
+                >
+                  {latestSave ? '开始新的调查夜' : '步入雾钟之夜'}
+                </button>
+              </div>
             </div>
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-              {latestSave && (
-                <button
-                  type="button"
-                  onClick={resumeSavedGame}
-                  className="px-6 py-2.5 text-sm font-semibold bg-[#7a2e29] text-[#f3ede0] border border-[#a54a44] hover:bg-[#913933] transition-colors cursor-pointer"
-                >
-                  继续夜行（{CRPG_MAPS[latestSave.currentMap].name.split('与')[0]} · {latestSave.collectedClues.length}/35 线索）
-                </button>
-              )}
-              {latestSave && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    playClick(500);
-                    setSaveSlots(readAllSaveSlots());
-                    setActiveWindow('saves');
-                  }}
-                  className="px-5 py-2.5 text-sm font-medium bg-[#1a222d] text-[#ebe3d3] border border-[#d6c6a8]/30 hover:border-[#d4a359] transition-colors cursor-pointer"
-                >
-                  选择存档槽
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={startNewGame}
-                className="px-6 py-2.5 text-sm font-semibold bg-[#e8decb] text-[#14181e] border border-[#b7ad9b] hover:bg-[#f5efe2] transition-colors cursor-pointer"
-              >
-                {latestSave ? '开始新的调查夜' : '步入雾钟之夜'}
-              </button>
+
+            {/* Right Woodblock Printmaking Portrait Collage Poster Plate */}
+            <div className="lg:col-span-5 relative hidden sm:block">
+              <div className="relative bg-[#dfd3b8] border-2 border-[#191714] shadow-[6px_6px_0_#191714] p-4">
+                <div className="collage-tape" />
+                <div className="flex items-center justify-between text-[10px] font-mono-num text-[#5c5345] border-b border-[#191714]/40 pb-1.5 mb-3">
+                  <span>CASE PLATE · 1948</span>
+                  <span className="text-[#8c2e26] font-bold">NO. 001 — 004</span>
+                </div>
+
+                <div className="grid grid-cols-12 gap-2.5 items-end">
+                  {/* Lead Protagonist Print Portrait */}
+                  <div className="col-span-7 relative border-2 border-[#191714] bg-[#8c2e26] p-1 shadow-[3px_3px_0_#191714] -rotate-[1deg]">
+                    <img
+                      src={PROTAGONIST_PORTRAIT.src}
+                      alt={PROTAGONIST_PORTRAIT.alt}
+                      className="w-full h-56 object-cover object-top block"
+                    />
+                    <div className="bg-[#191714] text-[#f1e7d2] text-[10px] font-mono-num px-2 py-0.5 mt-1 flex justify-between">
+                      <span>THE INVESTIGATOR</span>
+                      <span className="text-[#c59b45]">雾钟夜行</span>
+                    </div>
+                  </div>
+
+                  {/* Secondary Suspect Print Cutouts */}
+                  <div className="col-span-5 space-y-2.5">
+                    {[
+                      { asset: resolveSpeakerPortrait('npc_mother'), code: 'INNOVATION' },
+                      { asset: resolveSpeakerPortrait('npc_anta'), code: 'CONSERVATIVE' },
+                    ].map(({ asset, code }) => (
+                      <div
+                        key={code}
+                        className="border-2 border-[#191714] bg-[#f1e7d2] p-1 shadow-[2px_2px_0_#191714] rotate-[1deg]"
+                      >
+                        {asset.src && (
+                          <img
+                            src={asset.src}
+                            alt={asset.alt}
+                            className={`w-full h-24 object-cover object-top block ${
+                              asset.harmonizePrint ? 'woodcut-tone' : ''
+                            }`}
+                          />
+                        )}
+                        <div className="text-[9px] font-mono-num text-[#191714] font-bold px-1 pt-0.5 truncate">
+                          {asset.title}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Bottom Archival Newspaper Strip */}
+                <div className="mt-3 pt-2 border-t border-dashed border-[#191714]/50 flex items-center justify-between text-[10px] text-[#4c453a] font-mono-num">
+                  <span>雾钟报社 · 深夜增刊</span>
+                  <span className="text-[#8c2e26] font-bold">四案卷 · 交叉扩展</span>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* Preserved Core Truth Tree Canvas Modal (with Flowing SVG Lines, Tooltips & Global Linkage Panel) */}
+      {/* Preserved Core Truth Tree Canvas Modal (Auto-Verify + Sub-Truth / Extended-Truth Expansion) */}
       <TruthCanvasModal
         open={activeWindow === 'canvas'}
         onClose={() => setActiveWindow(null)}
@@ -1644,6 +1815,7 @@ export default function App() {
         unlockedTruths={unlockedTruths}
         truthDrafts={truthDrafts}
         relationDrafts={relationDrafts}
+        spawnedExpansions={spawnedExpansions}
         onSelectTarget={handleSelectTarget}
         onAssignClueSlot={handleAssignClueSlot}
         onVerifyTruth={handleVerifyTruth}

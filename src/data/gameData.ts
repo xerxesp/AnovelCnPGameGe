@@ -501,7 +501,13 @@ export const STORIES: SceneDef[][] = [
 // ROOTTREES-STYLE TRUTH TREE DEDUCTION MODEL
 // =====================================================================
 
-export type TruthId = 'TRUTH_0' | 'TRUTH_1' | 'TRUTH_2' | 'TRUTH_3';
+export type CoreTruthId = 'TRUTH_0' | 'TRUTH_1' | 'TRUTH_2' | 'TRUTH_3';
+export type SubTruthId = 'SUB_0_SHADOW' | 'SUB_2_CHANNEL' | 'SUB_3_MOTIVE';
+export type ExtendedTruthId = 'EXT_STATUE' | 'EXT_FOGBELL';
+export type TruthId = CoreTruthId | SubTruthId | ExtendedTruthId;
+export type TruthKind = 'core' | 'sub' | 'extended';
+
+export const CORE_TRUTH_IDS: CoreTruthId[] = ['TRUTH_0', 'TRUTH_1', 'TRUTH_2', 'TRUTH_3'];
 
 export interface TruthTargetOption {
   id: string;
@@ -521,24 +527,29 @@ export interface TruthTargetOption {
 
 export interface TruthNodeDef {
   id: TruthId;
+  kind: TruthKind;
   chapter: 0 | 1 | 2 | 3;
   caseCode: string;
   title: string;
   subtitle: string;
   slotLabels: [string, string, string];
   position: { x: number; y: number };
+  parentTruthId?: CoreTruthId;
+  spawnBadge?: string;
+  spawnConditionDesc?: string;
   targets: TruthTargetOption[];
 }
 
 export const TRUTH_NODES: TruthNodeDef[] = [
   {
     id: 'TRUTH_0',
+    kind: 'core',
     chapter: 0,
     caseCode: '案卷 01',
     title: '谁动了我的脚踏车？',
     subtitle: '起始疑案 · 院落勘查',
-    slotLabels: ['核心物证', '动机 / 佐证线索', '补充交叉线索（选填）'],
-    position: { x: 60, y: 70 },
+    slotLabels: ['核心物证', '动机 / 佐证线索', '补充交叉线索（可触发扩展）'],
+    position: { x: 80, y: 80 },
     targets: [
       {
         id: 't0_neighbor',
@@ -580,12 +591,13 @@ export const TRUTH_NODES: TruthNodeDef[] = [
   },
   {
     id: 'TRUTH_1',
+    kind: 'core',
     chapter: 1,
     caseCode: '案卷 02',
     title: '无名者的发展',
     subtitle: '组织分歧 · 路线抉择',
-    slotLabels: ['核心路线主张', '成员响应 / 现实佐证', '补充交叉线索（选填）'],
-    position: { x: 540, y: 70 },
+    slotLabels: ['核心路线主张', '成员响应 / 现实佐证', '补充交叉线索（可触发扩展）'],
+    position: { x: 700, y: 80 },
     targets: [
       {
         id: 't1_strike',
@@ -639,12 +651,13 @@ export const TRUTH_NODES: TruthNodeDef[] = [
   },
   {
     id: 'TRUTH_2',
+    kind: 'core',
     chapter: 2,
     caseCode: '案卷 03',
     title: '谁是内鬼',
     subtitle: '内部泄密 · 嫌疑筛查',
-    slotLabels: ['关键行为物证', '动机 / 异常证词', '补充交叉线索（选填）'],
-    position: { x: 540, y: 515 },
+    slotLabels: ['关键行为物证', '动机 / 异常证词', '补充交叉线索（可触发扩展）'],
+    position: { x: 700, y: 760 },
     targets: [
       {
         id: 't2_judge',
@@ -722,12 +735,13 @@ export const TRUTH_NODES: TruthNodeDef[] = [
   },
   {
     id: 'TRUTH_3',
+    kind: 'core',
     chapter: 3,
     caseCode: '案卷 04',
     title: '谁举报了无名者？',
     subtitle: '外部收网 · 幕后推手',
-    slotLabels: ['核心指控物证', '动机 / 政治背景', '补充交叉线索（选填）'],
-    position: { x: 1020, y: 290 },
+    slotLabels: ['核心指控物证', '动机 / 政治背景', '补充交叉线索（可触发扩展）'],
+    position: { x: 1320, y: 760 },
     targets: [
       {
         id: 't3_anta',
@@ -791,11 +805,394 @@ export const TRUTH_NODES: TruthNodeDef[] = [
       },
     ],
   },
+
+  // =====================================================================
+  // SUB-TRUTHS (子真相：由核验通过后的「补充交叉线索」派生的原案深度附卷)
+  // =====================================================================
+  {
+    id: 'SUB_0_SHADOW',
+    kind: 'sub',
+    parentTruthId: 'TRUTH_0',
+    spawnBadge: '子真相 · 01-A',
+    spawnConditionDesc: '案卷 01 核验后，在补充交叉线索填入「碎掉的鸟蛋 / 过节 / 蹲守地库 / 缺席会议」等暗线触发',
+    chapter: 0,
+    caseCode: '附卷 01-A',
+    title: '院落黑影的真实目的',
+    subtitle: '深度附卷 · 幕后意图',
+    slotLabels: ['现场隐蔽痕迹', '动机交叉证词', '补充佐证（选填）'],
+    position: { x: 92, y: 760 },
+    targets: [
+      {
+        id: 's0_delay',
+        label: '拖延入场：刻意阻你赴会',
+        roleTag: '时间差阴谋',
+        emblem: 'friend',
+        verdictTitle: '时间差封锁：不让你赶上地库争论',
+        verdictNote: '破坏脚踏车并非单纯泄愤，而是为了让你迟到、错过地库表决与异常动向。',
+        factionShift: 'doubt',
+        requiredAny: [0, 19, 11, 15],
+        validPool: [0, 1, 2, 11, 15, 19],
+        hint: '确立「拖延入场」需放入「被破坏的院子 / 过节 / 蹲守地库 / 缺席会议」中的至少两条证据。',
+      },
+      {
+        id: 's0_warn',
+        label: '暗中示警：借毁车劝退',
+        roleTag: '隐晦保护',
+        emblem: 'crow',
+        verdictTitle: '逆向示警：有人早知地库将遭围剿',
+        verdictNote: '清晨电话提醒与留下的蜡屑鸟蛋，像是某位知情者用蹩脚手段阻止你踏入风暴中心。',
+        factionShift: 'innovation',
+        requiredAny: [2, 19],
+        validPool: [0, 2, 19, 32],
+        hint: '确立「暗中示警」需结合「碎掉的鸟蛋」或「过节」并搭配另一条院落或旧成员线索。',
+      },
+      {
+        id: 's0_petty',
+        label: '纯粹泄愤：与地库无关',
+        roleTag: '偶然冲突',
+        emblem: 'neighbor',
+        verdictTitle: '琐碎怨怼：一场恰好撞上大案的小插曲',
+        verdictNote: '口角与翻土纯属邻里或飞禽引发的偶发破坏，却在巧合下改写了你的夜行轨迹。',
+        factionShift: 'order',
+        requiredAny: [1, 2],
+        validPool: [0, 1, 2],
+        hint: '确立「纯粹泄愤」需放入院落三条线索（被破坏的院子、争吵、碎掉的鸟蛋）中的至少两条。',
+      },
+    ],
+  },
+  {
+    id: 'SUB_2_CHANNEL',
+    kind: 'sub',
+    parentTruthId: 'TRUTH_2',
+    spawnBadge: '子真相 · 03-A',
+    spawnConditionDesc: '案卷 03 核验后，在补充交叉线索填入「录音机 / 公开地址 / 意外之财 / 走私物」等传递线索触发',
+    chapter: 2,
+    caseCode: '附卷 03-A',
+    title: '泄密情报的传递渠道',
+    subtitle: '深度附卷 · 情报流向',
+    slotLabels: ['情报载体物证', '接头 / 经手线索', '补充佐证（选填）'],
+    position: { x: 712, y: 1440 },
+    targets: [
+      {
+        id: 's2_tape',
+        label: '磁带暗渡：直通检方专线',
+        roleTag: '司法通道',
+        emblem: 'judge',
+        verdictTitle: '实名递交：录音磁带直达高层案头',
+        verdictNote: '便携录音机与午夜蹲守记录证明，地库激进言论被完整剪辑后送进了检察系统。',
+        factionShift: 'order',
+        requiredAny: [10, 11],
+        validPool: [9, 10, 11, 23, 27],
+        hint: '确立「磁带暗渡」需结合「录音机 / 蹲守地库」以及「书记员 / 言论攻击2 / 采访」中的至少两条。',
+      },
+      {
+        id: 's2_money',
+        label: '秘密账户：政党基金买断',
+        roleTag: '金钱交易',
+        emblem: 'phd',
+        verdictTitle: '资本买断：课题经费掩盖情报封口费',
+        verdictNote: '爆炸案前一日入账的意外之财，正是通过研究课题名目洗白的情报交易款。',
+        factionShift: 'economy',
+        requiredAny: [17, 16],
+        validPool: [15, 16, 17, 20, 21],
+        hint: '确立「秘密账户」需结合「意外之财 / 研究课题」并搭配缺席会议或选战线索。',
+      },
+      {
+        id: 's2_stream',
+        label: '公屏外泄：直播录像被截获',
+        roleTag: '公开暴露',
+        emblem: 'streamer',
+        verdictTitle: '数字裸奔：公屏坐标直接暴露地库',
+        verdictNote: '少年主播公开地址的直播切片在社区疯传，迅速引来物业与警方的双线锁定。',
+        factionShift: 'doubt',
+        requiredAny: [12],
+        validPool: [4, 12, 13, 29, 30],
+        hint: '确立「公屏外泄」必须放入「公开地址」，并搭配「不理解无名者 / 线下活动 / 邪教组织」。',
+      },
+      {
+        id: 's2_cargo',
+        label: '货船夹带：借雾海走私转运',
+        roleTag: '海港暗渠',
+        emblem: 'captain',
+        verdictTitle: '雾海渡纸：汽水箱底层的密件航线',
+        verdictNote: '走私账页证实，有人借旧成员的货船将地库名单与文件悄悄运往港外中间人手中。',
+        factionShift: 'economy',
+        requiredAny: [34],
+        validPool: [19, 32, 33, 34],
+        hint: '确立「货船夹带」必须放入「走私物」，并搭配「前成员 / 过节 / 胡闹」。',
+      },
+    ],
+  },
+  {
+    id: 'SUB_3_MOTIVE',
+    kind: 'sub',
+    parentTruthId: 'TRUTH_3',
+    spawnBadge: '子真相 · 04-A',
+    spawnConditionDesc: '案卷 04 核验后，在补充交叉线索填入「首相竞选 / 恨铁不成钢 / 邪教组织 / 走私物」等动机线索触发',
+    chapter: 3,
+    caseCode: '附卷 04-A',
+    title: '围剿令背后的真实筹码',
+    subtitle: '深度附卷 · 政治算计',
+    slotLabels: ['核心筹码材料', '深层利害佐证', '补充佐证（选填）'],
+    position: { x: 1332, y: 1440 },
+    targets: [
+      {
+        id: 's3_election',
+        label: '选战绝杀：借恐怖定性翻转民调',
+        roleTag: '保守党议程',
+        emblem: 'anta',
+        verdictTitle: '舆论定罪：数小时内完成的政治收割',
+        verdictNote: '在首相竞选冲刺期抛出“无名者恐怖组织”定性，一举将治安焦虑转化为选票筹码。',
+        factionShift: 'order',
+        requiredAny: [21, 23, 24],
+        validPool: [20, 21, 22, 23, 24],
+        hint: '确立「选战绝杀」需放入保守党与竞选攻势线索（首相竞选、言论攻击1/2/3、保守党领袖）中的至少两条。',
+      },
+      {
+        id: 's3_family',
+        label: '家族切割：抹除政治继承污点',
+        roleTag: '创新党铁腕',
+        emblem: 'mother',
+        verdictTitle: '冷血止损：以亲生子所在组织祭旗',
+        verdictNote: '面对政敌借题发挥的威胁，母亲抢先默许清剿，用公开表态彻底切割家族风险。',
+        factionShift: 'innovation',
+        requiredAny: [26, 28, 27],
+        validPool: [25, 26, 27, 28],
+        hint: '确立「家族切割」需放入母亲相关线索（创新党领袖、恨铁不成钢、采访、童年回忆）中的至少两条。',
+      },
+      {
+        id: 's3_smuggle',
+        label: '航道自保：弃车保帅转移视线',
+        roleTag: '灰色交易',
+        emblem: 'captain',
+        verdictTitle: '弃子脱身：以地下社团掩盖港口黑市',
+        verdictNote: '无论是房东恐慌举报还是旧船长递交密件，无名者都成了替他人遮挡审查的靶子。',
+        factionShift: 'economy',
+        requiredAny: [30, 34],
+        validPool: [29, 30, 31, 32, 34],
+        hint: '确立「航道自保」需放入「走私物 / 邪教组织」并搭配「退租 / 邋遢 / 前成员」。',
+      },
+    ],
+  },
+
+  // =====================================================================
+  // EXTENDED NEW TRUTHS (新增延申真相：突破原四卷框架的独立派生案卷)
+  // =====================================================================
+  {
+    id: 'EXT_STATUE',
+    kind: 'extended',
+    parentTruthId: 'TRUTH_1',
+    spawnBadge: '新增延申 · E-01',
+    spawnConditionDesc: '案卷 02 核验后，在补充交叉线索填入政局或潜伏线索（如录音机 / 意外之财 / 言论攻击2 / 采访）派生',
+    chapter: 1,
+    caseCode: '延申卷 E-01',
+    title: '公园雕像爆炸案的真正策划',
+    subtitle: '延申新真相 · 危机引爆点',
+    slotLabels: ['爆裂疑点物证', '幕后受益方材料', '补充交叉线索（选填）'],
+    position: { x: 1320, y: 80 },
+    targets: [
+      {
+        id: 'e1_staged',
+        label: '政局自导自演：提前备好的通稿',
+        roleTag: '选战剧本',
+        emblem: 'anta',
+        verdictTitle: '精准定时：雕像尚未落地，定性已然出炉',
+        verdictNote: '雕像爆裂数小时内保守党媒体便精准抛出恐怖组织定性，说明这场危机早已被纳入竞选剧本。',
+        factionShift: 'order',
+        requiredAny: [23, 21, 27],
+        validPool: [20, 21, 22, 23, 24, 25, 27],
+        hint: '确立「政局自导自演」需结合「言论攻击2 / 首相竞选 / 采访」及另一项政局材料。',
+      },
+      {
+        id: 'e1_decay',
+        label: '顺水推舟：老化崩裂被各方借题发挥',
+        roleTag: '意外放大',
+        emblem: 'none',
+        verdictTitle: '空腔崩塌：一场意外引爆的政治海啸',
+        verdictNote: '雕像本就年久空心，却恰好在母亲演说与地库激辩之时崩裂，各方势力顺势借题收网。',
+        factionShift: 'doubt',
+        requiredAny: [14, 15, 18, 31],
+        validPool: [14, 15, 18, 23, 27, 31],
+        hint: '确立「顺水推舟」需结合组织松散或异常线索（缺席会议、免费咖啡、器官移植、邋遢）与外部反应。',
+      },
+      {
+        id: 'e1_radical',
+        label: '暗手加码：有人借无名者之名引爆',
+        roleTag: '栽赃行动',
+        emblem: 'phd',
+        verdictTitle: '借名栽赃：把路线争论坐实为暴力行动',
+        verdictNote: '有人利用激进路线发言与秘密资金暗中动手，将本属空谈的无名者彻底推上绝路。',
+        factionShift: 'innovation',
+        requiredAny: [10, 17, 19],
+        validPool: [3, 4, 10, 11, 17, 19],
+        hint: '确立「暗手加码」需结合「录音机 / 意外之财 / 过节」与路线主张（联手罢工 / 线下活动）。',
+      },
+    ],
+  },
+  {
+    id: 'EXT_FOGBELL',
+    kind: 'extended',
+    parentTruthId: 'TRUTH_3',
+    spawnBadge: '新增延申 · E-02',
+    spawnConditionDesc: '核验任意主案卷并在补充交叉线索填入「看星盘 / 器官移植 / 前成员 / 走私物」派生',
+    chapter: 3,
+    caseCode: '延申卷 E-02',
+    title: '雾钟镇长寿传闻与港口暗网',
+    subtitle: '延申新真相 · 城市暗面',
+    slotLabels: ['都市秘闻线索', '港口实证材料', '补充交叉线索（选填）'],
+    position: { x: 1940, y: 760 },
+    targets: [
+      {
+        id: 'e2_network',
+        label: '港口暗网：旧部已渗透走私航线',
+        roleTag: '灰港真相',
+        emblem: 'captain',
+        verdictTitle: '地下航线：理想主义者的隐秘归宿',
+        verdictNote: '早期退出组织的成员并未消失，而是依托走私船与汽水货箱构建起游离于政党之外的港口暗网。',
+        factionShift: 'economy',
+        requiredAny: [32, 34],
+        validPool: [19, 32, 33, 34, 14],
+        hint: '确立「港口暗网」需放入「前成员 / 走私物」并搭配「胡闹 / 过节 / 器官移植」。',
+      },
+      {
+        id: 'e2_myth',
+        label: '都市烟幕：长寿传闻掩盖现实博弈',
+        roleTag: '荒诞迷雾',
+        emblem: 'astro',
+        verdictTitle: '荒诞注脚：外星与器官传闻皆为喧嚣烟幕',
+        verdictNote: '占星师的外星长寿论与博主的器官阴谋论，最终只是掩盖赤裸政治与金钱交易的迷雾噪音。',
+        factionShift: 'doubt',
+        requiredAny: [7, 14],
+        validPool: [7, 8, 14, 18, 30, 33],
+        hint: '确立「都市烟幕」需结合「看星盘 / 器官移植」与「情绪化 / 邪教组织 / 免费咖啡」。',
+      },
+    ],
+  },
 ];
+
+export const CORE_TRUTH_NODES: TruthNodeDef[] = TRUTH_NODES.filter((t) => t.kind === 'core');
 
 export const TRUTH_MAP: Record<TruthId, TruthNodeDef> = Object.fromEntries(
   TRUTH_NODES.map((t) => [t.id, t])
 ) as Record<TruthId, TruthNodeDef>;
+
+// =====================================================================
+// CROSS-CLUE EXPANSION ENGINE (补充交叉线索驱动：派生「子真相」与新增「延申真相」)
+// =====================================================================
+
+export interface TruthExpansionRule {
+  id: string;
+  targetNodeId: SubTruthId | ExtendedTruthId;
+  kind: 'sub' | 'extended';
+  sourceTruthIds: CoreTruthId[];
+  qualifyingCrossClues: number[];
+  reasonTemplate: (clueName: string, sourceCode: string) => string;
+}
+
+export const TRUTH_EXPANSION_RULES: TruthExpansionRule[] = [
+  {
+    id: 'EXP_SUB_0',
+    targetNodeId: 'SUB_0_SHADOW',
+    kind: 'sub',
+    sourceTruthIds: ['TRUTH_0'],
+    qualifyingCrossClues: [0, 1, 2, 11, 15, 19],
+    reasonTemplate: (clueName, sourceCode) =>
+      `${sourceCode}交叉槽填入「${clueName}」，折射出院落破车背后的深层意图，已派生子真相「院落黑影的真实目的」！`,
+  },
+  {
+    id: 'EXP_EXT_STATUE',
+    targetNodeId: 'EXT_STATUE',
+    kind: 'extended',
+    sourceTruthIds: ['TRUTH_1'],
+    qualifyingCrossClues: [10, 11, 15, 17, 20, 21, 22, 23, 25, 27],
+    reasonTemplate: (clueName, sourceCode) =>
+      `${sourceCode}交叉槽填入「${clueName}」，将地库路线之争延申至公园现场，已新增独立真相「公园雕像爆炸案的真正策划」！`,
+  },
+  {
+    id: 'EXP_SUB_2',
+    targetNodeId: 'SUB_2_CHANNEL',
+    kind: 'sub',
+    sourceTruthIds: ['TRUTH_2'],
+    qualifyingCrossClues: [9, 10, 11, 12, 13, 15, 16, 17, 19, 32, 34],
+    reasonTemplate: (clueName, sourceCode) =>
+      `${sourceCode}交叉槽填入「${clueName}」，暴露出内鬼外传情报的具体通路，已派生子真相「泄密情报的传递渠道」！`,
+  },
+  {
+    id: 'EXP_SUB_3',
+    targetNodeId: 'SUB_3_MOTIVE',
+    kind: 'sub',
+    sourceTruthIds: ['TRUTH_3'],
+    qualifyingCrossClues: [20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 34],
+    reasonTemplate: (clueName, sourceCode) =>
+      `${sourceCode}交叉槽填入「${clueName}」，揭开围剿行动背后的政治与利益筹码，已派生子真相「围剿令背后的真实筹码」！`,
+  },
+  {
+    id: 'EXP_EXT_FOGBELL',
+    targetNodeId: 'EXT_FOGBELL',
+    kind: 'extended',
+    sourceTruthIds: ['TRUTH_1', 'TRUTH_2', 'TRUTH_3'],
+    qualifyingCrossClues: [7, 14, 32, 33, 34],
+    reasonTemplate: (clueName, sourceCode) =>
+      `${sourceCode}交叉槽填入「${clueName}」，撬开了雾钟镇表象之下的都市隐线，已新增独立真相「雾钟镇长寿传闻与港口暗网」！`,
+  },
+];
+
+export interface SpawnedTruthMeta {
+  nodeId: SubTruthId | ExtendedTruthId;
+  kind: 'sub' | 'extended';
+  sourceTruthId: CoreTruthId;
+  triggerClueId: number;
+  reason: string;
+}
+
+/**
+ * Evaluate which Sub-Truths and Extended New Truths are triggered by Slot 2 (补充交叉线索)
+ * on already auto-verified Core Truths.
+ */
+export function evaluateTruthExpansions(
+  truthDrafts: Record<TruthId, TruthDraftState>
+): SpawnedTruthMeta[] {
+  const triggered: SpawnedTruthMeta[] = [];
+  const seen = new Set<TruthId>();
+
+  for (const rule of TRUTH_EXPANSION_RULES) {
+    if (seen.has(rule.targetNodeId)) continue;
+    for (const srcId of rule.sourceTruthIds) {
+      const draft = truthDrafts[srcId];
+      if (!draft || draft.status !== 'verified') continue;
+      const crossClueId = draft.clueSlots[2];
+      if (crossClueId === null) continue;
+      if (rule.qualifyingCrossClues.includes(crossClueId)) {
+        const clueName = CLUE_MAP[crossClueId]?.name ?? '交叉线索';
+        const sourceCode = TRUTH_MAP[srcId].caseCode;
+        triggered.push({
+          nodeId: rule.targetNodeId,
+          kind: rule.kind,
+          sourceTruthId: srcId,
+          triggerClueId: crossClueId,
+          reason: rule.reasonTemplate(clueName, sourceCode),
+        });
+        seen.add(rule.targetNodeId);
+        break;
+      }
+    }
+  }
+
+  return triggered;
+}
+
+export function getCrossClueHintForCoreTruth(truthId: CoreTruthId): string {
+  switch (truthId) {
+    case 'TRUTH_0':
+      return '提示：填入「碎掉的鸟蛋 / 过节 / 蹲守地库」等交叉线索，可派生子真相。';
+    case 'TRUTH_1':
+      return '提示：填入政局/潜伏线索可新增延申真相「雕像爆炸案」，填入传闻/港口线索可开启暗网新真相。';
+    case 'TRUTH_2':
+      return '提示：填入传递物证（录音机/公开地址/意外之财/走私物）可派生「情报渠道」子真相或暗网延申真相。';
+    case 'TRUTH_3':
+      return '提示：填入竞选/家族/走私筹码线索，可派生「真实筹码」子真相或延申「港口暗网」新真相。';
+  }
+}
 
 // =====================================================================
 // CROSS-TRUTH RELATIONSHIP LINKS (多真相联动与关系维护)
@@ -888,24 +1285,33 @@ export interface RelationDraftState {
 export function validateTruthDraft(
   truthId: TruthId,
   draft: TruthDraftState
-): { ok: boolean; feedback: string; target?: TruthTargetOption } {
+): { ok: boolean; ready: boolean; feedback: string; target?: TruthTargetOption } {
   const def = TRUTH_MAP[truthId];
+  const filled = draft.clueSlots.filter((id): id is number => id !== null);
+
   if (!draft.targetId) {
-    return { ok: false, feedback: '请先在卡片顶部选择或填写「核心判定对象」。' };
+    return {
+      ok: false,
+      ready: false,
+      feedback: filled.length >= 2 ? '证据已就位：请选择「核心结论对象」，系统将自动核验。' : '',
+    };
   }
   const target = def.targets.find((t) => t.id === draft.targetId);
   if (!target) {
-    return { ok: false, feedback: '未识别的判定对象，请重新选择。' };
+    return { ok: false, ready: true, feedback: '未识别的判定对象，请重新选择。' };
   }
 
-  const filled = draft.clueSlots.filter((id): id is number => id !== null);
   if (filled.length < 2) {
-    return { ok: false, feedback: '证据不足：每份真相至少需要填入 2 条关联线索方可核验。' };
+    return {
+      ok: false,
+      ready: false,
+      feedback: `已选定对象「${target.label}」：请填入至少 2 条关联线索（填满后自动核验）。`,
+    };
   }
 
   const unique = new Set(filled);
   if (unique.size !== filled.length) {
-    return { ok: false, feedback: '存在重复线索：请为不同槽位填入不同的独立证据。' };
+    return { ok: false, ready: true, feedback: '存在重复线索：请为不同槽位填入不同的独立证据。' };
   }
 
   const hasRequired = target.requiredAny.some((req) => unique.has(req));
@@ -914,14 +1320,16 @@ export function validateTruthDraft(
   if (!hasRequired || validHits.length < 2) {
     return {
       ok: false,
-      feedback: `证据链不成立：${target.hint}`,
+      ready: true,
+      feedback: `自动核验未通过：${target.hint}`,
     };
   }
 
   return {
     ok: true,
+    ready: true,
     target,
-    feedback: `档案核验通过 · ${target.verdictTitle}：${target.verdictNote}`,
+    feedback: `自动核验通过 · ${target.verdictTitle}：${target.verdictNote}`,
   };
 }
 
@@ -1122,6 +1530,8 @@ export interface SynthesizedEnding {
   epilogue: string;
   coherenceGrade: string;
   verifiedLinksCount: number;
+  verifiedSubCount: number;
+  verifiedExtendedCount: number;
 }
 
 export function synthesizeFinalEnding(
@@ -1134,12 +1544,33 @@ export function synthesizeFinalEnding(
   const t3 = truths.TRUTH_3.verifiedTargetId;
 
   const consistentLinks = Object.values(relations).filter((r) => r.status === 'consistent').length;
+  const verifiedSubCount = TRUTH_NODES.filter(
+    (n) => n.kind === 'sub' && truths[n.id]?.status === 'verified'
+  ).length;
+  const verifiedExtendedCount = TRUTH_NODES.filter(
+    (n) => n.kind === 'extended' && truths[n.id]?.status === 'verified'
+  ).length;
+
+  const extraSuffix =
+    verifiedExtendedCount > 0 || verifiedSubCount > 0
+      ? `（深挖 ${verifiedSubCount} 份子真相 · ${verifiedExtendedCount} 份延申新真相）`
+      : '';
+
   const coherenceGrade =
-    consistentLinks >= 4
-      ? '铁证闭环 · 全网贯通'
+    consistentLinks >= 4 && verifiedSubCount + verifiedExtendedCount >= 2
+      ? `全境破局 · 铁证闭环${extraSuffix}`
+      : consistentLinks >= 4
+      ? `铁证闭环 · 全网贯通${extraSuffix}`
       : consistentLinks >= 2
-      ? '脉络清晰 · 局部联动'
-      : '孤证汇编 · 仍有暗影';
+      ? `脉络清晰 · 局部联动${extraSuffix}`
+      : `孤证汇编 · 仍有暗影${extraSuffix}`;
+
+  const expansionPostscript =
+    verifiedExtendedCount > 0
+      ? '更令雾钟镇高层不安的是，你借由交叉线索不仅还原了四桩主案，还顺藤摸瓜揭开了公园雕像与港口暗网的延申秘辛，让整张雾钟真相版图无所遁形。'
+      : verifiedSubCount > 0
+      ? '凭借交叉线索派生的深层附卷，你连动机、情报通路与筹码细节都一一钉死在案卷之上。'
+      : '';
 
   // Determine signature ending archetype based on the full tree!
   if (t3 === 't3_anta' && (t2 === 't2_judge' || t2 === 't2_phd')) {
@@ -1148,9 +1579,12 @@ export function synthesizeFinalEnding(
       title: '雾钟棋局：被选战吞噬的无名者',
       subtitle: '内部筹码流向政敌，一场早已写好剧本的清剿',
       epilogue:
-        '你将四份案卷与五条暗线钉死在图谱上。地库里的每一声呐喊，最终都化作了首相竞选桌上的筹码——内部有人用录音或名册换取前程，保守党领袖 Anta 则顺势将其定性为极端组织。货船驶离雾钟港时，电台仍在循环播报着“秩序的胜利”。',
+        '你将四份案卷与五条暗线钉死在图谱上。地库里的每一声呐喊，最终都化作了首相竞选桌上的筹码——内部有人用录音或名册换取前程，保守党领袖 Anta 则顺势将其定性为极端组织。货船驶离雾钟港时，电台仍在循环播报着“秩序的胜利”。' +
+        expansionPostscript,
       coherenceGrade,
       verifiedLinksCount: consistentLinks,
+      verifiedSubCount,
+      verifiedExtendedCount,
     };
   }
 
@@ -1160,9 +1594,12 @@ export function synthesizeFinalEnding(
       title: '铁腕血脉：母亲的洁净履历',
       subtitle: '她从未记住你的生日，却精准抹去了你的退路',
       epilogue:
-        '线索穿过地库、公园雕像与电视镜头，最终汇聚在同一张冷峻的面孔上。作为创新党领袖，母亲容不下任何失控的家庭污点。她亲手按下清剿开关，在镜头前平静地谈论法律与秩序。你合上档案，终于明白自己与这座城市争夺的从不只是脚踏车。',
+        '线索穿过地库、公园雕像与电视镜头，最终汇聚在同一张冷峻的面孔上。作为创新党领袖，母亲容不下任何失控的家庭污点。她亲手按下清剿开关，在镜头前平静地谈论法律与秩序。你合上档案，终于明白自己与这座城市争夺的从不只是脚踏车。' +
+        expansionPostscript,
       coherenceGrade,
       verifiedLinksCount: consistentLinks,
+      verifiedSubCount,
+      verifiedExtendedCount,
     };
   }
 
@@ -1172,9 +1609,12 @@ export function synthesizeFinalEnding(
       title: '近在咫尺的谎言：挚友的终局玩笑',
       subtitle: '“也许最开始就是我举报了你”——竟无一字虚言',
       epilogue:
-        '从清晨院墙下被翻动的泥土，到下水道与货船上的步步紧随，所有看似巧合的裂痕都连成了一条笔直的红线。他把背叛藏在玩笑与热茶里，陪你一路逃亡，只为确认你是否真的看穿了那张旧照片的背面。海风吹过甲板，你没有拆穿他，只是将这页图谱锁进了最底层。',
+        '从清晨院墙下被翻动的泥土，到下水道与货船上的步步紧随，所有看似巧合的裂痕都连成了一条笔直的红线。他把背叛藏在玩笑与热茶里，陪你一路逃亡，只为确认你是否真的看穿了那张旧照片的背面。海风吹过甲板，你没有拆穿他，只是将这页图谱锁进了最底层。' +
+        expansionPostscript,
       coherenceGrade,
       verifiedLinksCount: consistentLinks,
+      verifiedSubCount,
+      verifiedExtendedCount,
     };
   }
 
@@ -1184,9 +1624,12 @@ export function synthesizeFinalEnding(
       title: '荒诞收场：一场因邋遢与直播引发的围剿',
       subtitle: '没有惊天阴谋，只有喧嚣、误解与顺水推舟',
       epilogue:
-        '当你把所有夸张的猜测逐一剔除，留下的真相荒诞得令人发笑：少年主播的公开地址、满屋的咖啡杯与星盘，令前房东确信地下室藏着邪教；一通世俗的报警电话，恰好撞上了公园雕像的崩裂。高层顺水推舟，而无名者就这样在众声喧哗中烟消云散。',
+        '当你把所有夸张的猜测逐一剔除，留下的真相荒诞得令人发笑：少年主播的公开地址、满屋的咖啡杯与星盘，令前房东确信地下室藏着邪教；一通世俗的报警电话，恰好撞上了公园雕像的崩裂。高层顺水推舟，而无名者就这样在众声喧哗中烟消云散。' +
+        expansionPostscript,
       coherenceGrade,
       verifiedLinksCount: consistentLinks,
+      verifiedSubCount,
+      verifiedExtendedCount,
     };
   }
 
@@ -1196,9 +1639,12 @@ export function synthesizeFinalEnding(
       title: '雾海交易：旧船长的双面航线',
       subtitle: '救你出逃的货船，也运走了出卖无名者的密件',
       epilogue:
-        '货舱汽水箱下的账页补上了最后一块拼图。曾唯一对组织动过真格的船长，在看透众人的胡闹后转入走私行当；他既拉了你一把，也在暗潮中用旧组织的秘密换取航道平安。汽笛拉响，你站在甲板上回望雾钟镇——在这里，每个人都在出售自己曾相信过的东西。',
+        '货舱汽水箱下的账页补上了最后一块拼图。曾唯一对组织动过真格的船长，在看透众人的胡闹后转入走私行当；他既拉了你一把，也在暗潮中用旧组织的秘密换取航道平安。汽笛拉响，你站在甲板上回望雾钟镇——在这里，每个人都在出售自己曾相信过的东西。' +
+        expansionPostscript,
       coherenceGrade,
       verifiedLinksCount: consistentLinks,
+      verifiedSubCount,
+      verifiedExtendedCount,
     };
   }
 
@@ -1206,9 +1652,13 @@ export function synthesizeFinalEnding(
     code: 'ENDING VI · MOSAIC OF FOGBELL',
     title: '雾钟拼图：无人清白的罗生门',
     subtitle: `从「${TRUTH_MAP.TRUTH_0.targets.find((x) => x.id === t0)?.label ?? '疑云'}」到「${TRUTH_MAP.TRUTH_3.targets.find((x) => x.id === t3)?.label ?? '收网'}」，真相由多股暗流共同写就`,
-    epilogue: `你在雾钟档案中记录下了一条错综复杂的轨迹：${TRUTH_MAP.TRUTH_1.targets.find((x) => x.id === t1)?.verdictTitle ?? '路线分歧'}撕开了组织的缝隙，而内部暗涌与外部推手共同完成了这场围剿。城市仍在下雨，没有人能替你决定这份档案的最终重量——但至少这一次，所有证词都已归位。`,
+    epilogue:
+      `你在雾钟档案中记录下了一条错综复杂的轨迹：${TRUTH_MAP.TRUTH_1.targets.find((x) => x.id === t1)?.verdictTitle ?? '路线分歧'}撕开了组织的缝隙，而内部暗涌与外部推手共同完成了这场围剿。城市仍在下雨，没有人能替你决定这份档案的最终重量——但至少这一次，所有证词都已归位。` +
+      expansionPostscript,
     coherenceGrade,
     verifiedLinksCount: consistentLinks,
+    verifiedSubCount,
+    verifiedExtendedCount,
   };
 }
 

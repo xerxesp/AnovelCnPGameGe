@@ -223,29 +223,28 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
   return (
     <aside
       aria-label="CRPG 叙事与对话窗"
-      className="absolute top-3.5 right-3.5 bottom-3.5 z-25 w-[min(450px,calc(100%-28px))] bg-[#12171f]/95 backdrop-blur-sm border border-[#d6c6a8]/25 shadow-2xl flex flex-col min-h-0 text-[#ebe3d3] animate-fade-slide"
+      className="absolute top-3.5 right-3.5 bottom-3.5 z-25 w-[min(456px,calc(100%-28px))] print-paper border-2 border-[#191714] shadow-[7px_7px_0_#191714] flex flex-col min-h-0 text-[#191714] animate-fade-slide"
     >
-      {/* Header with Oil-Painting Character Portrait Frame */}
-      <div className="shrink-0 px-4 py-3 bg-[#161c26] border-b border-[#d6c6a8]/14 flex items-center justify-between gap-3">
+      {/* Header: Deep Charcoal Printmaking Slab with Vermilion-Framed Character Portrait */}
+      <div className="shrink-0 px-4 py-3 bg-[#191714] text-[#f1e7d2] border-b-2 border-[#8c2e26] flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          {/* 3:4 Oil-Painting Portrait Slot with Zero-Broken-Image Fallback */}
-          <div
-            className="w-14 h-[74px] shrink-0 overflow-hidden border border-[#d4a359]/45 bg-[#0e131a] relative"
-            style={{ boxShadow: 'inset 0 0 12px rgba(0,0,0,0.65)' }}
-          >
+          {/* 3:4 1940s Woodblock Portrait Frame */}
+          <div className="w-14 h-[74px] shrink-0 overflow-hidden border-2 border-[#f1e7d2] bg-[#8c2e26] shadow-[3px_3px_0_#8c2e26] relative">
             {portrait.src && !portraitFailed ? (
               <img
                 src={portrait.src}
                 alt={portrait.alt}
                 referrerPolicy="no-referrer"
                 onError={() => setPortraitFailed(true)}
-                className="w-full h-full object-cover object-top"
+                className={`w-full h-full object-cover object-top ${
+                  portrait.harmonizePrint ? 'woodcut-tone' : ''
+                }`}
               />
             ) : (
               <div
                 className="w-full h-full flex flex-col items-center justify-center text-[#f4ede0]"
                 style={{
-                  background: `radial-gradient(circle at 50% 35%, ${portrait.accent}55 0%, #10151d 85%)`,
+                  background: `radial-gradient(circle at 50% 35%, ${portrait.accent}88 0%, #191714 85%)`,
                 }}
               >
                 <span className="font-display text-xl font-bold">{portrait.monogram}</span>
@@ -254,16 +253,16 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
           </div>
 
           <div className="min-w-0">
-            <div className="text-[11px] font-mono-num text-[#9ca6b2] flex items-center gap-1.5 whitespace-nowrap">
-              <span>{activeNode ? '对话进行中' : '雾钟行记'}</span>
+            <div className="text-[10px] font-mono-num text-[#c59b45] flex items-center gap-1.5 whitespace-nowrap tracking-wider">
+              <span>{activeNode ? 'DIALOGUE · 对话进行中' : 'CHRONICLE · 雾钟行记'}</span>
               <span aria-hidden="true">·</span>
               <span>{activeNode ? '数字键 1–6' : '夜行日志'}</span>
             </div>
-            <h2 className="font-display text-lg font-semibold text-[#f4ede0] truncate mt-0.5 tracking-wide">
+            <h2 className="font-display text-lg font-bold text-[#f4ede0] truncate mt-0.5 tracking-wide">
               {activeNode ? activeNode.speaker : '深夜行记'}
             </h2>
             {activeScheduleNote && (
-              <p className="text-[11px] text-[#b4beca] truncate mt-0.5">
+              <p className="text-[11px] text-[#c7bca7] truncate mt-0.5">
                 {activeScheduleNote}
               </p>
             )}
@@ -274,42 +273,52 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
           type="button"
           onClick={onClose}
           title={activeNode ? '暂离当前对话并收起窗口' : '收起行记窗口'}
-          className="px-2.5 py-1.5 text-xs bg-[#1d242f] border border-[#d6c6a8]/20 text-[#d8dfe6] hover:border-[#d4a359] hover:text-[#f5efe2] transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0 self-start"
+          className="px-2.5 py-1.5 text-xs font-bold bg-[#f1e7d2] border border-[#191714] text-[#191714] hover:bg-[#ded2b8] transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0 self-start"
         >
           <span>收起</span>
           <X className="w-3.5 h-3.5" />
         </button>
       </div>
 
-      {/* Live NPC Attitude & Truth-Echo Banner (when conversing with an NPC) */}
+      {/* Live NPC Attitude & Truth-Echo Banner */}
       {activeNode && activeAttitude && (
-        <div className="shrink-0 px-5 py-2 bg-[#11161e] border-b border-[#d6c6a8]/12 flex items-center justify-between gap-3 text-[11px]">
+        <div className="shrink-0 px-4 py-1.5 bg-[#dfd3bc] border-b border-[#191714]/40 flex items-center justify-between gap-3 text-[11px]">
           <div className="min-w-0 flex items-center gap-2">
-            <span className="font-semibold shrink-0" style={{ color: activeAttitude.color }}>
+            <span
+              className="font-bold shrink-0"
+              style={{
+                color:
+                  activeAttitude.level === 'hostile'
+                    ? '#8c2e26'
+                    : activeAttitude.level === 'allied'
+                    ? '#23533a'
+                    : '#4c453a',
+              }}
+            >
               态度：{activeAttitude.label}
             </span>
-            <span aria-hidden="true" className="text-[#5d6875]">·</span>
-            <span className="text-[#9ca7b4] truncate">{activeAttitude.reason}</span>
+            <span aria-hidden="true" className="text-[#8c816f]">·</span>
+            <span className="text-[#4c453a] truncate">{activeAttitude.reason}</span>
           </div>
           {activeAttitude.checkDiffMod !== 0 && (
             <span
-              className={`font-mono-num shrink-0 font-semibold ${
-                activeAttitude.checkDiffMod < 0 ? 'text-[#6cb39e]' : 'text-[#d86b65]'
+              className={`font-mono-num shrink-0 font-bold ${
+                activeAttitude.checkDiffMod < 0 ? 'text-[#23533a]' : 'text-[#8c2e26]'
               }`}
             >
-              检定难度 {activeAttitude.checkDiffMod > 0 ? `+${activeAttitude.checkDiffMod}` : activeAttitude.checkDiffMod}
+              难度 {activeAttitude.checkDiffMod > 0 ? `+${activeAttitude.checkDiffMod}` : activeAttitude.checkDiffMod}
             </span>
           )}
         </div>
       )}
 
-      {/* Scrollable Literary Transcript */}
+      {/* Scrollable Newsprint Cut-Paper Transcript */}
       <div
         ref={scrollRef}
-        className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-4 bg-[#10151d]/90"
+        className="flex-1 min-h-0 overflow-y-auto px-4 py-3.5 space-y-3 bg-[#e6dcc6]/90"
       >
         {entries.length === 0 ? (
-          <p className="text-xs text-[#8f9aa6] py-8 text-center">
+          <p className="text-xs text-[#5c5345] py-8 text-center">
             尚无记录。在街区中走近人物、物证或档案即可触发对白与叙事。
           </p>
         ) : (
@@ -317,19 +326,19 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
             const isRecent = idx >= entries.length - 3;
             const opacityClass = isRecent
               ? 'opacity-100'
-              : 'opacity-55 hover:opacity-100 transition-opacity';
+              : 'opacity-60 hover:opacity-100 transition-opacity';
 
             if (entry.kind === 'inner' && entry.trait) {
               const tDef = TRAITS[entry.trait];
               return (
                 <div
                   key={entry.id}
-                  className={`${opacityClass} px-3.5 py-2.5 bg-[#171d27] border border-[#d6c6a8]/14 text-[13px] leading-[1.68] tracking-[0.01em]`}
+                  className={`${opacityClass} px-3.5 py-2.5 bg-[#dfd3b8] border border-dashed border-[#6b604e] text-[13px] leading-[1.68] tracking-[0.01em]`}
                 >
-                  <div className="text-xs font-semibold mb-1" style={{ color: tDef.color }}>
+                  <div className="text-xs font-bold mb-1 text-[#8c2e26]">
                     {tDef.voiceTitle}
                   </div>
-                  <p className="italic text-[#d2c8b6]">{entry.text}</p>
+                  <p className="italic text-[#332d25]">{entry.text}</p>
                 </div>
               );
             }
@@ -339,22 +348,22 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
               return (
                 <div
                   key={entry.id}
-                  className={`${opacityClass} px-3.5 py-2 bg-[#0b0f15] border text-[#e8dfd0] text-xs font-mono-num flex items-center justify-between gap-2 ${
-                    isRed ? 'border-[#b84a45]/60' : 'border-[#d4a359]/30'
+                  className={`${opacityClass} px-3.5 py-2 bg-[#191714] border-2 text-[#f1e7d2] text-xs font-mono-num flex items-center justify-between gap-2 ${
+                    isRed ? 'border-[#8c2e26]' : 'border-[#c59b45]'
                   }`}
                 >
                   <span className="inline-flex items-center gap-2">
                     <Dices
                       className={`w-3.5 h-3.5 shrink-0 ${
-                        isRed ? 'text-[#d86b65]' : 'text-[#d4a359]'
+                        isRed ? 'text-[#ef8e85]' : 'text-[#c59b45]'
                       }`}
                     />
                     <span>{entry.text}</span>
                   </span>
                   {entry.detail && (
                     <span
-                      className={`shrink-0 font-semibold ${
-                        entry.detail.includes('成功') ? 'text-[#6cb39e]' : 'text-[#d86b65]'
+                      className={`shrink-0 font-bold ${
+                        entry.detail.includes('成功') ? 'text-[#81cfa3]' : 'text-[#ef8e85]'
                       }`}
                     >
                       {entry.detail}
@@ -368,33 +377,36 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
               return (
                 <div
                   key={entry.id}
-                  className={`${opacityClass} px-3.5 py-2.5 border text-xs leading-relaxed ${
+                  className={`${opacityClass} px-3.5 py-2.5 border-2 text-xs leading-relaxed ${
                     entry.kind === 'branch'
-                      ? 'bg-[#221618] border-[#b84a45]/60 text-[#f0cbc7]'
-                      : 'bg-[#14221f] border-[#4f8a7b]/55 text-[#c8e4db]'
+                      ? 'bg-[#f8e7e4] border-[#8c2e26] text-[#6d1f18] shadow-[2px_2px_0_#8c2e26]'
+                      : 'bg-[#e6f0e9] border-[#2b5941] text-[#1b3d2b]'
                   }`}
                 >
-                  <div className="font-semibold flex items-center gap-1.5">
+                  <div className="font-bold flex items-center gap-1.5">
                     {entry.kind === 'branch' ? (
-                      <Sparkles className="w-3.5 h-3.5 text-[#d4a359] shrink-0" />
+                      <Sparkles className="w-3.5 h-3.5 text-[#8c2e26] shrink-0" />
                     ) : (
-                      <Check className="w-3.5 h-3.5 text-[#6cb39e] shrink-0" />
+                      <Check className="w-3.5 h-3.5 text-[#2b5941] shrink-0" />
                     )}
                     <span>{entry.text}</span>
                   </div>
-                  {entry.detail && <p className="text-[11.5px] mt-1 opacity-85">{entry.detail}</p>}
+                  {entry.detail && <p className="text-[11.5px] mt-1 opacity-90">{entry.detail}</p>}
                 </div>
               );
             }
 
             return (
-              <div key={entry.id} className={`${opacityClass} space-y-1.5`}>
+              <div
+                key={entry.id}
+                className={`${opacityClass} px-3.5 py-3 bg-[#f5eedc] border-2 border-[#191714] shadow-[3px_3px_0_rgba(25,23,20,0.2)] space-y-1`}
+              >
                 {entry.speaker && (
-                  <div className="text-xs font-semibold text-[#d4a359] tracking-wide">
+                  <div className="text-xs font-bold text-[#8c2e26] tracking-wide">
                     {entry.speaker}
                   </div>
                 )}
-                <p className="text-[14.5px] leading-[1.72] tracking-[0.01em] text-[#eae2d3]">
+                <p className="text-[14px] leading-[1.7] tracking-[0.01em] text-[#191714]">
                   {entry.text}
                 </p>
               </div>
@@ -403,10 +415,10 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
         )}
       </div>
 
-      {/* Bottom Choice Deck (Pure Dialogue Controls — Multi-Solutions + Red/White Checks) */}
-      <div className="shrink-0 border-t border-[#d6c6a8]/15 bg-[#151b24] p-4 max-h-[44%] overflow-y-auto">
+      {/* Bottom Choice Deck — 1940s Charcoal Woodblock Slab (Matching Reference Poster Dialogue Box) */}
+      <div className="shrink-0 print-dark-slab border-t-2 border-[#8c2e26] p-3.5 max-h-[45%] overflow-y-auto">
         {activeNode ? (
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             {evaluatedChoices.map((item, index) => {
               const { choice, disabled, disabledReason, effectiveDiff, checkChance, isWhiteRetryUnlocked } = item;
               const used = usedChoiceIds.has(choice.id);
@@ -421,25 +433,25 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
               const bonusFromGear = traitId ? gearBonuses[traitId] : 0;
 
               let toneClass =
-                'bg-[#1b222d] border-[#d6c6a8]/22 text-[#f0e8da] hover:bg-[#232c3a] hover:border-[#d4a359]';
+                'bg-[#231f1a] border-[#524a3e] text-[#f1e7d2] hover:bg-[#f1e7d2] hover:text-[#191714] hover:border-[#f1e7d2]';
               if (disabled) {
                 toneClass =
-                  'bg-[#141820] border-[#d6c6a8]/10 text-[#6e7987] cursor-not-allowed';
+                  'bg-[#161411] border-[#332e27] text-[#6d6559] cursor-not-allowed';
               } else if (isRedCheck) {
                 toneClass =
-                  'bg-[#281517] border-[#c4524c] text-[#f7dbd8] hover:bg-[#341a1d] font-medium';
+                  'bg-[#3b1815] border-[#b8473e] text-[#fce0dc] hover:bg-[#8c2e26] hover:text-[#f8efe0] font-semibold';
               } else if (isTruthLinkChoice) {
                 toneClass =
-                  'bg-[#132521] border-[#5aa08d] text-[#d9f3eb] hover:bg-[#19312c] font-semibold';
+                  'bg-[#192e24] border-[#4f9173] text-[#ddf5e8] hover:bg-[#2b5941] hover:text-[#f8efe0] font-semibold';
               } else if (isBranchExclusive) {
                 toneClass =
-                  'bg-[#26181a] border-[#b84a45] text-[#f5ddd9] hover:bg-[#311d20] font-semibold';
+                  'bg-[#341a18] border-[#c5554c] text-[#fae1de] hover:bg-[#8c2e26] hover:text-[#f8efe0] font-semibold';
               } else if (isSpecialBypass) {
                 toneClass =
-                  'bg-[#231f16] border-[#c7984b] text-[#f5e7c8] hover:bg-[#2d271c]';
+                  'bg-[#2e2415] border-[#c59b45] text-[#f7e7c2] hover:bg-[#c59b45] hover:text-[#191714]';
               } else if (used) {
                 toneClass =
-                  'bg-[#171c24] border-[#d6c6a8]/10 text-[#8994a1] hover:bg-[#1d242e]';
+                  'bg-[#1c1915] border-[#3d372e] text-[#9b9180] hover:bg-[#2a251f] hover:text-[#f1e7d2]';
               }
 
               return (
@@ -448,14 +460,14 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
                   type="button"
                   disabled={disabled}
                   onClick={() => !disabled && onSelectChoice(choice, effectiveDiff)}
-                  className={`w-full text-left px-3.5 py-2.5 border text-xs leading-snug transition-colors flex flex-col gap-1.5 ${
+                  className={`group w-full text-left px-3 py-2 border text-xs leading-snug transition-colors flex flex-col gap-1 ${
                     disabled ? '' : 'cursor-pointer'
                   } ${toneClass}`}
                 >
                   <div className="flex items-start justify-between gap-2.5">
                     <span className="flex items-start gap-2 min-w-0">
-                      <span className="font-mono-num text-[#d4a359] font-semibold shrink-0">
-                        {index + 1}.
+                      <span className="font-mono-num text-[#c59b45] group-hover:text-current font-bold shrink-0">
+                        ▸ {index + 1}.
                       </span>
                       <span className="break-words">{choice.label}</span>
                     </span>
@@ -464,16 +476,16 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
                       <span
                         className={`font-mono-num text-[11px] shrink-0 whitespace-nowrap inline-flex items-center gap-1 ${
                           disabled
-                            ? 'text-[#6e7987]'
+                            ? 'text-[#6d6559]'
                             : isRedCheck
-                            ? 'text-[#e57c75] font-semibold'
-                            : 'text-[#d4a359]'
+                            ? 'text-[#f29d96] group-hover:text-current font-bold'
+                            : 'text-[#c59b45] group-hover:text-current font-semibold'
                         }`}
                       >
                         {isRedCheck ? (
                           <Flame className="w-3 h-3" />
                         ) : isWhiteRetryUnlocked ? (
-                          <RefreshCw className="w-3 h-3 text-[#6cb39e]" />
+                          <RefreshCw className="w-3 h-3 text-[#7ad1a6]" />
                         ) : null}
                         <span>
                           {TRAITS[traitId].name}
@@ -483,7 +495,7 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
                     )}
 
                     {!choice.check && choice.costCoins && (
-                      <span className="font-mono-num text-[11px] shrink-0 text-[#d4a359] whitespace-nowrap inline-flex items-center gap-1">
+                      <span className="font-mono-num text-[11px] shrink-0 text-[#c59b45] group-hover:text-current whitespace-nowrap inline-flex items-center gap-1">
                         <Coins className="w-3 h-3" />
                         <span>-{choice.costCoins}</span>
                       </span>
@@ -500,17 +512,15 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
                         </>
                       ) : isRedCheck ? (
                         <>
-                          <AlertTriangle className="w-3 h-3 text-[#e57c75] shrink-0" />
-                          <span className="text-[#e6aba6]">
-                            红检定（仅一次机会，失败将留下不可逆后果）
-                          </span>
+                          <AlertTriangle className="w-3 h-3 text-[#f29d96] group-hover:text-current shrink-0" />
+                          <span>红检定（仅一次机会，失败将留下不可逆后果）</span>
                         </>
                       ) : isWhiteRetryUnlocked ? (
-                        <span className="text-[#6cb39e]">
+                        <span className="text-[#81cfa3] group-hover:text-current">
                           条件已改善 · 白检定已解锁重掷！
                         </span>
                       ) : (
-                        <span className="text-[#a9b4c0]">
+                        <span className="opacity-75">
                           白检定（失败后可通过提升特质或换装重掷）
                         </span>
                       )}
@@ -524,9 +534,9 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="w-full py-2 px-4 text-xs font-medium bg-[#1d242f] border border-[#d6c6a8]/25 text-[#ebe3d3] hover:border-[#d4a359] hover:text-[#f6efe2] transition-colors cursor-pointer"
+            className="w-full py-2 px-4 text-xs font-bold bg-[#f1e7d2] border-2 border-[#f1e7d2] text-[#191714] hover:bg-[#c59b45] hover:border-[#c59b45] transition-colors cursor-pointer"
           >
-            继续探索雾钟街区
+            ▸ 继续探索雾钟街区
           </button>
         )}
       </div>
