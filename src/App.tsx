@@ -48,6 +48,7 @@ import { CanvasIsoWorld } from './components/CanvasIsoWorld';
 import { ChroniclePanel, type ChronicleEntry } from './components/ChroniclePanel';
 import { DossierInspectorModal } from './components/DossierInspectorModal';
 import { TruthCanvasModal } from './components/TruthCanvasModal';
+import { WorldMapModal } from './components/WorldMapModal';
 import {
   SCHEDULED_NPC_META,
   advanceNocturnalMinutes,
@@ -59,7 +60,12 @@ import {
   waitUntilNextPhase,
   type TimePhaseId,
 } from './engine/clockSchedule';
-import { DISTRICT_BLUEPRINTS } from './engine/districtMaps';
+import {
+  DISTRICT_BLUEPRINTS,
+  UNIFIED_GRID_SIZE,
+  localToWorldGrid,
+  type CorridorGate,
+} from './engine/districtMaps';
 import {
   GEAR_MAP,
   INITIAL_EQUIPPED_GEAR,
@@ -115,6 +121,7 @@ type ActiveWindow =
   | 'character'
   | 'dossiers'
   | 'canvas'
+  | 'world-map'
   | 'clue-shop'
   | 'saves'
   | 'sewer-puzzle';
@@ -160,7 +167,10 @@ export default function App() {
   const [started, setStarted] = useState(false);
   const [currentMap, setCurrentMap] = useState<MapId>('yard');
   const [unlockedMaps, setUnlockedMaps] = useState<Set<MapId>>(() => new Set(['yard']));
-  const [playerPos, setPlayerPos] = useState<{ x: number; y: number }>(DISTRICT_BLUEPRINTS.yard.spawn);
+  const [playerPos, setPlayerPos] = useState<{ x: number; y: number }>(() =>
+    localToWorldGrid('yard', DISTRICT_BLUEPRINTS.yard.spawn)
+  );
+  const [teleportNonce, setTeleportNonce] = useState(0);
 
   // Time & RPG stats (19:00 Dusk start for Travelling At Night nocturnal arc)
   const [day, setDay] = useState(1);
@@ -510,9 +520,39 @@ export default function App() {
     [completedBranchKeys, verifiedTargetIds, grantClues, showNotice, appendChronicle]
   );
 
+  // Seamless on-foot crossing between districts on the unified 50x50 Fogbell Town map
+  const handleDistrictZoneChange = useCallback(
+    (nextMap: MapId) => {
+      setCurrentMap(nextMap);
+      setUnlockedMaps((prev) => (prev.has(nextMap) ? prev : new Set(prev).add(nextMap)));
+      advanceTime(10);
+
+      const mDef = CRPG_MAPS[nextMap];
+      showNotice(`步入街区 · ${mDef.name}`);
+      appendChronicle({
+        kind: 'narration',
+        speaker: `步入 · ${mDef.name}`,
+        text: mDef.atmosphere,
+      });
+
+      if (nextMap === 'cellar') unlockTruth(1);
+      if (nextMap === 'park') unlockTruth(2);
+      if (nextMap === 'harbor') unlockTruth(3);
+    },
+    [advanceTime, showNotice, appendChronicle, unlockTruth]
+  );
+
+  const handleLockedGateInteract = useCallback(
+    (gate: CorridorGate) => {
+      playErrorTone();
+      showNotice(gate.lockedHint);
+    },
+    [showNotice]
+  );
+
   const travelToMap = useCallback(
-    (target: MapId) => {
-      if (!unlockedMaps.has(target)) {
+    (target: MapId, bypassLock = false) => {
+      if (!bypassLock && !unlockedMaps.has(target)) {
         if (target === 'cellar') {
           if (!unlockedTruths.has('TRUTH_0')) {
             playErrorTone();
@@ -536,7 +576,8 @@ export default function App() {
       advanceTime(25);
       setUnlockedMaps((prev) => new Set(prev).add(target));
       setCurrentMap(target);
-      setPlayerPos(DISTRICT_BLUEPRINTS[target].spawn);
+      setPlayerPos(localToWorldGrid(target, DISTRICT_BLUEPRINTS[target].spawn));
+      setTeleportNonce((n) => n + 1);
       setActiveDialogueId(null);
       setActiveEntityId(null);
 
@@ -641,11 +682,27 @@ export default function App() {
       setCurrentMap(snap.currentMap);
       setUnlockedMaps(new Set(snap.unlockedMaps || ['yard']));
       const savedPos = snap.playerPos;
-      const validGridPos =
-        savedPos && savedPos.x >= 0 && savedPos.x < 24 && savedPos.y >= 0 && savedPos.y < 24
-          ? savedPos
-          : DISTRICT_BLUEPRINTS[snap.currentMap].spawn;
+      const fallbackWorldPos = localToWorldGrid(
+        snap.currentMap,
+        DISTRICT_BLUEPRINTS[snap.currentMap].spawn
+      );
+      let validGridPos = fallbackWorldPos;
+      if (
+        savedPos &&
+        savedPos.x >= 0 &&
+        savedPos.x < UNIFIED_GRID_SIZE &&
+        savedPos.y >= 0 &&
+        savedPos.y < UNIFIED_GRID_SIZE
+      ) {
+        // Backward-compatibility: migrate legacy 24x24 local coordinates to unified 50x50 world grid
+        if (snap.currentMap !== 'yard' && savedPos.x < 24 && savedPos.y < 24) {
+          validGridPos = localToWorldGrid(snap.currentMap, savedPos);
+        } else {
+          validGridPos = savedPos;
+        }
+      }
       setPlayerPos(validGridPos);
+      setTeleportNonce((n) => n + 1);
       setDay(snap.day ?? 1);
       setMinutes(snap.minutes ?? 1140);
       setCoins(snap.coins ?? 8);
@@ -696,7 +753,8 @@ export default function App() {
     setActiveWindow(null);
     setCurrentMap('yard');
     setUnlockedMaps(new Set(['yard']));
-    setPlayerPos(DISTRICT_BLUEPRINTS.yard.spawn);
+    setPlayerPos(localToWorldGrid('yard', DISTRICT_BLUEPRINTS.yard.spawn));
+    setTeleportNonce((n) => n + 1);
     setDay(1);
     setMinutes(1140);
     setCoins(8);
@@ -1454,10 +1512,19 @@ export default function App() {
         <CanvasIsoWorld
           mapId={currentMap}
           unlockedMaps={unlockedMaps}
+          unlockedTruths={unlockedTruths}
+          teleportNonce={teleportNonce}
           playerGridPos={playerPos}
           onSyncPlayerPos={setPlayerPos}
+          onDistrictZoneChange={handleDistrictZoneChange}
+          onLockedGateInteract={handleLockedGateInteract}
           onInteractEntity={handleInteractEntity}
           onWaitNextPhase={handleWaitNextPhase}
+          onOpenWorldMap={() => {
+            playClick(540);
+            setChronicleOpen(false);
+            setActiveWindow('world-map');
+          }}
           day={day}
           minutes={minutes}
           collectedDossiers={collectedDossiers}
@@ -1827,6 +1894,22 @@ export default function App() {
         allTruthsVerified={allTruthsVerified}
       />
 
+      {/* Interactive 1940s Illustrated Fogbell Town Overview Map */}
+      <WorldMapModal
+        open={activeWindow === 'world-map'}
+        currentMap={currentMap}
+        unlockedMaps={unlockedMaps}
+        day={day}
+        minutes={minutes}
+        timePhase={timePhase}
+        collectedDossiers={collectedDossiers}
+        extractedPassages={extractedPassages}
+        verifiedTargetIds={verifiedTargetIds}
+        completedBranchKeys={completedBranchKeys}
+        onTravelToMap={travelToMap}
+        onClose={() => setActiveWindow(null)}
+      />
+
       {/* Interactive Dossier Reader Modal (Collect Dossiers -> Inspect -> Extract Clues) */}
       <DossierInspectorModal
         open={activeWindow === 'dossiers'}
@@ -1975,8 +2058,8 @@ export default function App() {
             setActiveWindow(null);
             setItems((prev) => (prev.includes('检修闸钥匙') ? prev : [...prev, '检修闸钥匙']));
             setUnlockedMaps((prev) => new Set(prev).add('harbor'));
-            showNotice('检修闸开启！已解锁「雾海码头与走私货船」');
-            travelToMap('harbor');
+            showNotice('检修闸开启！通往「雾海码头与走私货船」的北渠已打通');
+            travelToMap('harbor', true);
           }}
           onClose={() => setActiveWindow(null)}
         />

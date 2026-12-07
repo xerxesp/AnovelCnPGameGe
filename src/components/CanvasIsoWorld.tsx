@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Clock, Crosshair, Eye, Minus, Plus } from 'lucide-react';
+import { Clock, Crosshair, Eye, Map as MapIcon, Minus, Plus } from 'lucide-react';
 import {
   BRANCH_QUESTS,
   CRPG_MAPS,
@@ -18,25 +18,48 @@ import {
 } from '../engine/pathfinding';
 import {
   formatNocturnalClock,
-  getActiveEntitiesForMap,
+  getAllUnifiedWorldEntities,
   type TimePhaseVisuals,
 } from '../engine/clockSchedule';
 import {
   DISTRICT_BLUEPRINTS,
-  type DistrictGridBlueprint,
+  UNIFIED_WORLD_BLUEPRINT,
+  computeUnifiedWalkable,
+  localToWorldGrid,
+  worldGridToDistrict,
+  type BenchSpot,
+  type CorridorGate,
   type IsoProp,
   type TileType,
+  type UnifiedWorldBlueprint,
 } from '../engine/districtMaps';
 import type { NpcAttitudeResult } from '../engine/worldEchoEngine';
+import {
+  ensureIsoSpritesLoaded,
+  getIsoSprite,
+  resolveEntitySpriteKey,
+  type IsoSpriteKey,
+  type ProcessedSprite,
+} from '../engine/isoSprites';
+import {
+  ensureMapArtLoaded,
+  getDistrictBackdrop,
+  getIsoTerrainTile,
+} from '../engine/mapTextures';
 import { playFootstep } from '../utils/sound';
 
 interface CanvasIsoWorldProps {
   mapId: MapId;
   unlockedMaps: Set<MapId>;
+  unlockedTruths: Set<string>;
+  teleportNonce: number;
   playerGridPos: GridPoint;
   onSyncPlayerPos: (pos: GridPoint) => void;
+  onDistrictZoneChange: (nextMap: MapId) => void;
+  onLockedGateInteract: (gate: CorridorGate) => void;
   onInteractEntity: (entity: MapEntityDef) => void;
   onWaitNextPhase: (sourceLabel?: string) => void;
+  onOpenWorldMap?: () => void;
   day: number;
   minutes: number;
   collectedDossiers: Set<string>;
@@ -70,19 +93,27 @@ function getLiveEntityPos(
   ent: ResolvedEntity,
   nowMs: number,
   isTalking: boolean
-): { gx: number; gy: number; isMoving: boolean } {
+): { gx: number; gy: number; isMoving: boolean; facingX: number } {
   if (!ent.patrolPos || isTalking) {
-    return { gx: ent.gx, gy: ent.gy, isMoving: false };
+    return { gx: ent.gx, gy: ent.gy, isMoving: false, facingX: 1 };
   }
   const seed = (ent.gx * 1.37 + ent.gy * 0.91) % (Math.PI * 2);
-  const raw = 0.5 - 0.5 * Math.cos(nowMs * 0.00042 + seed);
+  const angle = nowMs * 0.00042 + seed;
+  const raw = 0.5 - 0.5 * Math.cos(angle);
   // Clamp ends slightly so NPCs naturally pause at each patrol stop
   const t = Math.max(0, Math.min(1, (raw - 0.14) / 0.72));
   const isMoving = t > 0.01 && t < 0.99;
+  const dirSign = Math.sin(angle) >= 0 ? 1 : -1;
+  const isoStep = gridToIso(
+    (ent.patrolPos.x - ent.gx) * dirSign,
+    (ent.patrolPos.y - ent.gy) * dirSign
+  );
+  const facingX = Math.abs(isoStep.x) > 0.05 ? isoStep.x : 1;
   return {
     gx: ent.gx + (ent.patrolPos.x - ent.gx) * t,
     gy: ent.gy + (ent.patrolPos.y - ent.gy) * t,
     isMoving,
+    facingX,
   };
 }
 
@@ -116,14 +147,14 @@ const TILE_PALETTES: Record<
   TileType,
   { fillA: string; fillB: string; stroke: string; specular?: string }
 > = {
-  cobble: { fillA: '#1d242e', fillB: '#192029', stroke: 'rgba(130, 152, 178, 0.09)', specular: 'rgba(218, 188, 134, 0.05)' },
-  stone: { fillA: '#262d36', fillB: '#222831', stroke: 'rgba(182, 192, 204, 0.11)' },
-  wood: { fillA: '#2f241d', fillB: '#291f19', stroke: 'rgba(186, 150, 108, 0.14)' },
-  mud: { fillA: '#1a1f1d', fillB: '#161b19', stroke: 'rgba(92, 114, 98, 0.08)' },
-  carpet: { fillA: '#332022', fillB: '#2c1b1d', stroke: 'rgba(196, 154, 94, 0.16)' },
-  grate: { fillA: '#1c2326', fillB: '#161d20', stroke: 'rgba(110, 156, 144, 0.16)' },
-  water: { fillA: '#0d1924', fillB: '#0b1620', stroke: 'rgba(98, 146, 174, 0.12)' },
-  wall: { fillA: '#12161c', fillB: '#101419', stroke: 'rgba(255, 255, 255, 0.03)' },
+  cobble: { fillA: '#232a35', fillB: '#1d232d', stroke: 'rgba(154, 174, 198, 0.13)', specular: 'rgba(218, 188, 134, 0.08)' },
+  stone: { fillA: '#2d343e', fillB: '#262d36', stroke: 'rgba(196, 202, 210, 0.14)' },
+  wood: { fillA: '#3a2b21', fillB: '#31241c', stroke: 'rgba(198, 158, 112, 0.18)' },
+  mud: { fillA: '#1e2420', fillB: '#191f1b', stroke: 'rgba(110, 134, 114, 0.10)' },
+  carpet: { fillA: '#422427', fillB: '#381e21', stroke: 'rgba(210, 166, 98, 0.22)' },
+  grate: { fillA: '#1f282b', fillB: '#182023', stroke: 'rgba(118, 172, 158, 0.22)' },
+  water: { fillA: '#0e1d2b', fillB: '#0b1824', stroke: 'rgba(104, 156, 186, 0.14)' },
+  wall: { fillA: '#141920', fillB: '#11161c', stroke: 'rgba(214, 198, 168, 0.05)' },
   void: { fillA: '#080b0f', fillB: '#080b0f', stroke: 'transparent' },
 };
 
@@ -142,6 +173,44 @@ function drawIsoDiamond(
   ctx.closePath();
 }
 
+/**
+ * Draw a bottom-center anchored 1940s woodcut sprite with optional flip, gait sway, and scale.
+ */
+function drawAnchoredSprite(
+  ctx: CanvasRenderingContext2D,
+  sprite: ProcessedSprite,
+  anchorX: number,
+  anchorY: number,
+  opts: {
+    targetH?: number;
+    targetW?: number;
+    flipX?: boolean;
+    tiltRad?: number;
+    alpha?: number;
+  }
+) {
+  let drawW: number;
+  let drawH: number;
+  if (opts.targetW && !opts.targetH) {
+    drawW = opts.targetW;
+    drawH = (sprite.height / sprite.width) * drawW;
+  } else if (opts.targetH && !opts.targetW) {
+    drawH = opts.targetH;
+    drawW = (sprite.width / sprite.height) * drawH;
+  } else {
+    drawW = opts.targetW ?? sprite.width;
+    drawH = opts.targetH ?? sprite.height;
+  }
+
+  ctx.save();
+  ctx.translate(anchorX, anchorY);
+  if (opts.tiltRad) ctx.rotate(opts.tiltRad);
+  if (opts.flipX) ctx.scale(-1, 1);
+  if (opts.alpha !== undefined) ctx.globalAlpha = opts.alpha;
+  ctx.drawImage(sprite.canvas, -drawW * 0.5, -drawH, drawW, drawH);
+  ctx.restore();
+}
+
 function drawIsoBox(
   ctx: CanvasRenderingContext2D,
   gx: number,
@@ -152,15 +221,13 @@ function drawIsoBox(
   topColor: string,
   leftColor: string,
   rightColor: string,
-  strokeColor = 'rgba(8, 11, 16, 0.55)'
+  strokeColor = 'rgba(8, 11, 16, 0.65)'
 ) {
-  // Four base corners in grid space
   const pN = gridToIso(gx, gy);
   const pE = gridToIso(gx + wTiles, gy);
   const pS = gridToIso(gx + wTiles, gy + dTiles);
   const pW = gridToIso(gx, gy + dTiles);
 
-  // Offset vertically so tile center aligns nicely with tile diamonds
   const yOff = -ISO_TILE_H * 0.5;
   const nX = pN.x, nY = pN.y + yOff;
   const eX = pE.x, eY = pE.y + yOff;
@@ -177,7 +244,7 @@ function drawIsoBox(
   ctx.closePath();
   ctx.fill();
   ctx.strokeStyle = strokeColor;
-  ctx.lineWidth = 1;
+  ctx.lineWidth = 1.2;
   ctx.stroke();
 
   // Right face (S -> E)
@@ -200,10 +267,27 @@ function drawIsoBox(
   ctx.lineTo(wX, wY - heightPx);
   ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = 'rgba(214, 198, 168, 0.14)';
+  ctx.strokeStyle = 'rgba(222, 206, 174, 0.22)';
   ctx.stroke();
 
   return { nX, nY, eX, eY, sX, sY, wX, wY };
+}
+
+function getFootprintAnchor(gx: number, gy: number, w: number, d: number) {
+  const pN = gridToIso(gx, gy);
+  const pE = gridToIso(gx + w, gy);
+  const pS = gridToIso(gx + w, gy + d);
+  const pW = gridToIso(gx, gy + d);
+  const yOff = -ISO_TILE_H * 0.5;
+  return {
+    cx: (pW.x + pE.x) * 0.5,
+    by: pS.y + yOff,
+    footprintW: Math.max(48, pE.x - pW.x),
+    pN,
+    pE,
+    pS,
+    pW,
+  };
 }
 
 function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lampGlow: number) {
@@ -211,197 +295,236 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
   const d = prop.d ?? 1;
   const h = prop.h ?? 40;
 
+  // --- BUILDINGS & LANDMARKS (Townhouse, Clocktower, Warehouse, Cellar Arch, Freighter) ---
   if (prop.kind === 'house' || prop.kind === 'ship_cabin') {
-    const wall = prop.wallColor ?? '#343a42';
-    const roof = prop.roofColor ?? '#212730';
-    const box = drawIsoBox(
-      ctx,
-      prop.gx,
-      prop.gy,
-      w,
-      d,
-      h,
-      roof,
-      wall,
-      '#262b33'
-    );
+    const variant = prop.spriteVariant ?? (prop.kind === 'ship_cabin' ? 'freighter' : 'townhouse');
+    const keyMap: Record<NonNullable<IsoProp['spriteVariant']>, IsoSpriteKey> = {
+      townhouse: 'prop_townhouse',
+      clocktower: 'prop_clocktower',
+      warehouse: 'prop_warehouse',
+      cellar_arch: 'prop_cellar_arch',
+      freighter: 'prop_freighter',
+    };
+    const sprite = getIsoSprite(keyMap[variant]);
 
-    // Subtle roof cornice overhang line
-    ctx.strokeStyle = 'rgba(220, 200, 168, 0.22)';
-    ctx.lineWidth = 1.5;
+    if (sprite) {
+      // Wide cellar north walls render as twin vaulted brick printshop arches
+      if (variant === 'cellar_arch' && w >= 7) {
+        const halfW = w * 0.5;
+        for (let bay = 0; bay < 2; bay++) {
+          const anchor = getFootprintAnchor(prop.gx + bay * halfW, prop.gy, halfW, d);
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
+          ctx.beginPath();
+          ctx.ellipse(anchor.cx, anchor.by - 8, anchor.footprintW * 0.42, 22, 0, 0, Math.PI * 2);
+          ctx.fill();
+          drawAnchoredSprite(ctx, sprite, anchor.cx, anchor.by + 12, {
+            targetW: Math.min(220, anchor.footprintW * 0.88),
+          });
+        }
+        return;
+      }
+
+      const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
+      // Soft grounded architectural drop shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+      ctx.beginPath();
+      ctx.ellipse(
+        anchor.cx,
+        anchor.by - 6,
+        Math.min(135, anchor.footprintW * 0.44),
+        Math.min(44, (w + d) * 4.5),
+        0,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+
+      const maxCap =
+        variant === 'clocktower'
+          ? 275
+          : variant === 'freighter'
+          ? 255
+          : variant === 'cellar_arch'
+          ? 220
+          : 235;
+      const targetW = Math.min(maxCap, anchor.footprintW * (variant === 'freighter' ? 1.12 : 0.94));
+      drawAnchoredSprite(ctx, sprite, anchor.cx, anchor.by + (variant === 'freighter' ? 24 : 10), {
+        targetW,
+      });
+
+      // Subtle warm nocturnal pulse over clocktower clock face / lit windows
+      if (prop.litWindows && lampGlow > 0.2) {
+        const pulse = 0.78 + Math.sin(now * 0.002 + prop.gx) * 0.12;
+        const glowY = anchor.by - targetW * 0.56;
+        const grad = ctx.createRadialGradient(anchor.cx, glowY, 4, anchor.cx, glowY, targetW * 0.36);
+        grad.addColorStop(0, `rgba(244, 188, 96, ${(0.2 * lampGlow * pulse).toFixed(3)})`);
+        grad.addColorStop(1, 'rgba(244, 188, 96, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(anchor.cx, glowY, targetW * 0.36, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return;
+    }
+
+    // Fallback while image decodes
+    drawIsoBox(ctx, prop.gx, prop.gy, w, d, h, prop.roofColor ?? '#212730', prop.wallColor ?? '#343a42', '#262b33');
+    return;
+  }
+
+  // --- VAULTED BRICK PILLARS & COURTYARD BRICK WALLS (Woodcut Masonry) ---
+  if (prop.kind === 'pillar' || prop.kind === 'wall_block') {
+    const col = prop.wallColor ?? '#483a36';
+    const box = drawIsoBox(ctx, prop.gx, prop.gy, w, d, h, '#5b4e48', col, '#2d2523');
+    // Inked masonry courses & woodcut crosshatching
+    ctx.strokeStyle = 'rgba(12, 10, 9, 0.52)';
+    ctx.lineWidth = 1;
+    const courses = Math.max(2, Math.floor(h / 12));
+    for (let i = 1; i < courses; i++) {
+      const yStep = (h * i) / courses;
+      ctx.beginPath();
+      ctx.moveTo(box.wX, box.wY - yStep);
+      ctx.lineTo(box.sX, box.sY - yStep);
+      ctx.lineTo(box.eX, box.eY - yStep);
+      ctx.stroke();
+    }
+    // Carved stone coping rim along top edge
+    ctx.strokeStyle = 'rgba(218, 200, 168, 0.32)';
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(box.wX, box.wY - h);
     ctx.lineTo(box.sX, box.sY - h);
     ctx.lineTo(box.eX, box.eY - h);
     ctx.stroke();
-
-    // Warm lit mullion windows on the south-west (left) and south-east (right) walls
-    if (prop.litWindows) {
-      const pulse = 0.85 + Math.sin(now * 0.002 + prop.gx) * 0.08;
-      const winColor = `rgba(228, 174, 88, ${(0.55 * lampGlow * pulse).toFixed(2)})`;
-      const floors = h > 100 ? 2 : 1;
-      for (let fl = 0; fl < floors; fl++) {
-        const yFrac = fl === 0 ? 0.42 : 0.75;
-        const winCount = Math.max(1, Math.min(3, w - 1));
-        for (let i = 0; i < winCount; i++) {
-          const t = (i + 0.5) / winCount;
-          const wx = box.wX + (box.sX - box.wX) * t;
-          const wy = box.wY + (box.sY - box.wY) * t - h * yFrac;
-          ctx.fillStyle = winColor;
-          ctx.beginPath();
-          ctx.moveTo(wx - 6, wy - 9);
-          ctx.lineTo(wx + 6, wy - 6);
-          ctx.lineTo(wx + 6, wy + 7);
-          ctx.lineTo(wx - 6, wy + 4);
-          ctx.closePath();
-          ctx.fill();
-          ctx.strokeStyle = 'rgba(28, 22, 16, 0.7)';
-          ctx.lineWidth = 1;
-          ctx.stroke();
-        }
-      }
-    }
     return;
   }
 
-  if (prop.kind === 'pillar' || prop.kind === 'wall_block') {
-    const col = prop.wallColor ?? '#44484d';
-    drawIsoBox(ctx, prop.gx, prop.gy, w, d, h, '#52565c', col, '#2c3036');
-    return;
-  }
-
+  // --- CELLAR OAK CONFERENCE TABLE ---
   if (prop.kind === 'table') {
+    const sprite = getIsoSprite('prop_conference_table');
+    const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
+    if (sprite) {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(anchor.cx, anchor.by - 8, anchor.footprintW * 0.44, 20, 0, 0, Math.PI * 2);
+      ctx.fill();
+      drawAnchoredSprite(ctx, sprite, anchor.cx, anchor.by + 6, {
+        targetW: anchor.footprintW * 0.96,
+      });
+      return;
+    }
     drawIsoBox(ctx, prop.gx, prop.gy, w, d, h, '#5a4331', '#3f2e21', '#2f2218');
-    // Scattered parchment sheets on conference table
-    const center = gridToIso(prop.gx + w * 0.5, prop.gy + d * 0.5);
-    ctx.fillStyle = '#d8ccb4';
-    ctx.fillRect(center.x - 14, center.y - h - 18, 12, 7);
-    ctx.fillStyle = '#c8baa0';
-    ctx.fillRect(center.x + 5, center.y - h - 14, 11, 7);
     return;
   }
 
+  // --- STENCILED SHIPPING CRATES & BARREL ---
   if (prop.kind === 'crate') {
+    const sprite = getIsoSprite('prop_crates');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    if (sprite) {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.46)';
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y + 3, 24, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+      drawAnchoredSprite(ctx, sprite, p.x, p.y + 8, {
+        targetH: Math.max(46, Math.min(62, h * 2.2)),
+        flipX: (Math.round(prop.gx + prop.gy) % 2) === 1,
+      });
+      return;
+    }
     drawIsoBox(ctx, prop.gx + 0.15, prop.gy + 0.15, 0.7, 0.7, h, '#59422e', '#413021', '#2e2116');
     return;
   }
 
+  // --- SHATTERED CIVIC STATUE MONUMENT ---
   if (prop.kind === 'statue') {
-    // Cracked civic monument plinth
-    const box = drawIsoBox(ctx, prop.gx, prop.gy, w, d, 24, '#565c64', '#3f454d', '#2b3038');
-    // Broken upper torso shard
-    const cx = (box.nX + box.sX) * 0.5;
-    const cy = (box.nY + box.sY) * 0.5 - 24;
-    ctx.fillStyle = '#6c727a';
-    ctx.beginPath();
-    ctx.moveTo(cx - 14, cy);
-    ctx.lineTo(cx - 9, cy - 30);
-    ctx.lineTo(cx + 3, cy - 36);
-    ctx.lineTo(cx + 12, cy - 18);
-    ctx.lineTo(cx + 14, cy);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#181c22';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-    // Fracture line
-    ctx.strokeStyle = '#b84a45';
-    ctx.lineWidth = 1.3;
-    ctx.beginPath();
-    ctx.moveTo(cx - 4, cy - 22);
-    ctx.lineTo(cx + 4, cy - 11);
-    ctx.lineTo(cx + 1, cy - 2);
-    ctx.stroke();
+    const sprite = getIsoSprite('prop_statue');
+    const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
+    if (sprite) {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
+      ctx.beginPath();
+      ctx.ellipse(anchor.cx, anchor.by - 8, 46, 20, 0, 0, Math.PI * 2);
+      ctx.fill();
+      drawAnchoredSprite(ctx, sprite, anchor.cx, anchor.by + 10, {
+        targetH: 130,
+      });
+      return;
+    }
+    drawIsoBox(ctx, prop.gx, prop.gy, w, d, 24, '#565c64', '#3f454d', '#2b3038');
     return;
   }
 
+  // --- WROUGHT-IRON & WOOD REST BENCH ---
   if (prop.kind === 'bench') {
+    const sprite = getIsoSprite('prop_bench');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
-    // Ground shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.42)';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.46)';
     ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 2, 22, 10, 0, 0, Math.PI * 2);
+    ctx.ellipse(p.x, p.y + 3, 24, 10, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Stone/wood bench slats
+    if (sprite) {
+      drawAnchoredSprite(ctx, sprite, p.x, p.y + 10, { targetH: 52 });
+      return;
+    }
     drawIsoBox(ctx, prop.gx + 0.15, prop.gy + 0.25, 0.75, 0.45, 11, '#5d5448', '#3c362e', '#2a2620');
-    // Cast-iron backrest bar
-    ctx.strokeStyle = '#2b3138';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(p.x - 16, p.y - 16);
-    ctx.lineTo(p.x + 12, p.y - 23);
-    ctx.stroke();
     return;
   }
 
+  // --- 1940s WROUGHT-IRON GASLAMP ---
   if (prop.kind === 'gaslamp') {
+    const sprite = getIsoSprite('prop_gaslamp');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
-    const flicker = 0.92 + Math.sin(now * 0.008 + prop.gx * 3.1) * 0.08;
-    // Base shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    const flicker = 0.9 + Math.sin(now * 0.008 + prop.gx * 3.1) * 0.1;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
     ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 1, 10, 5, 0, 0, Math.PI * 2);
+    ctx.ellipse(p.x, p.y + 2, 12, 5.5, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Cast-iron pedestal & pole
+    if (sprite) {
+      const lampH = Math.max(76, h * 1.38);
+      drawAnchoredSprite(ctx, sprite, p.x, p.y + 5, { targetH: lampH });
+      // Warm animated gas flame halo inside lantern glass
+      const ly = p.y - lampH * 0.78;
+      const g = ctx.createRadialGradient(p.x, ly, 2, p.x, ly, 22);
+      g.addColorStop(0, `rgba(255, 224, 148, ${(0.72 * flicker * lampGlow).toFixed(2)})`);
+      g.addColorStop(1, 'rgba(244, 178, 76, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(p.x, ly, 22, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
     ctx.strokeStyle = '#242b33';
     ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.moveTo(p.x, p.y);
     ctx.lineTo(p.x, p.y - h);
     ctx.stroke();
-    ctx.strokeStyle = '#475361';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(p.x - 1, p.y - 4);
-    ctx.lineTo(p.x - 1, p.y - h);
-    ctx.stroke();
-    // Glowing amber lantern glass
-    ctx.fillStyle = `rgba(248, 204, 118, ${(0.9 * flicker).toFixed(2)})`;
-    ctx.beginPath();
-    ctx.moveTo(p.x - 6, p.y - h - 2);
-    ctx.lineTo(p.x + 6, p.y - h - 2);
-    ctx.lineTo(p.x + 4, p.y - h + 9);
-    ctx.lineTo(p.x - 4, p.y - h + 9);
-    ctx.closePath();
-    ctx.fill();
-    // Finial cap
-    ctx.fillStyle = '#1d2228';
-    ctx.beginPath();
-    ctx.moveTo(p.x - 8, p.y - h - 2);
-    ctx.lineTo(p.x, p.y - h - 10);
-    ctx.lineTo(p.x + 8, p.y - h - 2);
-    ctx.closePath();
-    ctx.fill();
     return;
   }
 
+  // --- GNARLED NOCTURNAL AUTUMN TREE ---
   if (prop.kind === 'tree') {
+    const sprite = getIsoSprite('prop_tree');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
-    const sway = Math.sin(now * 0.0014 + prop.gx) * 2;
-    // Shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.42)';
+    const swayRad = Math.sin(now * 0.0014 + prop.gx * 1.9) * 0.018;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.46)';
     ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 3, 24, 11, 0, 0, Math.PI * 2);
+    ctx.ellipse(p.x, p.y + 4, 30, 13, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Gnarled trunk
+    if (sprite) {
+      drawAnchoredSprite(ctx, sprite, p.x, p.y + 8, {
+        targetH: Math.max(96, h * 1.45),
+        flipX: (Math.round(prop.gx) % 2) === 1,
+        tiltRad: swayRad,
+      });
+      return;
+    }
     ctx.strokeStyle = '#2c2520';
     ctx.lineWidth = 6;
     ctx.beginPath();
     ctx.moveTo(p.x, p.y);
-    ctx.lineTo(p.x + sway * 0.3, p.y - h * 0.62);
+    ctx.lineTo(p.x, p.y - h * 0.62);
     ctx.stroke();
-    // Layered shadowy dark-teal/olive nocturnal canopy
-    const puffs = [
-      { ox: -14, oy: -h * 0.62, r: 19, c: '#192624' },
-      { ox: 14, oy: -h * 0.66, r: 18, c: '#15211f' },
-      { ox: 0, oy: -h * 0.82, r: 22, c: '#21312e' },
-    ];
-    for (const puff of puffs) {
-      ctx.fillStyle = puff.c;
-      ctx.beginPath();
-      ctx.arc(p.x + puff.ox + sway, p.y + puff.oy, puff.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
   }
 }
 
@@ -414,32 +537,46 @@ function drawPlayerInvestigator(
   now: number
 ) {
   const p = gridToIso(gx + 0.5, gy + 0.5);
-  const bob = isWalking ? Math.abs(Math.sin(now * 0.015)) * 4.5 : Math.sin(now * 0.003) * 1;
-  const dir = facingX >= 0 ? 1 : -1;
+  const walkCycle = now * 0.014;
+  const bob = isWalking ? Math.abs(Math.sin(walkCycle)) * 4.2 : Math.sin(now * 0.0028) * 1.1;
+  const tilt = isWalking ? Math.sin(walkCycle) * 0.048 : 0;
+  const dir: 1 | -1 = facingX >= 0 ? 1 : -1;
 
-  // Ground shadow & warm lantern reflection ring
-  ctx.fillStyle = 'rgba(218, 166, 86, 0.16)';
+  // Ground warm brass lantern reflection ring & crisp contact shadow
+  ctx.fillStyle = 'rgba(224, 174, 92, 0.18)';
   ctx.beginPath();
-  ctx.ellipse(p.x, p.y + 2, 22, 10, 0, 0, Math.PI * 2);
+  ctx.ellipse(p.x, p.y + 2, 24, 11, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
   ctx.beginPath();
-  ctx.ellipse(p.x, p.y + 2, 12, 5.5, 0, 0, Math.PI * 2);
+  ctx.ellipse(p.x, p.y + 2, 14, 6.2, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Legs stride
-  const stride = isWalking ? Math.sin(now * 0.015) * 4 : 0;
-  ctx.strokeStyle = '#1b1e24';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(p.x - 3, p.y - 10 - bob);
-  ctx.lineTo(p.x - 4 - stride, p.y + 1);
-  ctx.moveTo(p.x + 3, p.y - 10 - bob);
-  ctx.lineTo(p.x + 4 + stride, p.y + 1);
-  ctx.stroke();
+  const sprite = getIsoSprite('char_protagonist');
+  if (sprite) {
+    const flipX = dir !== sprite.defaultFacing;
+    drawAnchoredSprite(ctx, sprite, p.x, p.y + 4 - bob, {
+      targetH: 76,
+      flipX,
+      tiltRad: tilt,
+    });
 
-  // Long dark charcoal trenchcoat
+    // Subtle warm flickering brass-lantern glow right around the protagonist's lantern hand
+    const lx = p.x + dir * 15;
+    const ly = p.y - 38 - bob;
+    const flick = 0.88 + Math.sin(now * 0.011) * 0.12;
+    const lg = ctx.createRadialGradient(lx, ly, 1, lx, ly, 18);
+    lg.addColorStop(0, `rgba(255, 222, 138, ${(0.58 * flick).toFixed(2)})`);
+    lg.addColorStop(1, 'rgba(240, 172, 72, 0)');
+    ctx.fillStyle = lg;
+    ctx.beginPath();
+    ctx.arc(lx, ly, 18, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+
+  // Fallback silhouette while sprite decodes
   ctx.fillStyle = '#232a34';
   ctx.beginPath();
   ctx.moveTo(p.x - 10, p.y - 6 - bob);
@@ -448,39 +585,10 @@ function drawPlayerInvestigator(
   ctx.lineTo(p.x + 11, p.y - 6 - bob);
   ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = '#8b99aa';
-  ctx.lineWidth = 1;
-  ctx.stroke();
-
-  // Amber scarf collar
-  ctx.fillStyle = '#c89448';
-  ctx.fillRect(p.x - 4, p.y - 31 - bob, 8, 4);
-
-  // Head & fedora hat
   ctx.fillStyle = '#e5d4bc';
   ctx.beginPath();
   ctx.arc(p.x, p.y - 35 - bob, 5.5, 0, Math.PI * 2);
   ctx.fill();
-
-  // Wide fedora brim
-  ctx.fillStyle = '#161a20';
-  ctx.beginPath();
-  ctx.ellipse(p.x + dir * 1, p.y - 39 - bob, 10, 3.3, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(p.x, p.y - 40 - bob, 5.5, Math.PI, 0);
-  ctx.fill();
-
-  // Hand-held brass lantern on leading side
-  const lx = p.x + dir * 12;
-  const ly = p.y - 18 - bob;
-  ctx.fillStyle = '#f8cb74';
-  ctx.beginPath();
-  ctx.arc(lx, ly, 3.6, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#8e6224';
-  ctx.lineWidth = 1.2;
-  ctx.stroke();
 }
 
 function drawWorldEntity(
@@ -489,6 +597,7 @@ function drawWorldEntity(
   liveGx: number,
   liveGy: number,
   isPatrolling: boolean,
+  facingX: number,
   isHovered: boolean,
   isActive: boolean,
   now: number
@@ -498,151 +607,441 @@ function drawWorldEntity(
 
   // Special rotating branch quest beacon ring
   if (ent.hasBranchBeacon) {
-    ctx.strokeStyle = `rgba(218, 168, 86, ${(0.55 + pulse * 0.4).toFixed(2)})`;
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = `rgba(218, 168, 86, ${(0.58 + pulse * 0.38).toFixed(2)})`;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 1, 22 + pulse * 4, 10 + pulse * 2, 0, 0, Math.PI * 2);
+    ctx.ellipse(p.x, p.y + 2, 24 + pulse * 4, 11 + pulse * 2, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
 
   // Hover or active selection halo
   if (isHovered || isActive) {
-    ctx.strokeStyle = isActive ? '#e6b25c' : 'rgba(232, 222, 203, 0.85)';
-    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = isActive ? '#e6b25c' : 'rgba(242, 232, 210, 0.88)';
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 1, 18, 8.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(p.x, p.y + 2, 20, 9.5, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
 
+  // --- ICONIC PHONE BOOTH ENTITY (ent_yard_friend_phone) ---
+  if (ent.def.id === 'ent_yard_friend_phone') {
+    const boothSprite = getIsoSprite('prop_phone_booth');
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + 3, 20, 9.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (boothSprite) {
+      drawAnchoredSprite(ctx, boothSprite, p.x, p.y + 7, { targetH: 82 });
+      // Subtle ringing telephone wave halo
+      const ringT = (now * 0.0014) % 1;
+      ctx.strokeStyle = `rgba(232, 164, 84, ${((1 - ringT) * 0.58).toFixed(2)})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y - 54, 8 + ringT * 18, 0, Math.PI * 2);
+      ctx.stroke();
+      return;
+    }
+  }
+
+  // --- FULL-BODY 1940s WOODCUT NPC SPRITES ---
   if (ent.def.kind === 'npc') {
-    const idle = isPatrolling
-      ? Math.abs(Math.sin(now * 0.011 + ent.gx)) * 2.4
-      : Math.sin(now * 0.0026 + ent.gx * 1.7) * 1.2;
+    const spriteKey = resolveEntitySpriteKey(ent.def.id);
+    const sprite = spriteKey ? getIsoSprite(spriteKey) : null;
+    const walkPhase = now * 0.011 + ent.gx * 1.3;
+    const bob = isPatrolling
+      ? Math.abs(Math.sin(walkPhase)) * 3.4
+      : Math.sin(now * 0.0024 + ent.gx * 1.7) * 1.1;
+    const tilt = isPatrolling ? Math.sin(walkPhase) * 0.042 : 0;
     const accent = ent.def.accent ?? '#4e7a8c';
 
-    // Subtle ground attitude ring when Truth Canvas / factions shift NPC to hostile or allied
+    // Ground attitude ring when Truth Canvas / factions shift NPC to hostile or allied
     if (ent.attitude && (ent.attitude.level === 'hostile' || ent.attitude.level === 'allied')) {
       ctx.strokeStyle = ent.attitude.color;
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.ellipse(p.x, p.y + 1.5, 16, 7.2, 0, 0, Math.PI * 2);
+      ctx.ellipse(p.x, p.y + 2, 18, 8.2, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    ctx.fillStyle = 'rgba(0,0,0,0.48)';
+    // Contact ground shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.54)';
     ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 2, 11, 5, 0, 0, Math.PI * 2);
+    ctx.ellipse(p.x, p.y + 2, 14, 6.2, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Coat silhouette
+    const targetH = ent.def.id === 'ent_cel_streamer' ? 64 : 74;
+
+    if (sprite) {
+      const desiredDir: 1 | -1 = facingX >= 0 ? 1 : -1;
+      const flipX = isPatrolling ? desiredDir !== sprite.defaultFacing : false;
+      drawAnchoredSprite(ctx, sprite, p.x, p.y + 4 - bob, {
+        targetH,
+        flipX,
+        tiltRad: tilt,
+      });
+
+      // Captain's glowing storm lantern & Streamer's glowing phone screen accents
+      if (ent.def.id === 'ent_harbor_captain') {
+        const lx = p.x + (flipX ? 14 : -14);
+        const ly = p.y - 24 - bob;
+        const g = ctx.createRadialGradient(lx, ly, 1, lx, ly, 18);
+        g.addColorStop(0, 'rgba(252, 212, 126, 0.55)');
+        g.addColorStop(1, 'rgba(252, 212, 126, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(lx, ly, 18, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (ent.def.id === 'ent_cel_streamer') {
+        const lx = p.x + (flipX ? -13 : 13);
+        const ly = p.y - 38 - bob;
+        const g = ctx.createRadialGradient(lx, ly, 1, lx, ly, 14);
+        g.addColorStop(0, 'rgba(148, 224, 242, 0.5)');
+        g.addColorStop(1, 'rgba(148, 224, 242, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(lx, ly, 14, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Show a crisp archival wax-seal monogram badge above head when hovered, active, visiting, or carrying a branch quest
+      if (isHovered || isActive || ent.hasBranchBeacon || ent.isVisiting) {
+        const badgeY = p.y - targetH - 8 - bob;
+        ctx.fillStyle = ent.hasBranchBeacon ? '#c88c32' : accent;
+        ctx.beginPath();
+        ctx.arc(p.x, badgeY, 8.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#f2e8d5';
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+
+        ctx.fillStyle = '#f7f1e3';
+        ctx.font = 'bold 10px "Noto Serif SC", serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(ent.def.monogram ?? '人', p.x, badgeY + 0.5);
+      }
+      return;
+    }
+
+    // Fallback silhouette while sprite decodes
     ctx.fillStyle = '#1b2028';
     ctx.beginPath();
     ctx.moveTo(p.x - 9, p.y - 2);
-    ctx.lineTo(p.x - 6, p.y - 26 - idle);
-    ctx.lineTo(p.x + 6, p.y - 26 - idle);
+    ctx.lineTo(p.x - 6, p.y - 26 - bob);
+    ctx.lineTo(p.x + 6, p.y - 26 - bob);
     ctx.lineTo(p.x + 9, p.y - 2);
     ctx.closePath();
     ctx.fill();
     ctx.strokeStyle = accent;
     ctx.lineWidth = 1.5;
     ctx.stroke();
+    return;
+  }
 
-    // Head & monogram seal above shoulder
-    ctx.fillStyle = '#ddd0bc';
+  // --- ARCHIVAL DOSSIER FOLIO PICKUPS ---
+  if (ent.def.kind === 'dossier') {
+    const bob = Math.sin(now * 0.0038 + ent.gx) * 2.2;
+    ctx.fillStyle = ent.hasUnreadDossier ? 'rgba(218, 168, 86, 0.24)' : 'rgba(130, 144, 158, 0.14)';
     ctx.beginPath();
-    ctx.arc(p.x, p.y - 31 - idle, 5, 0, Math.PI * 2);
+    ctx.ellipse(p.x, p.y + 2, 16, 7.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Accent badge circle
-    ctx.fillStyle = accent;
+    // Tilted 1940s archival folder with crosshatched ink outline & vermilion wax seal
+    ctx.save();
+    ctx.translate(p.x, p.y - 14 + bob);
+    ctx.rotate(-0.08);
+    ctx.fillStyle = ent.hasUnreadDossier ? '#ede0c2' : '#9c9382';
+    ctx.fillRect(-10, -13, 20, 25);
+    ctx.strokeStyle = '#1a1e24';
+    ctx.lineWidth = 1.8;
+    ctx.strokeRect(-10, -13, 20, 25);
+    // Ruled ledger lines
+    ctx.strokeStyle = 'rgba(42, 34, 24, 0.45)';
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.arc(p.x, p.y - 45 - idle, 8.5, 0, Math.PI * 2);
+    ctx.moveTo(-6, -7);
+    ctx.lineTo(6, -7);
+    ctx.moveTo(-6, -2);
+    ctx.lineTo(5, -2);
+    ctx.moveTo(-6, 3);
+    ctx.lineTo(2, 3);
+    ctx.stroke();
+    // Vermilion wax seal
+    ctx.fillStyle = ent.hasUnreadDossier ? '#9e2e26' : '#5e4b45';
+    ctx.beginPath();
+    ctx.arc(4, 6, 3.6, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#f2e8d5';
+    ctx.restore();
+    return;
+  }
+
+  // --- DISTRICT TRANSITION PORTAL ARCHWAY ---
+  if (ent.def.kind === 'portal') {
+    const glow = 0.42 + pulse * 0.34;
+    ctx.fillStyle = `rgba(212, 163, 89, ${glow.toFixed(2)})`;
+    drawIsoDiamond(ctx, p.x, p.y, 48, 24);
+    ctx.fill();
+    ctx.strokeStyle = '#f2dca9';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    // Woodcut iron archway posts flanking portal pad
+    ctx.strokeStyle = '#1a1f26';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(p.x - 16, p.y - 2);
+    ctx.lineTo(p.x - 16, p.y - 26);
+    ctx.quadraticCurveTo(p.x, p.y - 40, p.x + 16, p.y - 26);
+    ctx.lineTo(p.x + 16, p.y - 2);
+    ctx.stroke();
+    ctx.strokeStyle = '#e5be78';
     ctx.lineWidth = 1.2;
     ctx.stroke();
 
-    ctx.fillStyle = '#f7f1e3';
-    ctx.font = 'bold 10px "Noto Serif SC", serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(ent.def.monogram ?? '人', p.x, p.y - 44.5 - idle);
-    return;
-  }
-
-  if (ent.def.kind === 'dossier') {
-    const bob = Math.sin(now * 0.004 + ent.gx) * 2.5;
-    ctx.fillStyle = 'rgba(218, 168, 86, 0.18)';
-    ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 1, 14, 6.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Archival parchment folio icon
-    ctx.fillStyle = ent.hasUnreadDossier ? '#f2e5c6' : '#a89f8e';
-    ctx.fillRect(p.x - 9, p.y - 24 + bob, 18, 22);
-    ctx.strokeStyle = ent.hasUnreadDossier ? '#c88c32' : '#585247';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(p.x - 9, p.y - 24 + bob, 18, 22);
-
-    // Wax seal dot on folder
-    ctx.fillStyle = '#9a342e';
-    ctx.beginPath();
-    ctx.arc(p.x + 3, p.y - 9 + bob, 3, 0, Math.PI * 2);
-    ctx.fill();
-    return;
-  }
-
-  if (ent.def.kind === 'portal') {
-    const glow = 0.45 + pulse * 0.35;
-    ctx.fillStyle = `rgba(212, 163, 89, ${glow.toFixed(2)})`;
-    drawIsoDiamond(ctx, p.x, p.y, 44, 22);
-    ctx.fill();
-    ctx.strokeStyle = '#f2dca9';
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-
-    // Upright archway chevrons
-    ctx.strokeStyle = '#f5e6c4';
+    // Animated directional chevron
+    const lift = Math.sin(now * 0.005) * 2.5;
+    ctx.strokeStyle = '#f7ebd0';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(p.x - 6, p.y - 14);
-    ctx.lineTo(p.x, p.y - 21);
-    ctx.lineTo(p.x + 6, p.y - 14);
+    ctx.moveTo(p.x - 6, p.y - 15 + lift);
+    ctx.lineTo(p.x, p.y - 22 + lift);
+    ctx.lineTo(p.x + 6, p.y - 15 + lift);
     ctx.stroke();
     return;
   }
 
-  // Physical Clue Object
-  ctx.fillStyle = ent.isInteracted ? 'rgba(92, 138, 124, 0.24)' : 'rgba(212, 163, 89, 0.26)';
+  // --- PHYSICAL CLUE OBJECTS (Bicycle, Vintage TV, Shortwave Radio, Sewer Hatch, Statue Clue) ---
+  const objSpriteKey = resolveEntitySpriteKey(ent.def.id);
+  const objSprite = objSpriteKey ? getIsoSprite(objSpriteKey) : null;
+
+  if (objSprite) {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + 3, 24, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle interactive highlight ring beneath physical evidence prop
+    ctx.strokeStyle = ent.isInteracted ? 'rgba(95, 160, 143, 0.5)' : `rgba(226, 174, 86, ${(0.45 + pulse * 0.35).toFixed(2)})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + 3, 26, 12, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const targetH =
+      objSpriteKey === 'prop_sewer_gate'
+        ? 68
+        : objSpriteKey === 'prop_tv_radio'
+        ? 56
+        : 54;
+    drawAnchoredSprite(ctx, objSprite, p.x, p.y + 8, { targetH });
+
+    // Flickering CRT glow on TV / Radio or eerie teal mist on Sewer Gate
+    if (objSpriteKey === 'prop_tv_radio') {
+      const flick = 0.7 + Math.sin(now * 0.018) * 0.25;
+      const g = ctx.createRadialGradient(p.x + 4, p.y - 28, 2, p.x + 4, p.y - 28, 24);
+      g.addColorStop(0, ent.def.id === 'ent_harbor_radio'
+        ? `rgba(240, 186, 92, ${(0.38 * flick).toFixed(2)})`
+        : `rgba(146, 206, 224, ${(0.42 * flick).toFixed(2)})`);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(p.x + 4, p.y - 28, 24, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (objSpriteKey === 'prop_sewer_gate') {
+      const g = ctx.createRadialGradient(p.x, p.y - 16, 4, p.x, p.y - 16, 30);
+      g.addColorStop(0, `rgba(92, 172, 152, ${(0.28 + pulse * 0.14).toFixed(2)})`);
+      g.addColorStop(1, 'rgba(92, 172, 152, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y - 16, 30, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    return;
+  }
+
+  // Crime-scene evidence marker (e.g. ent_park_statue right in front of the shattered monument)
+  ctx.fillStyle = ent.isInteracted ? 'rgba(92, 138, 124, 0.26)' : 'rgba(212, 163, 89, 0.28)';
   ctx.beginPath();
-  ctx.ellipse(p.x, p.y + 1, 15, 7, 0, 0, Math.PI * 2);
+  ctx.ellipse(p.x, p.y + 1, 16, 7.5, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = ent.isInteracted ? '#5fa08f' : '#e0aa53';
   ctx.lineWidth = 1.6;
   ctx.stroke();
 
-  // Diamond clue marker floating subtly above object
-  const bob = Math.sin(now * 0.0045 + ent.gy) * 2;
-  ctx.fillStyle = ent.isInteracted ? '#4f8a7b' : '#d4a359';
+  const bob = Math.sin(now * 0.0045 + ent.gy) * 2.2;
+  ctx.fillStyle = ent.isInteracted ? '#4f8a7b' : '#c88c32';
   ctx.beginPath();
-  ctx.moveTo(p.x, p.y - 26 + bob);
-  ctx.lineTo(p.x + 7, p.y - 17 + bob);
+  ctx.moveTo(p.x, p.y - 28 + bob);
+  ctx.lineTo(p.x + 8, p.y - 18 + bob);
   ctx.lineTo(p.x, p.y - 8 + bob);
-  ctx.lineTo(p.x - 7, p.y - 17 + bob);
+  ctx.lineTo(p.x - 8, p.y - 18 + bob);
   ctx.closePath();
   ctx.fill();
   ctx.strokeStyle = '#f7f1e3';
-  ctx.lineWidth = 1.2;
+  ctx.lineWidth = 1.3;
   ctx.stroke();
 }
+
+/**
+ * Render a 1940s wrought-iron corridor archway gate between two Fogbell Town districts.
+ * Locked gates show dark barred iron grates + pulsing vermilion wax-seal barrier;
+ * unlocked gates open into brass-capped lantern archways with warm floor guidance.
+ */
+function drawCorridorGate(
+  ctx: CanvasRenderingContext2D,
+  gate: CorridorGate,
+  isUnlocked: boolean,
+  isHovered: boolean,
+  now: number
+) {
+  const pulse = 0.5 + 0.5 * Math.sin(now * 0.0045);
+  const first = gate.barrierTiles[0];
+  const last = gate.barrierTiles[gate.barrierTiles.length - 1];
+  const pStart = gridToIso(first.x + 0.5, first.y + 0.5);
+  const pEnd = gridToIso(last.x + 0.5, last.y + 0.5);
+  const pMid = gridToIso(gate.center.x + 0.5, gate.center.y + 0.5);
+
+  if (isUnlocked) {
+    // Warm open-passage threshold diamonds along the corridor
+    for (const bt of gate.barrierTiles) {
+      const tp = gridToIso(bt.x + 0.5, bt.y + 0.5);
+      drawIsoDiamond(ctx, tp.x, tp.y, ISO_TILE_W - 10, ISO_TILE_H - 5);
+      ctx.fillStyle = `rgba(212, 163, 89, ${(0.1 + pulse * 0.08).toFixed(2)})`;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(228, 190, 120, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    // Open cast-iron flanking stone gateposts (leaves center 100% clear to walk through)
+    const posts = [
+      {
+        x: pStart.x + (gate.orientation === 'horizontal' ? -24 : -18),
+        y: pStart.y + (gate.orientation === 'horizontal' ? -10 : -12),
+      },
+      {
+        x: pEnd.x + (gate.orientation === 'horizontal' ? 24 : 18),
+        y: pEnd.y + (gate.orientation === 'horizontal' ? 10 : 12),
+      },
+    ];
+    for (const post of posts) {
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.beginPath();
+      ctx.ellipse(post.x, post.y + 2, 10, 4.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#242932';
+      ctx.fillRect(post.x - 5, post.y - 44, 10, 44);
+      ctx.strokeStyle = '#c9a054';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(post.x - 5, post.y - 44, 10, 44);
+
+      // Warm brass beacon finial on top of open archway post
+      ctx.fillStyle = '#f2c878';
+      ctx.beginPath();
+      ctx.arc(post.x, post.y - 48, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    return;
+  }
+
+  // LOCKED STATE: Full 1940s wrought-iron fence spanning the 3 corridor tiles + vermilion wax seal
+  for (const bt of gate.barrierTiles) {
+    const tp = gridToIso(bt.x + 0.5, bt.y + 0.5);
+    drawIsoDiamond(ctx, tp.x, tp.y, ISO_TILE_W - 6, ISO_TILE_H - 3);
+    ctx.fillStyle = isHovered ? 'rgba(176, 56, 46, 0.3)' : 'rgba(140, 46, 38, 0.18)';
+    ctx.fill();
+    ctx.strokeStyle = isHovered ? 'rgba(242, 186, 118, 0.8)' : 'rgba(176, 56, 46, 0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+  }
+
+  // Iron rail & vertical pikes across start -> end
+  const fenceH = 44;
+  ctx.save();
+  // Dark iron shadow band
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(pStart.x, pStart.y + 2);
+  ctx.lineTo(pEnd.x, pEnd.y + 2);
+  ctx.stroke();
+
+  // Vertical iron bars
+  const barCount = 11;
+  for (let i = 0; i <= barCount; i++) {
+    const t = i / barCount;
+    const bx = pStart.x + (pEnd.x - pStart.x) * t;
+    const by = pStart.y + (pEnd.y - pStart.y) * t;
+    ctx.strokeStyle = '#171b22';
+    ctx.lineWidth = i === 0 || i === barCount ? 5.5 : 2.6;
+    ctx.beginPath();
+    ctx.moveTo(bx, by);
+    ctx.lineTo(bx, by - fenceH);
+    ctx.stroke();
+
+    // Rim highlight
+    ctx.strokeStyle = isHovered ? 'rgba(232, 186, 110, 0.65)' : 'rgba(154, 168, 186, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(bx - 0.8, by - 2);
+    ctx.lineTo(bx - 0.8, by - fenceH);
+    ctx.stroke();
+
+    // Spear finial
+    ctx.fillStyle = '#c89b52';
+    ctx.beginPath();
+    ctx.moveTo(bx, by - fenceH - 6);
+    ctx.lineTo(bx + 2.5, by - fenceH);
+    ctx.lineTo(bx - 2.5, by - fenceH);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Horizontal crossbars
+  ctx.strokeStyle = '#202630';
+  ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.moveTo(pStart.x, pStart.y - 12);
+  ctx.lineTo(pEnd.x, pEnd.y - 12);
+  ctx.moveTo(pStart.x, pStart.y - fenceH + 6);
+  ctx.lineTo(pEnd.x, pEnd.y - fenceH + 6);
+  ctx.stroke();
+
+  // Central pulsing vermilion archival wax-seal lock crest
+  ctx.fillStyle = isHovered ? '#b3382c' : '#8c2e26';
+  ctx.beginPath();
+  ctx.arc(pMid.x, pMid.y - 24, 10 + pulse * 1.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#f2e4c6';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+
+  ctx.fillStyle = '#f7f1e3';
+  ctx.font = 'bold 10px "Noto Serif SC", serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('封', pMid.x, pMid.y - 23.5);
+  ctx.restore();
+}
+
+type PendingInteraction =
+  | { type: 'entity'; entity: ResolvedEntity }
+  | { type: 'bench'; bench: BenchSpot & { mapId: MapId } }
+  | { type: 'gate'; gate: CorridorGate };
 
 export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
   mapId,
   unlockedMaps,
+  unlockedTruths,
+  teleportNonce,
   playerGridPos,
   onSyncPlayerPos,
+  onDistrictZoneChange,
+  onLockedGateInteract,
   onInteractEntity,
   onWaitNextPhase,
+  onOpenWorldMap,
   day,
   minutes,
   collectedDossiers,
@@ -666,24 +1065,43 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     subtitle: string;
     attitude?: NpcAttitudeResult;
     isBench?: boolean;
+    isGate?: boolean;
   } | null>(null);
   const [nearbyPrompt, setNearbyPrompt] = useState<string | null>(null);
 
-  const blueprint: DistrictGridBlueprint = DISTRICT_BLUEPRINTS[mapId];
+  // Preload & slice all 1940s woodcut character sprites, scene props, terrain textures & district backdrops
+  useEffect(() => {
+    ensureIsoSpritesLoaded();
+    ensureMapArtLoaded();
+  }, []);
+
+  const worldBlueprint: UnifiedWorldBlueprint = UNIFIED_WORLD_BLUEPRINT;
+  const unifiedWalkable = useMemo(
+    () => computeUnifiedWalkable(unlockedMaps, unlockedTruths),
+    [unlockedMaps, unlockedTruths]
+  );
   const mapDef = CRPG_MAPS[mapId];
   const clockInfo = useMemo(() => formatNocturnalClock(day, minutes), [day, minutes]);
 
-  // Resolve all visible entities for this district + cross-district scheduled NPC visitors
+  // Resolve ALL visible entities across all 4 districts simultaneously on the 50x50 open world
   const resolvedEntities: ResolvedEntity[] = useMemo(() => {
     const phaseId = clockInfo.phase.id;
-    const activeList = getActiveEntitiesForMap(mapId, CRPG_MAPS, phaseId, unlockedMaps);
+    const activeList = getAllUnifiedWorldEntities(CRPG_MAPS, phaseId, unlockedMaps);
 
-    return activeList.map(({ def, scheduledPos, patrolPos, scheduleNote, isVisiting }) => {
-      const base = blueprint.entityPositions[def.id] ?? blueprint.spawn;
-      const rawPt = scheduledPos ?? base;
-      const safePt = findNearestWalkable(blueprint.walkable, rawPt, base, 4) ?? base;
+    return activeList.map(({ def, activeMap, scheduledPos, patrolPos, scheduleNote, isVisiting }) => {
+      const localFallback = DISTRICT_BLUEPRINTS[activeMap].spawn;
+      const baseWorld =
+        worldBlueprint.entityPositions[def.id] ?? localToWorldGrid(activeMap, localFallback);
+      const rawWorldPt = scheduledPos ? localToWorldGrid(activeMap, scheduledPos) : baseWorld;
+      const safePt =
+        findNearestWalkable(worldBlueprint.baseWalkable, rawWorldPt, baseWorld, 4) ?? baseWorld;
       const safePatrol = patrolPos
-        ? findNearestWalkable(blueprint.walkable, patrolPos, safePt, 3) ?? undefined
+        ? findNearestWalkable(
+            worldBlueprint.baseWalkable,
+            localToWorldGrid(activeMap, patrolPos),
+            safePt,
+            3
+          ) ?? undefined
         : undefined;
 
       const hasBranchBeacon = Boolean(
@@ -718,9 +1136,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       };
     });
   }, [
-    mapId,
     unlockedMaps,
-    blueprint,
+    worldBlueprint,
     clockInfo.phase.id,
     verifiedTargetIds,
     completedBranchKeys,
@@ -730,13 +1147,17 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     npcAttitudes,
   ]);
 
+  // Keep latest playerGridPos in a ref so teleportNonce effect snaps cleanly without re-triggering on walk sync
+  const playerGridPosRef = useRef(playerGridPos);
+  playerGridPosRef.current = playerGridPos;
+
   // Mutable animation & simulation refs (kept outside React render loop for silky 60fps)
   const simRef = useRef({
     px: playerGridPos.x,
     py: playerGridPos.y,
     facingX: 1,
     path: [] as GridPoint[],
-    pendingInteract: null as null | { type: 'entity'; entity: ResolvedEntity } | { type: 'bench' },
+    pendingInteract: null as PendingInteraction | null,
     camX: 0,
     camY: 0,
     camPanOffsetX: 0,
@@ -747,31 +1168,41 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     dragMoved: false,
     hoverTile: null as GridPoint | null,
     hoverEntityId: null as string | null,
-    hoverBench: false,
+    hoverBenchId: null as string | null,
+    hoverGateId: null as string | null,
     ripples: [] as ClickRipple[],
     keysDown: new Set<string>(),
     lastSyncAt: 0,
-    lastMapId: mapId,
+    activeZone: mapId as MapId,
+    prevBackdropZone: mapId as MapId,
+    backdropFade: 1,
   });
 
-  // Reset position, path, and snap camera whenever map changes
+  // Snap position, clear path, and snap camera ONLY on intentional teleport (fast travel / new game / load save)
   useEffect(() => {
     const sim = simRef.current;
-    sim.px = playerGridPos.x;
-    sim.py = playerGridPos.y;
+    const pos = playerGridPosRef.current;
+    sim.px = pos.x;
+    sim.py = pos.y;
     sim.path = [];
     sim.pendingInteract = null;
     sim.camPanOffsetX = 0;
     sim.camPanOffsetY = 0;
-    const iso = gridToIso(playerGridPos.x + 0.5, playerGridPos.y + 0.5);
+    const iso = gridToIso(pos.x + 0.5, pos.y + 0.5);
     sim.camX = iso.x;
     sim.camY = iso.y;
-    sim.lastMapId = mapId;
-  }, [mapId]);
+    const zone = worldGridToDistrict(pos.x, pos.y);
+    sim.activeZone = zone;
+    sim.prevBackdropZone = zone;
+    sim.backdropFade = 1;
+  }, [teleportNonce]);
 
   // Keep latest props accessible inside requestAnimationFrame without restarting loop
   const latestRef = useRef({
-    blueprint,
+    worldBlueprint,
+    walkable: unifiedWalkable,
+    unlockedMaps,
+    unlockedTruths,
     resolvedEntities,
     phase: clockInfo.phase as TimePhaseVisuals,
     zoom,
@@ -779,12 +1210,18 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     activeEntityId,
     controlsDisabled,
     onSyncPlayerPos,
+    onDistrictZoneChange,
+    onLockedGateInteract,
     onInteractEntity,
     onWaitNextPhase,
+    onOpenWorldMap,
   });
 
   latestRef.current = {
-    blueprint,
+    worldBlueprint,
+    walkable: unifiedWalkable,
+    unlockedMaps,
+    unlockedTruths,
     resolvedEntities,
     phase: clockInfo.phase,
     zoom,
@@ -792,8 +1229,11 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     activeEntityId,
     controlsDisabled,
     onSyncPlayerPos,
+    onDistrictZoneChange,
+    onLockedGateInteract,
     onInteractEntity,
     onWaitNextPhase,
+    onOpenWorldMap,
   };
 
   // Weather particle pools
@@ -805,9 +1245,9 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       speed: 520 + Math.random() * 260,
       alpha: 0.14 + Math.random() * 0.22,
     })),
-    splashes: Array.from({ length: 18 }, () => ({
-      gx: 3 + Math.random() * 17,
-      gy: 4 + Math.random() * 16,
+    splashes: Array.from({ length: 20 }, () => ({
+      gx: playerGridPos.x + (Math.random() - 0.5) * 18,
+      gy: playerGridPos.y + (Math.random() - 0.5) * 18,
       phase: Math.random(),
       speed: 0.8 + Math.random() * 0.9,
     })),
@@ -828,9 +1268,15 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     return { sx, sy, wx, wy, gx: g.x - 0.5, gy: g.y - 0.5 };
   }, []);
 
-  // Hit-test entities & bench in screen/world space (uses live patrolling NPC positions!)
-  const hitTestInteractive = useCallback((wx: number, wy: number) => {
-    const { resolvedEntities: ents, blueprint: bp, activeEntityId: activeId } = latestRef.current;
+  // Hit-test entities, all 4 district benches, and locked corridor gates in world space
+  const hitTestInteractive = useCallback((wx: number, wy: number): PendingInteraction | null => {
+    const {
+      resolvedEntities: ents,
+      worldBlueprint: wb,
+      unlockedMaps: uMaps,
+      unlockedTruths: uTruths,
+      activeEntityId: activeId,
+    } = latestRef.current;
     const nowMs = performance.now();
     const withLive = ents.map((ent) => ({
       ent,
@@ -840,54 +1286,75 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     for (const { ent, live } of sorted) {
       const p = gridToIso(live.gx + 0.5, live.gy + 0.5);
       const dx = wx - p.x;
-      const dy = wy - (p.y - 20);
-      if (Math.hypot(dx * 0.9, dy * 0.72) <= 28) {
-        return { type: 'entity' as const, entity: ent };
+      const hitLift = ent.def.kind === 'npc' ? 32 : 24;
+      const dy = wy - (p.y - hitLift);
+      if (Math.hypot(dx * 0.92, dy * 0.65) <= 32) {
+        return { type: 'entity', entity: ent };
       }
     }
-    // Check rest bench
-    const bpPos = gridToIso(bp.bench.gx + 0.5, bp.bench.gy + 0.5);
-    if (Math.hypot(wx - bpPos.x, wy - (bpPos.y - 10)) <= 26) {
-      return { type: 'bench' as const };
+    // Check all 4 rest benches
+    for (const bench of wb.benches) {
+      const bpPos = gridToIso(bench.gx + 0.5, bench.gy + 0.5);
+      if (Math.hypot(wx - bpPos.x, wy - (bpPos.y - 10)) <= 26) {
+        return { type: 'bench', bench };
+      }
+    }
+    // Check locked corridor gates (clicking an unlocked corridor walks right through!)
+    for (const gate of wb.gates) {
+      if (gate.isUnlocked(uMaps, uTruths)) continue;
+      const gp = gridToIso(gate.center.x + 0.5, gate.center.y + 0.5);
+      if (Math.hypot((wx - gp.x) * 0.72, wy - (gp.y - 20)) <= 44) {
+        return { type: 'gate', gate };
+      }
     }
     return null;
   }, []);
 
   // Trigger walk-and-interact or immediate interaction
-  const commandInteract = useCallback(
-    (target: { type: 'entity'; entity: ResolvedEntity } | { type: 'bench' }) => {
-      const sim = simRef.current;
-      const { blueprint: bp, activeEntityId: activeId } = latestRef.current;
-      const livePos =
-        target.type === 'entity'
-          ? getLiveEntityPos(target.entity, performance.now(), activeId === target.entity.def.id)
-          : { gx: bp.bench.gx, gy: bp.bench.gy };
-      const tx = livePos.gx;
-      const ty = livePos.gy;
-      const dist = Math.hypot(sim.px - tx, sim.py - ty);
+  const commandInteract = useCallback((target: PendingInteraction) => {
+    const sim = simRef.current;
+    const { walkable, activeEntityId: activeId } = latestRef.current;
+    const livePos =
+      target.type === 'entity'
+        ? getLiveEntityPos(target.entity, performance.now(), activeId === target.entity.def.id)
+        : target.type === 'bench'
+        ? { gx: target.bench.gx, gy: target.bench.gy }
+        : { gx: target.gate.center.x, gy: target.gate.center.y };
+    const tx = livePos.gx;
+    const ty = livePos.gy;
+    const dist = Math.hypot(sim.px - tx, sim.py - ty);
 
-      if (dist <= 2.15) {
-        sim.path = [];
-        sim.pendingInteract = null;
-        if (target.type === 'entity') {
-          latestRef.current.onInteractEntity(target.entity.def);
-        } else {
-          latestRef.current.onWaitNextPhase(bp.bench.name);
-        }
-        return;
+    if (dist <= (target.type === 'gate' ? 2.6 : 2.15)) {
+      sim.path = [];
+      sim.pendingInteract = null;
+      if (target.type === 'entity') {
+        latestRef.current.onInteractEntity(target.entity.def);
+      } else if (target.type === 'bench') {
+        latestRef.current.onWaitNextPhase(target.bench.name);
+      } else {
+        latestRef.current.onLockedGateInteract(target.gate);
       }
+      return;
+    }
 
-      const goal = findNearestWalkable(bp.walkable, { x: tx, y: ty }, { x: sim.px, y: sim.py }, 4);
-      if (!goal) return;
-      const path = findAStarPath(bp.walkable, { x: sim.px, y: sim.py }, goal);
-      sim.path = path;
-      sim.pendingInteract = target;
-      sim.camPanOffsetX = 0;
-      sim.camPanOffsetY = 0;
-      sim.ripples.push({ gx: goal.x, gy: goal.y, bornAt: performance.now() });
-    },
-    []
-  );
+    const goal = findNearestWalkable(walkable, { x: tx, y: ty }, { x: sim.px, y: sim.py }, 5);
+    if (!goal) {
+      if (target.type === 'gate') {
+        latestRef.current.onLockedGateInteract(target.gate);
+      }
+      return;
+    }
+    const path = findAStarPath(walkable, { x: sim.px, y: sim.py }, goal);
+    if (path.length === 0 && target.type === 'gate') {
+      latestRef.current.onLockedGateInteract(target.gate);
+      return;
+    }
+    sim.path = path;
+    sim.pendingInteract = target;
+    sim.camPanOffsetX = 0;
+    sim.camPanOffsetY = 0;
+    sim.ripples.push({ gx: goal.x, gy: goal.y, bornAt: performance.now() });
+  }, []);
 
   // Keyboard controls: WASD / Arrows walking, Space Inspect Highlight, E Interact nearest
   useEffect(() => {
@@ -897,6 +1364,11 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
       const k = e.key.toLowerCase();
+      if (k === 'm') {
+        e.preventDefault();
+        latestRef.current.onOpenWorldMap?.();
+        return;
+      }
       if (k === ' ') {
         e.preventDefault();
         setInspectHighlight((v) => !v);
@@ -905,19 +1377,38 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       if (k === 'e') {
         e.preventDefault();
         const sim = simRef.current;
-        const { resolvedEntities: ents, blueprint: bp } = latestRef.current;
+        const {
+          resolvedEntities: ents,
+          worldBlueprint: wb,
+          unlockedMaps: uMaps,
+          unlockedTruths: uTruths,
+          activeEntityId: activeId,
+        } = latestRef.current;
+        const nowMs = performance.now();
         let bestDist = 2.6;
-        let bestTarget: null | { type: 'entity'; entity: ResolvedEntity } | { type: 'bench' } = null;
+        let bestTarget: PendingInteraction | null = null;
         for (const ent of ents) {
-          const d = Math.hypot(sim.px - ent.gx, sim.py - ent.gy);
+          const live = getLiveEntityPos(ent, nowMs, activeId === ent.def.id);
+          const d = Math.hypot(sim.px - live.gx, sim.py - live.gy);
           if (d < bestDist) {
             bestDist = d;
             bestTarget = { type: 'entity', entity: ent };
           }
         }
-        const benchDist = Math.hypot(sim.px - bp.bench.gx, sim.py - bp.bench.gy);
-        if (benchDist < bestDist) {
-          bestTarget = { type: 'bench' };
+        for (const bench of wb.benches) {
+          const benchDist = Math.hypot(sim.px - bench.gx, sim.py - bench.gy);
+          if (benchDist < bestDist) {
+            bestDist = benchDist;
+            bestTarget = { type: 'bench', bench };
+          }
+        }
+        for (const gate of wb.gates) {
+          if (gate.isUnlocked(uMaps, uTruths)) continue;
+          const gateDist = Math.hypot(sim.px - gate.center.x, sim.py - gate.center.y);
+          if (gateDist < bestDist) {
+            bestDist = gateDist;
+            bestTarget = { type: 'gate', gate };
+          }
         }
         if (bestTarget) commandInteract(bestTarget);
         return;
@@ -990,7 +1481,10 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       lastTime = now;
 
       const {
-        blueprint: bp,
+        worldBlueprint: wb,
+        walkable,
+        unlockedMaps: uMaps,
+        unlockedTruths: uTruths,
         resolvedEntities: ents,
         phase,
         zoom: z,
@@ -1032,8 +1526,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           const nextY = sim.py + stepY;
 
           // Slide cleanly along tile collision edges
-          const canX = bp.walkable[Math.round(sim.py)]?.[Math.round(nextX)];
-          const canY = bp.walkable[Math.round(nextY)]?.[Math.round(sim.px)];
+          const canX = walkable[Math.round(sim.py)]?.[Math.round(nextX)];
+          const canY = walkable[Math.round(nextY)]?.[Math.round(sim.px)];
           if (canX) sim.px = nextX;
           if (canY) sim.py = nextY;
 
@@ -1065,15 +1559,26 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             sim.pendingInteract = null;
             if (pending.type === 'entity') {
               latestRef.current.onInteractEntity(pending.entity.def);
+            } else if (pending.type === 'bench') {
+              latestRef.current.onWaitNextPhase(pending.bench.name);
             } else {
-              latestRef.current.onWaitNextPhase(bp.bench.name);
+              latestRef.current.onLockedGateInteract(pending.gate);
             }
           }
         }
 
         if (isWalking) {
-          const tile = bp.tiles[Math.round(sim.py)]?.[Math.round(sim.px)];
+          const tile = wb.tiles[Math.round(sim.py)]?.[Math.round(sim.px)];
           playFootstep(tile === 'wood' ? 'wood' : 'stone');
+        }
+
+        // Seamless live district zone boundary crossing detection (no teleport, smooth backdrop crossfade!)
+        const nextZone = worldGridToDistrict(sim.px, sim.py);
+        if (nextZone !== sim.activeZone) {
+          sim.prevBackdropZone = sim.activeZone;
+          sim.activeZone = nextZone;
+          sim.backdropFade = 0;
+          latestRef.current.onDistrictZoneChange(nextZone);
         }
 
         // Throttled position sync to App state for localStorage persistence
@@ -1086,7 +1591,11 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         }
       }
 
-      // Check nearby interactive entity for contextual E-key hint (throttled)
+      if (sim.backdropFade < 1) {
+        sim.backdropFade = Math.min(1, sim.backdropFade + dt * 1.6);
+      }
+
+      // Check nearby interactive entity, bench, or locked gate for contextual E-key hint (throttled)
       if (now - lastPromptCheck > 220) {
         lastPromptCheck = now;
         let closestName: string | null = null;
@@ -1099,8 +1608,21 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             closestName = ent.def.name;
           }
         }
-        const benchD = Math.hypot(sim.px - bp.bench.gx, sim.py - bp.bench.gy);
-        if (benchD < bestD) closestName = bp.bench.name;
+        for (const bench of wb.benches) {
+          const benchD = Math.hypot(sim.px - bench.gx, sim.py - bench.gy);
+          if (benchD < bestD) {
+            bestD = benchD;
+            closestName = bench.name;
+          }
+        }
+        for (const gate of wb.gates) {
+          if (gate.isUnlocked(uMaps, uTruths)) continue;
+          const gateD = Math.hypot(sim.px - gate.center.x, sim.py - gate.center.y);
+          if (gateD < bestD + 0.3) {
+            bestD = gateD;
+            closestName = gate.name;
+          }
+        }
         setNearbyPrompt((prev) => (prev === closestName ? prev : closestName));
       }
 
@@ -1123,85 +1645,342 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       ctx.save();
       ctx.scale(dpr, dpr);
 
-      // Nocturnal sky/abyss backdrop
+      // Nocturnal sky/abyss base gradient + Panoramic 1940s Woodcut District Backdrop (Parallax + Crossfade)
       const skyGrad = ctx.createLinearGradient(0, 0, 0, viewH);
       skyGrad.addColorStop(0, phase.skyTop);
       skyGrad.addColorStop(1, phase.skyBottom);
       ctx.fillStyle = skyGrad;
       ctx.fillRect(0, 0, viewW, viewH);
 
-      // World camera transform
       const camCenterX = sim.camX + sim.camPanOffsetX;
       const camCenterY = sim.camY + sim.camPanOffsetY;
+
+      const drawBackdropLayer = (zone: MapId, alphaScale: number) => {
+        if (alphaScale <= 0.01) return;
+        const backdrop = getDistrictBackdrop(zone);
+        if (!backdrop || !backdrop.image.complete || backdrop.image.naturalWidth <= 0) return;
+        const img = backdrop.image;
+        const srcX = Math.floor(img.naturalWidth * backdrop.cropX);
+        const srcY = Math.floor(img.naturalHeight * backdrop.cropY);
+        const srcW = Math.floor(img.naturalWidth * backdrop.cropW);
+        const srcH = Math.floor(img.naturalHeight * backdrop.cropH);
+
+        const overscan = 1.12;
+        const scale = Math.max((viewW * overscan) / srcW, (viewH * overscan) / srcH);
+        const drawW = srcW * scale;
+        const drawH = srcH * scale;
+
+        const maxShiftX = Math.max(0, (drawW - viewW) * 0.45);
+        const maxShiftY = Math.max(0, (drawH - viewH) * 0.45);
+        const parallaxX = Math.max(-maxShiftX, Math.min(maxShiftX, -camCenterX * 0.04));
+        const parallaxY = Math.max(-maxShiftY, Math.min(maxShiftY, -(camCenterY - 820) * 0.04));
+
+        const dx = (viewW - drawW) * 0.5 + parallaxX;
+        const dy = (viewH - drawH) * backdrop.focusY + parallaxY;
+
+        ctx.save();
+        ctx.globalAlpha = backdrop.baseAlpha * alphaScale;
+        ctx.drawImage(img, srcX, srcY, srcW, srcH, dx, dy, drawW, drawH);
+        ctx.restore();
+      };
+
+      if (sim.backdropFade < 1 && sim.prevBackdropZone !== sim.activeZone) {
+        drawBackdropLayer(sim.prevBackdropZone, 1 - sim.backdropFade);
+      }
+      drawBackdropLayer(sim.activeZone, sim.backdropFade);
+
+      // Atmospheric nocturnal veil so the playable isometric town pops cleanly above the backdrop
+      {
+        const veil = ctx.createRadialGradient(
+          viewW * 0.5,
+          viewH * 0.52,
+          Math.min(viewW, viewH) * 0.14,
+          viewW * 0.5,
+          viewH * 0.52,
+          Math.max(viewW, viewH) * 0.72
+        );
+        veil.addColorStop(0, 'rgba(8, 12, 18, 0.42)');
+        veil.addColorStop(1, 'rgba(7, 10, 16, 0.24)');
+        ctx.fillStyle = veil;
+        ctx.fillRect(0, 0, viewW, viewH);
+      }
+
+      // World camera transform
       ctx.save();
       ctx.translate(viewW * 0.5, viewH * 0.5);
       ctx.scale(z, z);
       ctx.translate(-camCenterX, -camCenterY);
 
-      // 3A. Draw 24x24 Isometric Terrain Grid
-      for (let gy = 0; gy < bp.size; gy++) {
-        for (let gx = 0; gx < bp.size; gx++) {
-          const tile = bp.tiles[gy][gx];
+      // Soft architectural grounding shadow underneath the entire 50x50 unified Fogbell town diamond
+      {
+        const nCorner = gridToIso(0, 0);
+        const eCorner = gridToIso(wb.size, 0);
+        const sCorner = gridToIso(wb.size, wb.size);
+        const wCorner = gridToIso(0, wb.size);
+        ctx.save();
+        ctx.fillStyle = 'rgba(4, 7, 12, 0.62)';
+        ctx.beginPath();
+        ctx.moveTo(nCorner.x, nCorner.y - ISO_TILE_H * 0.5 + 22);
+        ctx.lineTo(eCorner.x + 20, eCorner.y - ISO_TILE_H * 0.5 + 26);
+        ctx.lineTo(sCorner.x, sCorner.y - ISO_TILE_H * 0.5 + 36);
+        ctx.lineTo(wCorner.x - 20, wCorner.y - ISO_TILE_H * 0.5 + 26);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 3A. Draw 50x50 Isometric Terrain Grid with 1940s Woodcut Affine Textures & 3D Waterfront Drop-offs
+      for (let gy = 0; gy < wb.size; gy++) {
+        for (let gx = 0; gx < wb.size; gx++) {
+          const tile = wb.tiles[gy][gx];
           if (tile === 'void') continue;
           const p = gridToIso(gx + 0.5, gy + 0.5);
           // Quick frustum cull
           const sx = (p.x - camCenterX) * z + viewW * 0.5;
           const sy = (p.y - camCenterY) * z + viewH * 0.5;
-          if (sx < -100 || sx > viewW + 100 || sy < -80 || sy > viewH + 80) continue;
+          if (sx < -120 || sx > viewW + 120 || sy < -100 || sy > viewH + 100) continue;
 
-          const pal = TILE_PALETTES[tile];
-          const alt = (gx + gy) % 2 === 0;
-          drawIsoDiamond(ctx, p.x, p.y);
-          ctx.fillStyle = alt ? pal.fillA : pal.fillB;
-          ctx.fill();
-          ctx.strokeStyle = pal.stroke;
-          ctx.lineWidth = 1;
-          ctx.stroke();
+          const hash = ((gx * 37 + gy * 17) & 7);
+          const texTile = getIsoTerrainTile(tile, gx, gy);
 
-          // Surface micro-details
+          if (texTile) {
+            ctx.drawImage(
+              texTile,
+              p.x - texTile.width * 0.5,
+              p.y - texTile.height * 0.5
+            );
+          } else {
+            const pal = TILE_PALETTES[tile];
+            const alt = (gx + gy) % 2 === 0;
+            drawIsoDiamond(ctx, p.x, p.y);
+            ctx.fillStyle = alt ? pal.fillA : pal.fillB;
+            ctx.fill();
+            ctx.strokeStyle = pal.stroke;
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          }
+
+          // 3D Pier Pilings / Seawall Drop-off edges wherever solid ground borders harbor water
+          if (tile === 'wood' || tile === 'stone' || tile === 'cobble') {
+            const southIsWater = wb.tiles[gy + 1]?.[gx] === 'water';
+            const eastIsWater = wb.tiles[gy]?.[gx + 1] === 'water';
+            const dropH = tile === 'wood' ? 14 : 16;
+
+            if (southIsWater) {
+              // Left-bottom face (W -> S)
+              ctx.fillStyle = tile === 'wood' ? '#241912' : '#1b222a';
+              ctx.beginPath();
+              ctx.moveTo(p.x - ISO_TILE_W * 0.5, p.y);
+              ctx.lineTo(p.x, p.y + ISO_TILE_H * 0.5);
+              ctx.lineTo(p.x, p.y + ISO_TILE_H * 0.5 + dropH);
+              ctx.lineTo(p.x - ISO_TILE_W * 0.5, p.y + dropH);
+              ctx.closePath();
+              ctx.fill();
+              ctx.strokeStyle = 'rgba(8, 10, 14, 0.72)';
+              ctx.lineWidth = 1;
+              ctx.stroke();
+              // Waterline foam highlight
+              ctx.strokeStyle = 'rgba(166, 206, 224, 0.24)';
+              ctx.beginPath();
+              ctx.moveTo(p.x - ISO_TILE_W * 0.46, p.y + dropH + 1);
+              ctx.lineTo(p.x - 2, p.y + ISO_TILE_H * 0.5 + dropH + 1);
+              ctx.stroke();
+            }
+            if (eastIsWater) {
+              // Right-bottom face (S -> E)
+              ctx.fillStyle = tile === 'wood' ? '#1c130d' : '#151b22';
+              ctx.beginPath();
+              ctx.moveTo(p.x, p.y + ISO_TILE_H * 0.5);
+              ctx.lineTo(p.x + ISO_TILE_W * 0.5, p.y);
+              ctx.lineTo(p.x + ISO_TILE_W * 0.5, p.y + dropH);
+              ctx.lineTo(p.x, p.y + ISO_TILE_H * 0.5 + dropH);
+              ctx.closePath();
+              ctx.fill();
+              ctx.strokeStyle = 'rgba(8, 10, 14, 0.72)';
+              ctx.lineWidth = 1;
+              ctx.stroke();
+              // Waterline foam highlight
+              ctx.strokeStyle = 'rgba(166, 206, 224, 0.2)';
+              ctx.beginPath();
+              ctx.moveTo(p.x + 2, p.y + ISO_TILE_H * 0.5 + dropH + 1);
+              ctx.lineTo(p.x + ISO_TILE_W * 0.46, p.y + dropH + 1);
+              ctx.stroke();
+            }
+          }
+
+          // Rich 1940s Printmaking Surface Micro-Details
           if (tile === 'water') {
-            const wave = Math.sin(now * 0.002 + gx * 0.8 + gy * 0.6) * 4;
-            ctx.strokeStyle = 'rgba(138, 186, 212, 0.14)';
+            const wave = Math.sin(now * 0.0018 + gx * 0.8 + gy * 0.6) * 4.5;
+            ctx.strokeStyle = 'rgba(142, 194, 220, 0.18)';
+            ctx.lineWidth = 1;
             ctx.beginPath();
-            ctx.moveTo(p.x - 10 + wave, p.y - 1);
-            ctx.lineTo(p.x + 10 + wave, p.y - 1);
+            ctx.moveTo(p.x - 11 + wave, p.y - 2);
+            ctx.lineTo(p.x + 9 + wave, p.y - 2);
+            if (hash > 3) {
+              ctx.moveTo(p.x - 6 - wave * 0.6, p.y + 4);
+              ctx.lineTo(p.x + 7 - wave * 0.6, p.y + 4);
+            }
+            ctx.stroke();
+          } else if (tile === 'cobble') {
+            // Subtle woodcut stone paver seams
+            ctx.strokeStyle = 'rgba(12, 15, 20, 0.34)';
+            ctx.beginPath();
+            ctx.moveTo(p.x - 13, p.y);
+            ctx.lineTo(p.x + 13, p.y);
+            ctx.moveTo(p.x - 4, p.y - 7);
+            ctx.lineTo(p.x - 4, p.y);
+            ctx.moveTo(p.x + 5, p.y);
+            ctx.lineTo(p.x + 5, p.y + 7);
+            ctx.stroke();
+            if (hash === 0 || hash === 5) {
+              ctx.fillStyle = 'rgba(218, 192, 142, 0.06)';
+              ctx.fillRect(p.x - 6, p.y - 2, 11, 3);
+            }
+          } else if (tile === 'stone') {
+            // Cut ashlar flagstone bevel highlight
+            ctx.strokeStyle = 'rgba(212, 204, 186, 0.07)';
+            ctx.beginPath();
+            ctx.moveTo(p.x - 12, p.y - 1);
+            ctx.lineTo(p.x, p.y - 7);
+            ctx.lineTo(p.x + 12, p.y - 1);
             ctx.stroke();
           } else if (tile === 'wood') {
-            ctx.strokeStyle = 'rgba(12, 8, 5, 0.25)';
+            // Deck / pier timber planks + iron nails
+            ctx.strokeStyle = 'rgba(12, 8, 5, 0.38)';
             ctx.beginPath();
-            ctx.moveTo(p.x - 14, p.y - 5);
-            ctx.lineTo(p.x + 14, p.y + 9);
+            ctx.moveTo(p.x - 16, p.y - 6);
+            ctx.lineTo(p.x + 16, p.y + 10);
+            ctx.moveTo(p.x - 6, p.y - 11);
+            ctx.lineTo(p.x + 22, p.y + 3);
             ctx.stroke();
-          } else if (tile === 'grate') {
-            ctx.strokeStyle = 'rgba(116, 174, 160, 0.2)';
+          } else if (tile === 'carpet') {
+            // Ornate cellar rug golden border along outer edges
+            ctx.strokeStyle = 'rgba(212, 166, 94, 0.42)';
+            ctx.lineWidth = 1.4;
+            if (wb.tiles[gy - 1]?.[gx] !== 'carpet') {
+              ctx.beginPath();
+              ctx.moveTo(p.x, p.y - ISO_TILE_H * 0.5 + 2);
+              ctx.lineTo(p.x + ISO_TILE_W * 0.5 - 3, p.y);
+              ctx.stroke();
+            }
+            if (wb.tiles[gy + 1]?.[gx] !== 'carpet') {
+              ctx.beginPath();
+              ctx.moveTo(p.x - ISO_TILE_W * 0.5 + 3, p.y);
+              ctx.lineTo(p.x, p.y + ISO_TILE_H * 0.5 - 2);
+              ctx.stroke();
+            }
+            if (wb.tiles[gy]?.[gx - 1] !== 'carpet') {
+              ctx.beginPath();
+              ctx.moveTo(p.x - ISO_TILE_W * 0.5 + 3, p.y);
+              ctx.lineTo(p.x, p.y - ISO_TILE_H * 0.5 + 2);
+              ctx.stroke();
+            }
+            if (wb.tiles[gy]?.[gx + 1] !== 'carpet') {
+              ctx.beginPath();
+              ctx.moveTo(p.x, p.y + ISO_TILE_H * 0.5 - 2);
+              ctx.lineTo(p.x + ISO_TILE_W * 0.5 - 3, p.y);
+              ctx.stroke();
+            }
+            ctx.lineWidth = 1;
+          } else if (tile === 'mud' && (hash === 1 || hash === 6)) {
+            // Subtle autumn fallen ochre leaves / damp tufts
+            ctx.fillStyle = 'rgba(156, 118, 62, 0.24)';
             ctx.beginPath();
-            ctx.moveTo(p.x - 10, p.y);
-            ctx.lineTo(p.x + 10, p.y);
-            ctx.moveTo(p.x, p.y - 5);
-            ctx.lineTo(p.x, p.y + 5);
+            ctx.ellipse(p.x + (hash - 3) * 2, p.y + 1, 3.2, 1.4, 0.3, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (tile === 'grate') {
+            ctx.strokeStyle = 'rgba(116, 178, 162, 0.26)';
+            ctx.beginPath();
+            ctx.moveTo(p.x - 12, p.y - 2);
+            ctx.lineTo(p.x + 12, p.y - 2);
+            ctx.moveTo(p.x - 10, p.y + 3);
+            ctx.lineTo(p.x + 10, p.y + 3);
+            ctx.moveTo(p.x, p.y - 7);
+            ctx.lineTo(p.x, p.y + 7);
             ctx.stroke();
           }
         }
       }
 
-      // 3B. Ground puddles reflecting warm gaslamps
-      for (const prop of bp.props) {
+      // 3A-2. District Environmental Accent Framing (Harbor Mooring Ropes & Park Police Tape at World Offsets)
+      {
+        const harborRopePairs: Array<[GridPoint, GridPoint]> = [
+          [localToWorldGrid('harbor', { x: 12.8, y: 9.6 }), localToWorldGrid('harbor', { x: 14.3, y: 9.2 })],
+          [localToWorldGrid('harbor', { x: 12.8, y: 14.6 }), localToWorldGrid('harbor', { x: 14.3, y: 15.2 })],
+        ];
+        ctx.strokeStyle = 'rgba(198, 166, 112, 0.65)';
+        ctx.lineWidth = 2;
+        for (const [a, b] of harborRopePairs) {
+          const pa = gridToIso(a.x, a.y);
+          const sx = (pa.x - camCenterX) * z + viewW * 0.5;
+          const sy = (pa.y - camCenterY) * z + viewH * 0.5;
+          if (sx < -240 || sx > viewW + 240 || sy < -200 || sy > viewH + 200) continue;
+          const pb = gridToIso(b.x, b.y);
+          ctx.beginPath();
+          ctx.moveTo(pa.x, pa.y - 6);
+          ctx.quadraticCurveTo((pa.x + pb.x) * 0.5, (pa.y + pb.y) * 0.5 + 6, pb.x, pb.y - 5);
+          ctx.stroke();
+          ctx.fillStyle = '#1e252e';
+          ctx.beginPath();
+          ctx.arc(pa.x, pa.y - 5, 4, 0, Math.PI * 2);
+          ctx.arc(pb.x, pb.y - 5, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        const pC0 = localToWorldGrid('park', { x: 10.2, y: 10.2 });
+        const pCenterIso = gridToIso(pC0.x + 1.8, pC0.y + 1.8);
+        const psx = (pCenterIso.x - camCenterX) * z + viewW * 0.5;
+        const psy = (pCenterIso.y - camCenterY) * z + viewH * 0.5;
+        if (psx >= -300 && psx <= viewW + 300 && psy >= -240 && psy <= viewH + 240) {
+          const corners = [
+            gridToIso(pC0.x, pC0.y),
+            gridToIso(pC0.x + 3.6, pC0.y),
+            gridToIso(pC0.x + 3.6, pC0.y + 3.6),
+            gridToIso(pC0.x, pC0.y + 3.6),
+          ];
+          ctx.save();
+          ctx.strokeStyle = 'rgba(178, 66, 56, 0.72)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([7, 5]);
+          ctx.beginPath();
+          ctx.moveTo(corners[0].x, corners[0].y - 12);
+          ctx.lineTo(corners[1].x, corners[1].y - 12);
+          ctx.lineTo(corners[2].x, corners[2].y - 12);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          for (let i = 0; i < 3; i++) {
+            ctx.strokeStyle = '#252b34';
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.moveTo(corners[i].x, corners[i].y);
+            ctx.lineTo(corners[i].x, corners[i].y - 15);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
+
+      // 3B. Ground puddles reflecting warm gaslamps (frustum-culled)
+      for (const prop of wb.props) {
         if (prop.kind !== 'puddle') continue;
         const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
-        ctx.fillStyle = 'rgba(16, 28, 40, 0.72)';
+        const sx = (p.x - camCenterX) * z + viewW * 0.5;
+        const sy = (p.y - camCenterY) * z + viewH * 0.5;
+        if (sx < -120 || sx > viewW + 120 || sy < -100 || sy > viewH + 100) continue;
+        ctx.fillStyle = 'rgba(14, 26, 38, 0.76)';
         ctx.beginPath();
         ctx.ellipse(p.x, p.y, 26, 11, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = 'rgba(218, 178, 108, 0.16)';
+        ctx.strokeStyle = 'rgba(226, 184, 112, 0.22)';
         ctx.lineWidth = 1;
         ctx.stroke();
       }
 
       // 3C. Hover walkable tile highlight
-      if (sim.hoverTile && !sim.hoverEntityId && !sim.hoverBench) {
+      if (sim.hoverTile && !sim.hoverEntityId && !sim.hoverBenchId && !sim.hoverGateId) {
         const hx = Math.round(sim.hoverTile.x);
         const hy = Math.round(sim.hoverTile.y);
-        if (bp.walkable[hy]?.[hx]) {
+        if (walkable[hy]?.[hx]) {
           const p = gridToIso(hx + 0.5, hy + 0.5);
           drawIsoDiamond(ctx, p.x, p.y, ISO_TILE_W - 6, ISO_TILE_H - 3);
           ctx.fillStyle = 'rgba(212, 163, 89, 0.14)';
@@ -1247,13 +2026,18 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         ctx.stroke();
       }
 
-      // 3E. Y-Sort Depth Occlusion Pass (Architecture + Entities + Player)
+      // 3E. Y-Sort Depth Occlusion Pass (Frustum-Culled Architecture + Corridor Gates + Entities + Player)
       const renderQueue: RenderItem[] = [];
 
-      for (const prop of bp.props) {
+      for (const prop of wb.props) {
         if (prop.kind === 'puddle') continue;
         const w = prop.w ?? 1;
         const d = prop.d ?? 1;
+        const anchorIso = gridToIso(prop.gx + w * 0.5, prop.gy + d * 0.5);
+        const sx = (anchorIso.x - camCenterX) * z + viewW * 0.5;
+        const sy = (anchorIso.y - camCenterY) * z + viewH * 0.5;
+        if (sx < -360 || sx > viewW + 360 || sy < -320 || sy > viewH + 420) continue;
+
         const depth = prop.gx + w - 0.1 + (prop.gy + d - 0.1);
         renderQueue.push({
           depth,
@@ -1261,8 +2045,25 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         });
       }
 
+      for (const gate of wb.gates) {
+        const gIso = gridToIso(gate.center.x + 0.5, gate.center.y + 0.5);
+        const sx = (gIso.x - camCenterX) * z + viewW * 0.5;
+        const sy = (gIso.y - camCenterY) * z + viewH * 0.5;
+        if (sx < -240 || sx > viewW + 240 || sy < -200 || sy > viewH + 220) continue;
+        const isOpen = gate.isUnlocked(uMaps, uTruths);
+        renderQueue.push({
+          depth: gate.center.x + gate.center.y + 0.9,
+          draw: (c, t) => drawCorridorGate(c, gate, isOpen, sim.hoverGateId === gate.id, t),
+        });
+      }
+
       for (const ent of ents) {
         const live = getLiveEntityPos(ent, now, activeId === ent.def.id);
+        const eIso = gridToIso(live.gx + 0.5, live.gy + 0.5);
+        const sx = (eIso.x - camCenterX) * z + viewW * 0.5;
+        const sy = (eIso.y - camCenterY) * z + viewH * 0.5;
+        if (sx < -160 || sx > viewW + 160 || sy < -160 || sy > viewH + 220) continue;
+
         renderQueue.push({
           depth: live.gx + live.gy + 0.85,
           draw: (c, t) =>
@@ -1272,6 +2073,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
               live.gx,
               live.gy,
               live.isMoving,
+              live.facingX,
               sim.hoverEntityId === ent.def.id,
               activeId === ent.def.id,
               t
@@ -1289,14 +2091,14 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         item.draw(ctx, now);
       }
 
-      // Ground raindrop splash ripples
+      // Ground raindrop splash ripples (spawned around player's current world position across all 4 districts)
       if (!reducedMotion && phase.rainIntensity > 0.15) {
         for (const sp of weatherRef.current.splashes) {
           sp.phase += dt * sp.speed * (0.6 + phase.rainIntensity);
           if (sp.phase >= 1) {
             sp.phase = 0;
-            sp.gx = 3 + Math.random() * 17;
-            sp.gy = 4 + Math.random() * 16;
+            sp.gx = Math.max(1, Math.min(wb.size - 2, sim.px + (Math.random() - 0.5) * 20));
+            sp.gy = Math.max(1, Math.min(wb.size - 2, sim.py + (Math.random() - 0.5) * 20));
           }
           const spIso = gridToIso(sp.gx, sp.gy);
           ctx.strokeStyle = `rgba(196, 214, 232, ${((1 - sp.phase) * 0.25 * phase.rainIntensity).toFixed(2)})`;
@@ -1339,8 +2141,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         const lanternFlicker = 0.96 + Math.sin(now * 0.011) * 0.04;
         punchLight(sim.px + 0.5, sim.py + 0.5, 185 * lanternFlicker, 0.95);
 
-        // Static district gaslamps & lit windows
-        for (const light of bp.lights) {
+        // Static town & corridor gaslamps + lit windows (already frustum-culled inside punchLight)
+        for (const light of wb.lights) {
           const flick = light.flicker
             ? 0.93 + Math.sin(now * 0.007 + light.gx * 2.3) * 0.07
             : 1;
@@ -1349,7 +2151,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
 
         // Subtle visibility aura around active branch beacons & dossiers
         for (const ent of ents) {
-          if (ent.hasBranchBeacon || ent.hasUnreadDossier || ent.def.kind === 'portal') {
+          if (ent.hasBranchBeacon || ent.hasUnreadDossier) {
             punchLight(ent.gx + 0.5, ent.gy + 0.5, 86, 0.62);
           }
         }
@@ -1377,7 +2179,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         };
 
         drawGlow(sim.px + 0.5, sim.py + 0.5, 110, 'rgba(236, 174, 82, 0.42)', 0.42);
-        for (const light of bp.lights) {
+        for (const light of wb.lights) {
           drawGlow(
             light.gx,
             light.gy,
@@ -1426,6 +2228,20 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         ctx.restore();
       }
 
+      // 5B. Subtle 1940s Printmaking Archival Vignette Framing
+      const vig = ctx.createRadialGradient(
+        viewW * 0.5,
+        viewH * 0.5,
+        Math.min(viewW, viewH) * 0.34,
+        viewW * 0.5,
+        viewH * 0.5,
+        Math.max(viewW, viewH) * 0.72
+      );
+      vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      vig.addColorStop(1, 'rgba(8, 10, 14, 0.44)');
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, viewW, viewH);
+
       // 6. Crisp Screen-Space Floating Labels (Hovered, Active, Branch Beacons, or Inspect Highlight)
       const drawTag = (
         gx: number,
@@ -1453,7 +2269,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         const bx = Math.round(sx - boxW * 0.5);
         const by = Math.round(sy - boxH);
 
-        ctx.fillStyle = prominent ? 'rgba(18, 23, 30, 0.94)' : 'rgba(18, 23, 30, 0.82)';
+        ctx.fillStyle = prominent ? 'rgba(18, 23, 30, 0.94)' : 'rgba(18, 23, 30, 0.84)';
         ctx.fillRect(bx, by, boxW, boxH);
         ctx.strokeStyle = accentColor;
         ctx.lineWidth = prominent ? 1.4 : 1;
@@ -1498,10 +2314,18 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           : isHov || showAllLabels || ent.isVisiting
           ? ent.scheduleNote ?? ent.def.subtitle
           : undefined;
+        const yLift =
+          ent.def.id === 'ent_yard_friend_phone'
+            ? 88
+            : ent.def.kind === 'npc'
+            ? 84
+            : ent.def.kind === 'object'
+            ? 62
+            : 38;
         drawTag(
           live.gx,
           live.gy,
-          ent.def.kind === 'npc' ? 58 : 34,
+          yLift,
           ent.def.name,
           subLine,
           tagColor,
@@ -1509,18 +2333,39 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         );
       }
 
-      // Rest bench label when hovered, close, or inspect highlight active
-      const benchDist = Math.hypot(sim.px - bp.bench.gx, sim.py - bp.bench.gy);
-      if (showAllLabels || sim.hoverBench || benchDist < 2.8) {
-        drawTag(
-          bp.bench.gx,
-          bp.bench.gy,
-          28,
-          bp.bench.name,
-          '点击或按 E 静候至下一时段',
-          '#9e8b6a',
-          sim.hoverBench
-        );
+      // Rest bench labels across all 4 districts when hovered, close, or inspect highlight active
+      for (const bench of wb.benches) {
+        const benchDist = Math.hypot(sim.px - bench.gx, sim.py - bench.gy);
+        const isHovBench = sim.hoverBenchId === bench.id;
+        if (showAllLabels || isHovBench || benchDist < 2.8) {
+          drawTag(
+            bench.gx,
+            bench.gy,
+            44,
+            bench.name,
+            '点击或按 E 静候至下一时段',
+            '#9e8b6a',
+            isHovBench
+          );
+        }
+      }
+
+      // Corridor gate labels (show locked seal notice or open cross-district passage signpost)
+      for (const gate of wb.gates) {
+        const gateDist = Math.hypot(sim.px - gate.center.x, sim.py - gate.center.y);
+        const isHovGate = sim.hoverGateId === gate.id;
+        const isOpen = gate.isUnlocked(uMaps, uTruths);
+        if (showAllLabels || isHovGate || gateDist < 4.5) {
+          drawTag(
+            gate.center.x,
+            gate.center.y,
+            isOpen ? 50 : 58,
+            gate.name,
+            isOpen ? gate.openSubtitle : '封锁中 · 点击查看解锁条件',
+            isOpen ? '#82b4a5' : '#b84236',
+            isHovGate || !isOpen
+          );
+        }
       }
 
       ctx.restore();
@@ -1552,18 +2397,18 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     const pt = pointerToWorld(e.clientX, e.clientY);
     if (!pt) return;
 
-    // 1. Check interactive entity or rest bench hit
+    // 1. Check interactive entity, rest bench, or locked corridor gate hit
     const hit = hitTestInteractive(pt.wx, pt.wy);
     if (hit) {
       commandInteract(hit);
       return;
     }
 
-    // 2. Otherwise compute A* path to clicked floor tile
-    const bp = latestRef.current.blueprint;
-    const goal = findNearestWalkable(bp.walkable, { x: pt.gx, y: pt.gy }, { x: sim.px, y: sim.py }, 4);
+    // 2. Otherwise compute A* path to clicked floor tile across the unified 50x50 map
+    const walkable = latestRef.current.walkable;
+    const goal = findNearestWalkable(walkable, { x: pt.gx, y: pt.gy }, { x: sim.px, y: sim.py }, 4);
     if (!goal) return;
-    const path = findAStarPath(bp.walkable, { x: sim.px, y: sim.py }, goal);
+    const path = findAStarPath(walkable, { x: sim.px, y: sim.py }, goal);
     sim.path = path;
     sim.pendingInteract = null;
     sim.camPanOffsetX = 0;
@@ -1591,7 +2436,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     const hit = hitTestInteractive(pt.wx, pt.wy);
     if (hit?.type === 'entity') {
       sim.hoverEntityId = hit.entity.def.id;
-      sim.hoverBench = false;
+      sim.hoverBenchId = null;
+      sim.hoverGateId = null;
       setHoveredTarget((prev) =>
         prev?.id === hit.entity.def.id && prev.attitude?.label === hit.entity.attitude?.label
           ? prev
@@ -1604,20 +2450,36 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       );
     } else if (hit?.type === 'bench') {
       sim.hoverEntityId = null;
-      sim.hoverBench = true;
+      sim.hoverBenchId = hit.bench.id;
+      sim.hoverGateId = null;
       setHoveredTarget((prev) =>
-        prev?.isBench
+        prev?.id === hit.bench.id
           ? prev
           : {
-              id: blueprint.bench.id,
-              name: blueprint.bench.name,
-              subtitle: blueprint.bench.subtitle,
+              id: hit.bench.id,
+              name: hit.bench.name,
+              subtitle: hit.bench.subtitle,
               isBench: true,
+            }
+      );
+    } else if (hit?.type === 'gate') {
+      sim.hoverEntityId = null;
+      sim.hoverBenchId = null;
+      sim.hoverGateId = hit.gate.id;
+      setHoveredTarget((prev) =>
+        prev?.id === hit.gate.id
+          ? prev
+          : {
+              id: hit.gate.id,
+              name: hit.gate.name,
+              subtitle: hit.gate.lockedHint,
+              isGate: true,
             }
       );
     } else {
       sim.hoverEntityId = null;
-      sim.hoverBench = false;
+      sim.hoverBenchId = null;
+      sim.hoverGateId = null;
       setHoveredTarget((prev) => (prev === null ? prev : null));
     }
   };
@@ -1637,7 +2499,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
     if (controlsDisabled) return;
     const factor = e.deltaY < 0 ? 1.09 : 0.92;
-    setZoom((prev) => Math.max(0.72, Math.min(1.55, Number((prev * factor).toFixed(2)))));
+    setZoom((prev) => Math.max(0.48, Math.min(1.55, Number((prev * factor).toFixed(2)))));
   };
 
   const recenterCamera = () => {
@@ -1663,8 +2525,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       />
 
       {/* Top-Left Minimal Archival District & Nocturnal Clock Plaque (Zero-Pill) */}
-      <div className="absolute top-3.5 left-3.5 z-20 bg-[#12171f]/90 border border-[#d6c6a8]/20 px-3.5 py-2.5 text-[#ece4d4] max-w-sm">
-        <div className="flex items-center justify-between gap-4">
+      <div className="absolute top-3.5 left-3.5 z-20 bg-[#12171f]/90 border border-[#d6c6a8]/25 px-3.5 py-2.5 text-[#ece4d4] max-w-md">
+        <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="text-sm font-semibold tracking-wide text-[#f4ede0] truncate">
               {mapDef.name}
@@ -1678,15 +2540,28 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onWaitNextPhase('街角静候')}
-            title="推进至下一个夜间时段，观察光影变化与人物日程迁徙"
-            className="px-2.5 py-1.5 text-xs bg-[#1c232e] border border-[#d6c6a8]/25 text-[#e6dac4] hover:border-[#d4a359] hover:text-[#f6efe2] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-          >
-            <Clock className="w-3.5 h-3.5 text-[#d4a359]" />
-            <span>静候时段</span>
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {onOpenWorldMap && (
+              <button
+                type="button"
+                onClick={onOpenWorldMap}
+                title="打开雾钟港手绘全城地图与人物动向 [M]"
+                className="px-2.5 py-1.5 text-xs bg-[#261d19] border border-[#c59b45]/45 text-[#f2e4c6] hover:bg-[#8c2e26] hover:border-[#f2e4c6] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              >
+                <MapIcon className="w-3.5 h-3.5 text-[#d4a359]" />
+                <span>全城地图</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onWaitNextPhase('街角静候')}
+              title="推进至下一个夜间时段，观察光影变化与人物日程迁徙"
+              className="px-2.5 py-1.5 text-xs bg-[#1c232e] border border-[#d6c6a8]/25 text-[#e6dac4] hover:border-[#d4a359] hover:text-[#f6efe2] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            >
+              <Clock className="w-3.5 h-3.5 text-[#d4a359]" />
+              <span>静候时段</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -1718,7 +2593,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         <div className="flex items-center bg-[#12171f]/90 border border-[#d6c6a8]/20 text-[#d8dfe6]">
           <button
             type="button"
-            onClick={() => setZoom((z) => Math.max(0.72, Number((z - 0.14).toFixed(2))))}
+            onClick={() => setZoom((z) => Math.max(0.48, Number((z - 0.14).toFixed(2))))}
             className="px-2 py-1.5 hover:bg-[#1e2632] transition-colors cursor-pointer"
             aria-label="缩小地图"
           >

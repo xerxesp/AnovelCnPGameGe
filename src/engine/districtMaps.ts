@@ -47,6 +47,8 @@ export interface IsoProp {
   roofColor?: string;
   wallColor?: string;
   litWindows?: boolean;
+  /** Optional explicit architecture sprite variant */
+  spriteVariant?: 'townhouse' | 'clocktower' | 'warehouse' | 'cellar_arch' | 'freighter';
   /** Label shown if interactive (e.g. bench) */
   label?: string;
 }
@@ -163,13 +165,13 @@ function buildYardDistrict(): DistrictGridBlueprint {
 
   const props: IsoProp[] = [
     // North-west townhouse facade (neighbor's house)
-    { id: 'y_house_nw', kind: 'house', gx: 3, gy: 1, w: 5, d: 3, h: 98, roofColor: '#252b34', wallColor: '#363b42', litWindows: true },
+    { id: 'y_house_nw', kind: 'house', gx: 3, gy: 1, w: 5, d: 3, h: 98, roofColor: '#252b34', wallColor: '#363b42', litWindows: true, spriteVariant: 'townhouse' },
     // North townhouse
-    { id: 'y_house_n', kind: 'house', gx: 9, gy: 1, w: 5, d: 3, h: 112, roofColor: '#2b282b', wallColor: '#3d3a39', litWindows: true },
+    { id: 'y_house_n', kind: 'house', gx: 9, gy: 1, w: 5, d: 3, h: 112, roofColor: '#2b282b', wallColor: '#3d3a39', litWindows: true, spriteVariant: 'townhouse' },
     // North-east corner clocktower base
-    { id: 'y_house_ne', kind: 'house', gx: 16, gy: 1, w: 4, d: 3, h: 126, roofColor: '#1f2630', wallColor: '#313740', litWindows: true },
+    { id: 'y_house_ne', kind: 'house', gx: 16, gy: 1, w: 4, d: 3, h: 126, roofColor: '#1f2630', wallColor: '#313740', litWindows: true, spriteVariant: 'clocktower' },
     // West courtyard brick wall & shed
-    { id: 'y_house_sw', kind: 'house', gx: 3, gy: 15, w: 4, d: 5, h: 82, roofColor: '#272c33', wallColor: '#393d42', litWindows: false },
+    { id: 'y_house_sw', kind: 'house', gx: 3, gy: 15, w: 4, d: 5, h: 82, roofColor: '#272c33', wallColor: '#393d42', litWindows: false, spriteVariant: 'warehouse' },
     // Courtyard arched wall divider
     { id: 'y_wall_mid1', kind: 'wall_block', gx: 12, gy: 9, w: 2, d: 1, h: 38, wallColor: '#45484c' },
     { id: 'y_wall_mid2', kind: 'wall_block', gx: 12, gy: 10, w: 1, d: 1, h: 34, wallColor: '#45484c' },
@@ -246,9 +248,9 @@ function buildCellarDistrict(): DistrictGridBlueprint {
   paintRect(tiles, 5, 15, 8, 18, 'wood');
 
   const props: IsoProp[] = [
-    // Heavy subterranean brick walls along north/west edges
-    { id: 'c_wall_n1', kind: 'house', gx: 3, gy: 1, w: 6, d: 3, h: 86, roofColor: '#1f1c1d', wallColor: '#3a2d2b', litWindows: false },
-    { id: 'c_wall_n2', kind: 'house', gx: 10, gy: 1, w: 10, d: 3, h: 86, roofColor: '#1f1c1d', wallColor: '#3a2d2b', litWindows: false },
+    // Heavy subterranean brick walls along north/west edges (split cleanly at x=7..10 for Yard->Cellar stairwell)
+    { id: 'c_wall_n1', kind: 'house', gx: 3, gy: 1, w: 4, d: 3, h: 86, roofColor: '#1f1c1d', wallColor: '#3a2d2b', litWindows: false, spriteVariant: 'cellar_arch' },
+    { id: 'c_wall_n2', kind: 'house', gx: 11, gy: 1, w: 9, d: 3, h: 86, roofColor: '#1f1c1d', wallColor: '#3a2d2b', litWindows: false, spriteVariant: 'cellar_arch' },
     // Brick vaulted columns supporting the cellar ceiling
     { id: 'c_pil_1', kind: 'pillar', gx: 8, gy: 8, h: 74, wallColor: '#4c3a35' },
     { id: 'c_pil_2', kind: 'pillar', gx: 16, gy: 8, h: 74, wallColor: '#4c3a35' },
@@ -331,13 +333,13 @@ function buildParkDistrict(): DistrictGridBlueprint {
 
   const props: IsoProp[] = [
     // Distant civic clocktower hall along north border
-    { id: 'p_hall_n', kind: 'house', gx: 8, gy: 1, w: 7, d: 3, h: 128, roofColor: '#1f2731', wallColor: '#343c47', litWindows: true },
-    // Park pavilion west
-    { id: 'p_pav_w', kind: 'house', gx: 3, gy: 1, w: 4, d: 3, h: 78, roofColor: '#242c33', wallColor: '#373e45', litWindows: true },
+    { id: 'p_hall_n', kind: 'house', gx: 8, gy: 1, w: 7, d: 3, h: 128, roofColor: '#1f2731', wallColor: '#343c47', litWindows: true, spriteVariant: 'clocktower' },
+    // Park pavilion west (shifted slightly west to leave x=4..6 unobstructed for Park->Harbor storm-drain passage)
+    { id: 'p_pav_w', kind: 'house', gx: 1, gy: 1, w: 3, d: 3, h: 78, roofColor: '#242c33', wallColor: '#373e45', litWindows: true, spriteVariant: 'townhouse' },
     // Shattered central statue plinth
     { id: 'p_statue_base', kind: 'statue', gx: 11, gy: 11, w: 2, d: 2, h: 52 },
     // Bare nocturnal trees
-    { id: 'p_tree_1', kind: 'tree', gx: 5, gy: 6, h: 82 },
+    { id: 'p_tree_1', kind: 'tree', gx: 3, gy: 6, h: 82 },
     { id: 'p_tree_2', kind: 'tree', gx: 6, gy: 18, h: 78 },
     { id: 'p_tree_3', kind: 'tree', gx: 16, gy: 6, h: 84 },
     { id: 'p_tree_4', kind: 'tree', gx: 16, gy: 18, h: 76 },
@@ -415,9 +417,9 @@ function buildHarborDistrict(): DistrictGridBlueprint {
 
   const props: IsoProp[] = [
     // Stone harbor customs warehouse on west quay
-    { id: 'h_ware_1', kind: 'house', gx: 2, gy: 4, w: 3, d: 5, h: 96, roofColor: '#1d252e', wallColor: '#313942', litWindows: true },
+    { id: 'h_ware_1', kind: 'house', gx: 2, gy: 4, w: 3, d: 5, h: 96, roofColor: '#1d252e', wallColor: '#313942', litWindows: true, spriteVariant: 'warehouse' },
     // Ship bridge / wheelhouse cabin on north end of freighter
-    { id: 'h_cabin', kind: 'ship_cabin', gx: 15, gy: 6, w: 4, d: 3, h: 78, roofColor: '#25313c', wallColor: '#3b4854', litWindows: true },
+    { id: 'h_cabin', kind: 'ship_cabin', gx: 15, gy: 6, w: 4, d: 3, h: 78, roofColor: '#25313c', wallColor: '#3b4854', litWindows: true, spriteVariant: 'freighter' },
     // Cargo crates & smuggled soda boxes
     { id: 'h_crate_1', kind: 'crate', gx: 15, gy: 15, h: 22 },
     { id: 'h_crate_2', kind: 'crate', gx: 16, gy: 16, h: 26 },
@@ -478,3 +480,301 @@ export const DISTRICT_BLUEPRINTS: Record<MapId, DistrictGridBlueprint> = {
   park: buildParkDistrict(),
   harbor: buildHarborDistrict(),
 };
+
+// =====================================================================
+// 5. UNIFIED 50x50 SEAMLESS FOGBELL TOWN OPEN-WORLD BLUEPRINT
+//    2x2 Quadrant Layout:
+//      yard   (0, 0)  |  harbor (26, 0)
+//      ---------------+----------------
+//      cellar (0, 26) |  park   (26, 26)
+// =====================================================================
+
+export const UNIFIED_GRID_SIZE = 50;
+
+export const DISTRICT_ORIGINS: Record<MapId, GridPoint> = {
+  yard: { x: 0, y: 0 },
+  cellar: { x: 0, y: 26 },
+  park: { x: 26, y: 26 },
+  harbor: { x: 26, y: 0 },
+};
+
+export function localToWorldGrid(mapId: MapId, pt: GridPoint): GridPoint {
+  const origin = DISTRICT_ORIGINS[mapId];
+  return { x: origin.x + pt.x, y: origin.y + pt.y };
+}
+
+export function worldGridToDistrict(gx: number, gy: number): MapId {
+  if (gx < 25) {
+    return gy < 25 ? 'yard' : 'cellar';
+  }
+  return gy >= 25 ? 'park' : 'harbor';
+}
+
+export interface CorridorGate {
+  id: string;
+  name: string;
+  fromMap: MapId;
+  toMap: MapId;
+  orientation: 'horizontal' | 'vertical';
+  /** Center grid coordinates for label & hit-testing */
+  center: GridPoint;
+  /** Exact barrier tiles that become blocked when gate is locked */
+  barrierTiles: GridPoint[];
+  /** Hint shown on hover/click while locked */
+  lockedHint: string;
+  /** Subtitle shown on hover/inspect once unlocked */
+  openSubtitle: string;
+  /** Check whether this corridor gate is open given current progression */
+  isUnlocked: (unlockedMaps: Set<MapId>, unlockedTruths: Set<string>) => boolean;
+}
+
+export interface UnifiedWorldBlueprint {
+  size: number;
+  tiles: TileType[][];
+  baseWalkable: boolean[][];
+  props: IsoProp[];
+  lights: LightSource[];
+  benches: Array<BenchSpot & { mapId: MapId }>;
+  entityPositions: Record<string, GridPoint>;
+  gates: CorridorGate[];
+}
+
+function paintRectSized(
+  tiles: TileType[][],
+  size: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  type: TileType
+) {
+  for (let y = Math.max(0, y0); y <= Math.min(size - 1, y1); y++) {
+    for (let x = Math.max(0, x0); x <= Math.min(size - 1, x1); x++) {
+      tiles[y][x] = type;
+    }
+  }
+}
+
+function buildUnifiedWorldBlueprint(): UnifiedWorldBlueprint {
+  const size = UNIFIED_GRID_SIZE;
+  const tiles: TileType[][] = Array.from({ length: size }, () =>
+    Array.from({ length: size }, () => 'wall' as TileType)
+  );
+
+  // Fill Harbor quadrant & its southern waterfront border with sea water first
+  paintRectSized(tiles, size, 26, 0, 49, 25, 'water');
+
+  const props: IsoProp[] = [];
+  const lights: LightSource[] = [];
+  const benches: Array<BenchSpot & { mapId: MapId }> = [];
+  const entityPositions: Record<string, GridPoint> = {};
+
+  (Object.keys(DISTRICT_BLUEPRINTS) as MapId[]).forEach((mapId) => {
+    const bp = DISTRICT_BLUEPRINTS[mapId];
+    const origin = DISTRICT_ORIGINS[mapId];
+
+    // Copy 24x24 terrain tiles
+    for (let ly = 0; ly < bp.size; ly++) {
+      for (let lx = 0; lx < bp.size; lx++) {
+        tiles[origin.y + ly][origin.x + lx] = bp.tiles[ly][lx];
+      }
+    }
+
+    // Offset props
+    for (const p of bp.props) {
+      props.push({
+        ...p,
+        gx: p.gx + origin.x,
+        gy: p.gy + origin.y,
+      });
+    }
+
+    // Offset lights
+    for (const l of bp.lights) {
+      lights.push({
+        ...l,
+        gx: l.gx + origin.x,
+        gy: l.gy + origin.y,
+      });
+    }
+
+    // Offset rest bench
+    benches.push({
+      ...bp.bench,
+      mapId,
+      gx: bp.bench.gx + origin.x,
+      gy: bp.bench.gy + origin.y,
+    });
+
+    // Offset entity anchors
+    Object.entries(bp.entityPositions).forEach(([eid, pt]) => {
+      entityPositions[eid] = { x: pt.x + origin.x, y: pt.y + origin.y };
+    });
+  });
+
+  // --- Carve 3 Physical Lamp-Lit Connecting Corridors ---
+  // 1) Yard <-> Cellar: South Fogbell Cellar Stairwell (x=8..10, y=19..30)
+  paintRectSized(tiles, size, 8, 19, 10, 30, 'stone');
+  paintRectSized(tiles, size, 8, 22, 10, 26, 'cobble');
+
+  // 2) Cellar <-> Park: East Vaulted Drainage Alley (x=20..29, y=37..39)
+  paintRectSized(tiles, size, 20, 37, 29, 39, 'cobble');
+  paintRectSized(tiles, size, 21, 37, 26, 39, 'grate');
+
+  // 3) Park <-> Harbor: Fogbell Storm-Drain Tunnel to Quay (x=30..32, y=19..36)
+  paintRectSized(tiles, size, 30, 19, 32, 36, 'stone');
+  paintRectSized(tiles, size, 30, 22, 32, 27, 'grate');
+
+  // Corridor flanking gaslamps & lighting accents
+  const corridorProps: IsoProp[] = [
+    { id: 'cor_lamp_yc_1', kind: 'gaslamp', gx: 7, gy: 23, h: 64 },
+    { id: 'cor_lamp_yc_2', kind: 'gaslamp', gx: 11, gy: 25, h: 64 },
+    { id: 'cor_lamp_cp_1', kind: 'gaslamp', gx: 23, gy: 36, h: 64 },
+    { id: 'cor_lamp_cp_2', kind: 'gaslamp', gx: 26, gy: 40, h: 64 },
+    { id: 'cor_lamp_ph_1', kind: 'gaslamp', gx: 29, gy: 23, h: 64 },
+    { id: 'cor_lamp_ph_2', kind: 'gaslamp', gx: 33, gy: 25, h: 64 },
+  ];
+  props.push(...corridorProps);
+
+  lights.push(
+    { id: 'cor_l_yc_1', gx: 7.5, gy: 23.5, radius: 170, color: '#e6a84c', intensity: 0.9, flicker: true },
+    { id: 'cor_l_yc_2', gx: 11.5, gy: 25.5, radius: 170, color: '#dfa148', intensity: 0.85, flicker: true },
+    { id: 'cor_l_cp_1', gx: 23.5, gy: 36.5, radius: 175, color: '#e3a54c', intensity: 0.88, flicker: true },
+    { id: 'cor_l_cp_2', gx: 26.5, gy: 40.5, radius: 175, color: '#d89b45', intensity: 0.85, flicker: true },
+    { id: 'cor_l_ph_1', gx: 29.5, gy: 23.5, radius: 175, color: '#589c8a', intensity: 0.88, flicker: true },
+    { id: 'cor_l_ph_2', gx: 33.5, gy: 25.5, radius: 175, color: '#e6a84c', intensity: 0.88, flicker: true }
+  );
+
+  // Derive base walkable matrix across the entire 50x50 map
+  const baseWalkable: boolean[][] = tiles.map((row) =>
+    row.map((t) => t !== 'wall' && t !== 'water' && t !== 'void')
+  );
+
+  for (const p of props) {
+    if (p.kind === 'puddle') continue;
+    const w = p.w ?? 1;
+    const d = p.d ?? 1;
+    const sx = Math.floor(p.gx);
+    const sy = Math.floor(p.gy);
+    for (let dy = 0; dy < d; dy++) {
+      for (let dx = 0; dx < w; dx++) {
+        const tx = sx + dx;
+        const ty = sy + dy;
+        if (ty >= 0 && ty < size && tx >= 0 && tx < size) {
+          baseWalkable[ty][tx] = false;
+        }
+      }
+    }
+  }
+
+  // Ensure every district spawn & entity anchor is walkable
+  (Object.keys(DISTRICT_BLUEPRINTS) as MapId[]).forEach((mapId) => {
+    const sp = localToWorldGrid(mapId, DISTRICT_BLUEPRINTS[mapId].spawn);
+    if (sp.y >= 0 && sp.y < size && sp.x >= 0 && sp.x < size) {
+      baseWalkable[sp.y][sp.x] = true;
+    }
+  });
+  Object.values(entityPositions).forEach((pt) => {
+    if (pt.y >= 0 && pt.y < size && pt.x >= 0 && pt.x < size) {
+      baseWalkable[pt.y][pt.x] = true;
+    }
+  });
+
+  // Explicitly ensure the 3 corridor paths are clear & walkable
+  for (let y = 19; y <= 30; y++) {
+    for (let x = 8; x <= 10; x++) baseWalkable[y][x] = true;
+  }
+  for (let y = 37; y <= 39; y++) {
+    for (let x = 20; x <= 29; x++) baseWalkable[y][x] = true;
+  }
+  for (let y = 19; y <= 36; y++) {
+    for (let x = 30; x <= 32; x++) baseWalkable[y][x] = true;
+  }
+
+  const gates: CorridorGate[] = [
+    {
+      id: 'gate_yard_cellar',
+      name: '雾钟南街 · 地库铁门',
+      fromMap: 'yard',
+      toMap: 'cellar',
+      orientation: 'horizontal',
+      center: { x: 9, y: 24 },
+      barrierTiles: [
+        { x: 8, y: 24 },
+        { x: 9, y: 24 },
+        { x: 10, y: 24 },
+      ],
+      lockedHint: '未解锁：请先检查旧院路沿的「损毁的脚踏车」触发第一份真相。',
+      openSubtitle: '旧院北巷 ⇄ 无名者地库（步行直通）',
+      isUnlocked: (unlockedMaps, unlockedTruths) =>
+        unlockedMaps.has('cellar') || unlockedTruths.has('TRUTH_0'),
+    },
+    {
+      id: 'gate_cellar_park',
+      name: '地库东侧 · 暗巷铁栅',
+      fromMap: 'cellar',
+      toMap: 'park',
+      orientation: 'vertical',
+      center: { x: 24, y: 38 },
+      barrierTiles: [
+        { x: 24, y: 37 },
+        { x: 24, y: 38 },
+        { x: 24, y: 39 },
+      ],
+      lockedHint: '未解锁：请先在地库与成员交谈或查看黑白电视机，触发「案卷 02」。',
+      openSubtitle: '无名者地库 ⇄ 钟楼公园（步行直通）',
+      isUnlocked: (unlockedMaps, unlockedTruths) =>
+        unlockedMaps.has('park') || unlockedTruths.has('TRUTH_1'),
+    },
+    {
+      id: 'gate_park_harbor',
+      name: '钟楼北渠 · 雾海检修闸',
+      fromMap: 'park',
+      toMap: 'harbor',
+      orientation: 'horizontal',
+      center: { x: 31, y: 24 },
+      barrierTiles: [
+        { x: 30, y: 24 },
+        { x: 31, y: 24 },
+        { x: 32, y: 24 },
+      ],
+      lockedHint: '暗渠封锁：请先破解钟楼公园东侧的「下水道检修闸」开启码头通道。',
+      openSubtitle: '钟楼公园 ⇄ 雾海码头（步行直通）',
+      isUnlocked: (unlockedMaps) => unlockedMaps.has('harbor'),
+    },
+  ];
+
+  return {
+    size,
+    tiles,
+    baseWalkable,
+    props,
+    lights,
+    benches,
+    entityPositions,
+    gates,
+  };
+}
+
+export const UNIFIED_WORLD_BLUEPRINT: UnifiedWorldBlueprint = buildUnifiedWorldBlueprint();
+
+/**
+ * Compute live 50x50 walkability matrix by applying currently locked corridor gate barriers.
+ */
+export function computeUnifiedWalkable(
+  unlockedMaps: Set<MapId>,
+  unlockedTruths: Set<string>
+): boolean[][] {
+  const walkable = UNIFIED_WORLD_BLUEPRINT.baseWalkable.map((row) => [...row]);
+  for (const gate of UNIFIED_WORLD_BLUEPRINT.gates) {
+    if (!gate.isUnlocked(unlockedMaps, unlockedTruths)) {
+      for (const bt of gate.barrierTiles) {
+        if (walkable[bt.y]?.[bt.x] !== undefined) {
+          walkable[bt.y][bt.x] = false;
+        }
+      }
+    }
+  }
+  return walkable;
+}
+

@@ -596,6 +596,60 @@ export function getActiveEntitiesForMap(
   return result;
 }
 
+/**
+ * Collect ALL non-portal entities across all 4 districts simultaneously for the unified 50x50 open world.
+ * Each entity reports its currently active district (`activeMap`) and local schedule coordinates
+ * so the renderer can project it onto the unified 50x50 isometric grid.
+ */
+export function getAllUnifiedWorldEntities(
+  allMaps: Record<MapId, { entities: MapEntityDef[] }>,
+  phaseId: TimePhaseId,
+  unlockedMaps: Set<MapId>
+): Array<{
+  def: MapEntityDef;
+  homeMap: MapId;
+  activeMap: MapId;
+  scheduledPos?: GridPoint;
+  patrolPos?: GridPoint;
+  scheduleNote?: string;
+  isVisiting: boolean;
+}> {
+  const result: Array<{
+    def: MapEntityDef;
+    homeMap: MapId;
+    activeMap: MapId;
+    scheduledPos?: GridPoint;
+    patrolPos?: GridPoint;
+    scheduleNote?: string;
+    isVisiting: boolean;
+  }> = [];
+
+  (Object.keys(allMaps) as MapId[]).forEach((mId) => {
+    allMaps[mId].entities.forEach((def) => {
+      // On the unified map, district portals are replaced by real walkable corridors & iron gates
+      if (def.kind === 'portal') return;
+
+      if (def.kind !== 'npc' || def.id === 'ent_yard_friend_phone') {
+        result.push({ def, homeMap: mId, activeMap: mId, isVisiting: false });
+        return;
+      }
+
+      const resolved = resolveEntityScheduleSlot(def.id, mId, phaseId, unlockedMaps);
+      result.push({
+        def,
+        homeMap: mId,
+        activeMap: resolved.activeMap,
+        scheduledPos: resolved.pos,
+        patrolPos: resolved.patrolPos,
+        scheduleNote: resolved.statusNote,
+        isVisiting: resolved.isVisiting,
+      });
+    });
+  });
+
+  return result;
+}
+
 const DISTRICT_SHORT_NAMES: Record<MapId, string> = {
   yard: '旧院北巷',
   cellar: '无名者地库',
