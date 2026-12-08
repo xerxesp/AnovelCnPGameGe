@@ -203,18 +203,27 @@ export const TasksModal: React.FC<TasksModalProps> = ({
   );
 
   const activeBranchQuests = BRANCH_QUESTS.filter((q) => verifiedTargetIds.has(q.triggerTargetId));
-  const verifiedCoreCount = CORE_TRUTH_NODES.filter(
+  const unlockedCoreNodes = CORE_TRUTH_NODES.filter((n) => unlockedTruths.has(n.id));
+  const verifiedCoreCount = unlockedCoreNodes.filter(
     (n) => truthDrafts[n.id]?.status === 'verified'
   ).length;
   const unlockedExpandedNodes = TRUTH_NODES.filter(
     (n) => n.kind !== 'core' && unlockedTruths.has(n.id)
   );
-  const consistentLinks = Object.values(relationDrafts).filter((r) => r.status === 'consistent').length;
+  const visibleLinkCount = RELATION_LINKS.filter(
+    (l) => unlockedTruths.has(l.from) && unlockedTruths.has(l.to)
+  ).length;
+  const consistentLinks = RELATION_LINKS.filter(
+    (l) =>
+      unlockedTruths.has(l.from) &&
+      unlockedTruths.has(l.to) &&
+      relationDrafts[l.id]?.status === 'consistent'
+  ).length;
 
   return (
     <ModalShell
       title="任务日志与分歧追踪"
-      subtitle={`当前区划：${CRPG_MAPS[currentMap].name} · 核心真相 ${verifiedCoreCount}/4 · 交叉扩展 ${unlockedExpandedNodes.length} 项 · 闭环关联 ${consistentLinks}/${RELATION_LINKS.length}`}
+      subtitle={`当前区划：${CRPG_MAPS[currentMap].name} · 已录核心 ${verifiedCoreCount}/${unlockedCoreNodes.length} · 交叉扩展 ${unlockedExpandedNodes.length} 项 · 闭环关联 ${consistentLinks}/${visibleLinkCount}`}
       onClose={onClose}
     >
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -283,38 +292,39 @@ export const TasksModal: React.FC<TasksModalProps> = ({
         <div className="border border-[#8c8374] bg-[#f3ede0] p-4 flex flex-col justify-between gap-4">
           <div className="space-y-3">
             <div className="text-xs font-mono-num text-[#686257]">主线调查总览</div>
-            <h3 className="text-base font-bold text-[#24221d]">四份核心真相与资料进度</h3>
+            <h3 className="text-base font-bold text-[#24221d]">已记入图谱的核心真相</h3>
 
             <div className="space-y-1.5">
-              {CORE_TRUTH_NODES.map((node) => {
-                const unlocked = unlockedTruths.has(node.id);
-                const draft = truthDrafts[node.id];
-                const target = node.targets.find((t) => t.id === draft.verifiedTargetId);
-                return (
-                  <div
-                    key={node.id}
-                    className={`px-3 py-2 border text-xs flex items-center justify-between gap-2 ${
-                      draft.status === 'verified'
-                        ? 'bg-[#e6f0e9] border-[#2b5941] text-[#1b3d2b]'
-                        : unlocked
-                        ? 'bg-[#fbf6ea] border-[#5c5345] text-[#191714]'
-                        : 'bg-[#e5ddc9] border-[#c4baa7] text-[#7a7263]'
-                    }`}
-                  >
-                    <div>
-                      <span className="font-mono-num mr-1.5">{node.caseCode}</span>
-                      <span className="font-semibold">{node.title}</span>
+              {unlockedCoreNodes.length === 0 ? (
+                <div className="p-3 border border-dashed border-[#a59b89] bg-[#ebe4d5] text-xs text-[#5d564b] leading-relaxed">
+                  尚未触发任何核心案卷。请先在院落勘查损毁的脚踏车，触发后将自动记入真相图谱。
+                </div>
+              ) : (
+                unlockedCoreNodes.map((node) => {
+                  const draft = truthDrafts[node.id];
+                  const target = node.targets.find((t) => t.id === draft.verifiedTargetId);
+                  return (
+                    <div
+                      key={node.id}
+                      className={`px-3 py-2 border text-xs flex items-center justify-between gap-2 ${
+                        draft.status === 'verified'
+                          ? 'bg-[#e6f0e9] border-[#2b5941] text-[#1b3d2b]'
+                          : 'bg-[#fbf6ea] border-[#5c5345] text-[#191714]'
+                      }`}
+                    >
+                      <div>
+                        <span className="font-mono-num mr-1.5">{node.caseCode}</span>
+                        <span className="font-semibold">{node.title}</span>
+                      </div>
+                      <span className="text-[11px] shrink-0">
+                        {draft.status === 'verified' && target
+                          ? `已核验：${target.label}`
+                          : '推演中'}
+                      </span>
                     </div>
-                    <span className="text-[11px] shrink-0">
-                      {draft.status === 'verified' && target
-                        ? `已核验：${target.label}`
-                        : unlocked
-                        ? '推演中'
-                        : '未触发'}
-                    </span>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
 
               {unlockedExpandedNodes.length > 0 && (
                 <div className="pt-2 space-y-1.5">

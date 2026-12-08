@@ -458,11 +458,11 @@ export default function App() {
         const next = new Set(prev);
         next.add(tid);
         const tDef = TRUTH_MAP[tid];
-        showNotice(`触发新真相节点：${tDef.caseCode} · ${tDef.title}`);
+        showNotice(`核心案卷已记入真相图谱：${tDef.caseCode} · ${tDef.title}`);
         appendChronicle({
           kind: 'branch',
-          text: `新真相节点已展开：${tDef.caseCode}「${tDef.title}」`,
-          detail: '请在地图中继续搜集资料或询问人物以获取线索，随后在「真相图谱」中填入线索并锁定分歧。',
+          text: `核心案卷已记入真相图谱：${tDef.caseCode}「${tDef.title}」`,
+          detail: '已在「真相图谱」新增对应案卷。请继续在地图中搜集线索并填入图谱核验。',
         });
         return next;
       });
