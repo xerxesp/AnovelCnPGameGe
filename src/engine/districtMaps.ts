@@ -31,6 +31,10 @@ export type PropKind =
   | 'ship_cabin'
   | 'iron_gate'
   | 'phone_booth'
+  | 'printing_press'
+  | 'notice_board'
+  | 'fountain'
+  | 'bollard'
   | 'puddle';
 
 export interface IsoProp {
@@ -179,9 +183,10 @@ function buildYardDistrict(): DistrictGridBlueprint {
     { id: 'y_lamp_1', kind: 'gaslamp', gx: 7, gy: 11, h: 66 },
     { id: 'y_lamp_2', kind: 'gaslamp', gx: 15, gy: 13, h: 66 },
     { id: 'y_lamp_3', kind: 'gaslamp', gx: 18, gy: 18, h: 66 },
-    // Autumn trees & crates
+    // Autumn trees, crow bulletin board & crates
     { id: 'y_tree_1', kind: 'tree', gx: 18, gy: 6, h: 74 },
     { id: 'y_tree_2', kind: 'tree', gx: 4, gy: 12, h: 68 },
+    { id: 'y_notice_1', kind: 'notice_board', gx: 14, gy: 8, h: 52 },
     { id: 'y_crate_1', kind: 'crate', gx: 15, gy: 6, h: 20 },
     { id: 'y_crate_2', kind: 'crate', gx: 16, gy: 6, h: 24 },
     // Stone rest bench
@@ -258,10 +263,12 @@ function buildCellarDistrict(): DistrictGridBlueprint {
     { id: 'c_pil_4', kind: 'pillar', gx: 16, gy: 15, h: 74, wallColor: '#4c3a35' },
     // Long wooden conference table in center
     { id: 'c_table_1', kind: 'table', gx: 11, gy: 11, w: 3, d: 2, h: 20, wallColor: '#4c3829' },
-    // Archive crates & printing paper stacks
+    // Archive crates, subterranean letterpress printing presses & paper stacks
     { id: 'c_crate_1', kind: 'crate', gx: 5, gy: 16, h: 24 },
     { id: 'c_crate_2', kind: 'crate', gx: 6, gy: 17, h: 18 },
     { id: 'c_crate_3', kind: 'crate', gx: 18, gy: 6, h: 24 },
+    { id: 'c_press_1', kind: 'printing_press', gx: 17, gy: 17, h: 48 },
+    { id: 'c_press_2', kind: 'printing_press', gx: 5, gy: 18, h: 46 },
     // Hanging warm cellar lamps mounted on posts
     { id: 'c_lamp_1', kind: 'gaslamp', gx: 10, gy: 10, h: 58 },
     { id: 'c_lamp_2', kind: 'gaslamp', gx: 15, gy: 13, h: 58 },
@@ -348,6 +355,9 @@ function buildParkDistrict(): DistrictGridBlueprint {
     { id: 'p_lamp_2', kind: 'gaslamp', gx: 15, gy: 9, h: 68 },
     { id: 'p_lamp_3', kind: 'gaslamp', gx: 8, gy: 15, h: 68 },
     { id: 'p_lamp_4', kind: 'gaslamp', gx: 16, gy: 14, h: 68 },
+    // Gothic lion fountain & neighborhood notice board
+    { id: 'p_fountain_1', kind: 'fountain', gx: 15, gy: 6, h: 52 },
+    { id: 'p_notice_1', kind: 'notice_board', gx: 6, gy: 9, h: 52 },
     // Stone bench overlooking plaza
     { id: 'p_bench', kind: 'bench', gx: 7, gy: 11, h: 14, label: '公园石凳（静候）' },
     // Rain puddles
@@ -429,6 +439,10 @@ function buildHarborDistrict(): DistrictGridBlueprint {
     { id: 'h_lamp_1', kind: 'gaslamp', gx: 8, gy: 10, h: 64 },
     { id: 'h_lamp_2', kind: 'gaslamp', gx: 14, gy: 10, h: 58 },
     { id: 'h_lamp_3', kind: 'gaslamp', gx: 18, gy: 15, h: 58 },
+    // Cast-iron mooring bollards, coiled hawser rope & rusted ship anchors
+    { id: 'h_bollard_1', kind: 'bollard', gx: 9, gy: 14, h: 34 },
+    { id: 'h_bollard_2', kind: 'bollard', gx: 12, gy: 9, h: 34 },
+    { id: 'h_bollard_3', kind: 'bollard', gx: 19, gy: 17, h: 36 },
     // Quay bollard rest bench
     { id: 'h_bench', kind: 'bench', gx: 6, gy: 14, h: 14, label: '堤岸木凳（静候）' },
     { id: 'h_puddle_1', kind: 'puddle', gx: 6, gy: 11 },

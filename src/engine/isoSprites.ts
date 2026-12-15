@@ -11,12 +11,20 @@ import buildingsSheetUrl from '../assets/images/iso_buildings_atlas_179661965293
 import propsASheetUrl from '../assets/images/iso_props_atlas_a_1796619653473.jpg';
 import propsBSheetUrl from '../assets/images/iso_props_atlas_b_1796619655150.jpg';
 import sceneDetailsAtlasUrl from '../assets/images/iso_scene_details_atlas_1797332634157.jpg';
+import itemsCellarAtlasUrl from '../assets/images/iso_items_cellar_atlas_1797345557097.jpg';
+import itemsParkYardAtlasUrl from '../assets/images/iso_items_park_yard_atlas_1797345535899.jpg';
+import itemsHarborAtlasUrl from '../assets/images/iso_items_harbor_atlas_1797345534484.jpg';
 import walkProtagonistSheetUrl from '../assets/images/walk_sheet_protagonist_1797330245466.jpg';
 import walkProtagonistBackSheetUrl from '../assets/images/walk_protagonist_back_1797332633343.jpg';
 import walkFriendJudgeSheetUrl from '../assets/images/walk_sheet_friend_judge_1797330244806.jpg';
 import walkPhdBloggerSheetUrl from '../assets/images/walk_sheet_phd_blogger_1797330246993.jpg';
 import walkNeighborAstroSheetUrl from '../assets/images/walk_sheet_neighbor_astro_1797330249033.jpg';
 import walkStreamerCaptainSheetUrl from '../assets/images/walk_sheet_streamer_captain_1797330258051.jpg';
+import {
+  buildRiggedCharacterSprite,
+  type CharacterRigSpec,
+  type RiggedCharacterSprite,
+} from './spriteAnimator';
 
 export type CharacterSpriteKey =
   | 'char_protagonist'
@@ -28,6 +36,8 @@ export type CharacterSpriteKey =
   | 'char_streamer'
   | 'char_captain'
   | 'char_blogger';
+
+export type RiggedCharacterKey = CharacterSpriteKey | 'char_protagonist_back';
 
 export type IsoSpriteKey =
   // Characters (9 full cast)
@@ -51,7 +61,20 @@ export type IsoSpriteKey =
   | 'prop_archway_gate'
   | 'prop_dossier_stack'
   | 'prop_brick_wall'
-  | 'prop_lion_fountain';
+  | 'prop_lion_fountain'
+  // Bespoke District & Interactive Story Items (12)
+  | 'prop_brick_pillar'
+  | 'prop_printing_press'
+  | 'prop_filing_cabinet'
+  | 'prop_typewriter_desk'
+  | 'prop_newsstand'
+  | 'prop_crime_scene'
+  | 'prop_notice_board'
+  | 'prop_gate_post'
+  | 'prop_shortwave_radio'
+  | 'prop_smuggler_ledger'
+  | 'prop_secret_strongbox'
+  | 'prop_bollard_anchor';
 
 export interface ProcessedSprite {
   canvas: HTMLCanvasElement;
@@ -177,6 +200,39 @@ const SHEET_SPECS: SheetSpec[] = [
       { key: 'prop_lion_fountain', col: 1, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 90 },
     ],
   },
+  {
+    url: itemsCellarAtlasUrl,
+    cols: 2,
+    rows: 2,
+    cells: [
+      { key: 'prop_brick_pillar', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 45 },
+      { key: 'prop_printing_press', col: 1, row: 0, defaultFacing: 1, removeAllInteriorWhite: true },
+      { key: 'prop_filing_cabinet', col: 0, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 60 },
+      { key: 'prop_typewriter_desk', col: 1, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 70 },
+    ],
+  },
+  {
+    url: itemsParkYardAtlasUrl,
+    cols: 2,
+    rows: 2,
+    cells: [
+      { key: 'prop_newsstand', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 75 },
+      { key: 'prop_crime_scene', col: 1, row: 0, defaultFacing: 1, removeAllInteriorWhite: true },
+      { key: 'prop_notice_board', col: 0, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 80 },
+      { key: 'prop_gate_post', col: 1, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 45 },
+    ],
+  },
+  {
+    url: itemsHarborAtlasUrl,
+    cols: 2,
+    rows: 2,
+    cells: [
+      { key: 'prop_shortwave_radio', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 75 },
+      { key: 'prop_smuggler_ledger', col: 1, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 90 },
+      { key: 'prop_secret_strongbox', col: 0, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 90 },
+      { key: 'prop_bollard_anchor', col: 1, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 45 },
+    ],
+  },
 ];
 
 const WALK_SHEET_SPECS: WalkSheetSpec[] = [
@@ -237,9 +293,134 @@ const BACK_WALK_SHEET_SPECS: WalkSheetSpec[] = [
   },
 ];
 
+const CHARACTER_RIG_SPECS: Record<RiggedCharacterKey, CharacterRigSpec> = {
+  char_protagonist: {
+    legCutY: 0.78,
+    legCutYRight: 0.75,
+    legBandX: [0, 1],
+    hipCenterX: 0.44,
+    hipSpacingRatio: 0.068,
+    hipHeightRatio: 0.27,
+    trouserColor: '#4a3e31',
+    trouserShadow: '#322920',
+    bootColor: '#2a1f18',
+    coatShear: 0.055,
+  },
+  char_protagonist_back: {
+    legCutY: 0.675,
+    legCutYRight: 0.706,
+    legBandX: [0, 1],
+    hipCenterX: 0.51,
+    hipSpacingRatio: 0.072,
+    hipHeightRatio: 0.33,
+    trouserColor: '#463c30',
+    trouserShadow: '#2f271f',
+    bootColor: '#2f2219',
+    coatShear: 0.055,
+  },
+  char_friend: {
+    legCutY: 0.735,
+    legCutYRight: 0.705,
+    legBandX: [0, 1],
+    hipCenterX: 0.5,
+    hipSpacingRatio: 0.072,
+    hipHeightRatio: 0.3,
+    trouserColor: '#3b4248',
+    trouserShadow: '#262b30',
+    bootColor: '#1a1c1e',
+    coatShear: 0.048,
+  },
+  char_judge: {
+    legCutY: 0.77,
+    legBandX: [0.34, 1],
+    fullCutBelowY: 0.86,
+    hipCenterX: 0.57,
+    hipSpacingRatio: 0.064,
+    hipHeightRatio: 0.26,
+    trouserColor: '#2f3742',
+    trouserShadow: '#1f242c',
+    bootColor: '#18191b',
+    coatShear: 0.036,
+  },
+  char_phd: {
+    legCutY: 0.59,
+    legBandX: [0, 1],
+    hipCenterX: 0.56,
+    hipSpacingRatio: 0.072,
+    hipHeightRatio: 0.43,
+    trouserColor: '#4d4534',
+    trouserShadow: '#342e22',
+    bootColor: '#3d2c1e',
+    coatShear: 0.03,
+  },
+  char_neighbor: {
+    legCutY: 0.56,
+    legBandX: [0, 1],
+    hipCenterX: 0.5,
+    hipSpacingRatio: 0.075,
+    hipHeightRatio: 0.45,
+    trouserColor: '#545042',
+    trouserShadow: '#3a372d',
+    bootColor: '#26221e',
+    coatShear: 0.024,
+  },
+  char_astro: {
+    legCutY: 0.63,
+    legBandX: [0.33, 0.65],
+    fullCutBelowY: 0.85,
+    hipCenterX: 0.5,
+    hipSpacingRatio: 0.072,
+    hipHeightRatio: 0.37,
+    trouserColor: '#313842',
+    trouserShadow: '#1f242c',
+    bootColor: '#16171a',
+    tallBoots: true,
+    coatShear: 0.072,
+  },
+  char_streamer: {
+    legCutY: 0.62,
+    legBandX: [0, 1],
+    hipCenterX: 0.37,
+    hipSpacingRatio: 0.074,
+    hipHeightRatio: 0.4,
+    trouserColor: '#3d4c59',
+    trouserShadow: '#29343e',
+    bootColor: '#6e2c26',
+    bootAccent: '#e2d8c5',
+    legWidthScale: 0.94,
+    coatShear: 0.032,
+  },
+  char_captain: {
+    legCutY: 0.69,
+    legBandX: [0.4, 1],
+    fullCutBelowY: 0.81,
+    hipCenterX: 0.62,
+    hipSpacingRatio: 0.075,
+    hipHeightRatio: 0.34,
+    trouserColor: '#5b4d3b',
+    trouserShadow: '#3e3427',
+    bootColor: '#171a1e',
+    tallBoots: true,
+    legWidthScale: 1.08,
+    coatShear: 0.042,
+  },
+  char_blogger: {
+    legCutY: 0.76,
+    legBandX: [0, 1],
+    hipCenterX: 0.43,
+    hipSpacingRatio: 0.07,
+    hipHeightRatio: 0.27,
+    trouserColor: '#35393e',
+    trouserShadow: '#222529',
+    bootColor: '#17181a',
+    coatShear: 0.052,
+  },
+};
+
 const spriteCache: Partial<Record<IsoSpriteKey, ProcessedSprite>> = {};
 const walkSpriteCache: Partial<Record<CharacterSpriteKey, ProcessedSprite[]>> = {};
 const backWalkSpriteCache: Partial<Record<CharacterSpriteKey, ProcessedSprite[]>> = {};
+const riggedCharacterCache: Partial<Record<RiggedCharacterKey, RiggedCharacterSprite>> = {};
 let loadingStarted = false;
 const listeners = new Set<() => void>();
 
@@ -518,6 +699,13 @@ export function ensureIsoSpritesLoaded(onUpdate?: () => void): void {
         });
         if (processed) {
           spriteCache[cell.key] = processed;
+          const rigSpec = CHARACTER_RIG_SPECS[cell.key as RiggedCharacterKey];
+          if (rigSpec) {
+            riggedCharacterCache[cell.key as RiggedCharacterKey] = buildRiggedCharacterSprite(
+              processed,
+              rigSpec
+            );
+          }
         }
       }
       listeners.forEach((fn) => fn());
@@ -583,6 +771,13 @@ export function ensureIsoSpritesLoaded(onUpdate?: () => void): void {
               ? entry.frameOrder.map((idx) => extracted[idx])
               : extracted;
           backWalkSpriteCache[entry.key] = ordered;
+
+          if (entry.key === 'char_protagonist') {
+            riggedCharacterCache.char_protagonist_back = buildRiggedCharacterSprite(
+              ordered[0],
+              CHARACTER_RIG_SPECS.char_protagonist_back
+            );
+          }
         }
       }
       listeners.forEach((fn) => fn());
@@ -601,6 +796,10 @@ export function getIsoWalkFrames(key: IsoSpriteKey): ProcessedSprite[] | null {
 
 export function getIsoBackWalkFrames(key: IsoSpriteKey): ProcessedSprite[] | null {
   return backWalkSpriteCache[key as CharacterSpriteKey] ?? null;
+}
+
+export function getRiggedCharacter(key: RiggedCharacterKey): RiggedCharacterSprite | null {
+  return riggedCharacterCache[key] ?? null;
 }
 
 /**
@@ -633,10 +832,27 @@ export function resolveEntitySpriteKey(entityId: string): IsoSpriteKey | null {
     case 'ent_yard_bike':
       return 'prop_bike';
     case 'ent_cel_tv':
-    case 'ent_harbor_radio':
       return 'prop_tv_radio';
+    case 'ent_harbor_radio':
+      return 'prop_shortwave_radio';
+    case 'ent_park_statue':
+      return 'prop_crime_scene';
     case 'ent_park_sewer':
       return 'prop_sewer_gate';
+
+    // Bespoke Archival Dossier Stations (each district has its own physical prop!)
+    case 'ent_yard_dossier':
+      return 'prop_dossier_stack';
+    case 'ent_cel_minutes':
+      return 'prop_typewriter_desk';
+    case 'ent_cel_logbook':
+      return 'prop_filing_cabinet';
+    case 'ent_park_press':
+      return 'prop_newsstand';
+    case 'ent_harbor_ledger':
+      return 'prop_smuggler_ledger';
+    case 'ent_harbor_secret_doc':
+      return 'prop_secret_strongbox';
 
     default:
       return null;
