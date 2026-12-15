@@ -1,17 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  BookOpen,
-  ClipboardList,
-  Compass,
   FileJson,
-  FileSearch,
-  GitBranch,
-  LogOut,
+  Play,
   Save,
-  ShoppingBag,
-  Sliders,
-  Sparkles,
-  Users,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -46,9 +37,12 @@ import {
   type MapId,
   type TraitId,
 } from './data/crpgWorld';
+import { AudioSettingsModal } from './components/AudioSettingsModal';
 import { CanvasIsoWorld } from './components/CanvasIsoWorld';
 import { ChroniclePanel, type ChronicleEntry } from './components/ChroniclePanel';
 import { ConfigStudioModal } from './components/ConfigStudioModal';
+import { CrpgCaseTracker, CrpgHudDock } from './components/CrpgHudDock';
+import { CrpgFogbellIcon } from './components/CrpgIcons';
 import { DossierInspectorModal } from './components/DossierInspectorModal';
 import { TruthCanvasModal } from './components/TruthCanvasModal';
 import { WorldMapModal } from './components/WorldMapModal';
@@ -113,15 +107,18 @@ import {
   TasksModal,
 } from './components/Modals';
 import {
+  getAudioSettings,
   playClick,
   playDiceRoll,
   playErrorTone,
   playFogbellChime,
   playPaperRustle,
   playStampVerify,
+  resetAudioSettings,
   setAmbienceEnabled,
-  setAudioMuted,
   updateAmbienceWeather,
+  updateAudioSettings,
+  type AudioSettings,
 } from './utils/sound';
 
 // Hydrate any saved custom JSON content config before initial drafts/state are created
@@ -138,7 +135,8 @@ type ActiveWindow =
   | 'clue-shop'
   | 'saves'
   | 'sewer-puzzle'
-  | 'config-studio';
+  | 'config-studio'
+  | 'audio-settings';
 
 function createInitialTruthDrafts(): Record<TruthId, TruthDraftState> {
   const rec = {} as Record<TruthId, TruthDraftState>;
@@ -239,7 +237,8 @@ export default function App() {
   const [inspectDossierId, setInspectDossierId] = useState<string | null>(null);
   const [noticeText, setNoticeText] = useState('');
   const [sealedEnding, setSealedEnding] = useState<SynthesizedEnding | null>(null);
-  const [audioMuted, setAudioMutedState] = useState(false);
+  const [audioSettings, setAudioSettings] = useState<AudioSettings>(() => getAudioSettings());
+  const audioMuted = audioSettings.muted;
   const [saveSlots, setSaveSlots] = useState<Record<SaveSlotId, SavedCrpgSnapshot | null>>(() =>
     readAllSaveSlots()
   );
@@ -329,18 +328,25 @@ export default function App() {
     [day, minutes, unlockedMaps, showNotice, appendChronicle]
   );
 
-  const handleToggleAudioMute = useCallback(() => {
-    setAudioMutedState((prev) => {
-      const nextMuted = !prev;
-      setAudioMuted(nextMuted);
-      if (!nextMuted) {
+  const handleUpdateAudioSettings = useCallback(
+    (patch: Partial<AudioSettings>) => {
+      const next = updateAudioSettings(patch);
+      setAudioSettings(next);
+      if (!next.muted && started) {
         setAmbienceEnabled(true, getTimePhase(minutes).rainIntensity);
-        playClick(540);
       }
-      showNotice(nextMuted ? '已静音（关闭夜雨声景与音效）' : '已开启雾钟夜雨声景与音效');
-      return nextMuted;
-    });
-  }, [minutes, showNotice]);
+    },
+    [minutes, started]
+  );
+
+  const handleResetAudioSettings = useCallback(() => {
+    const next = resetAudioSettings();
+    setAudioSettings(next);
+    if (started) {
+      setAmbienceEnabled(true, getTimePhase(minutes).rainIntensity);
+    }
+    showNotice('已恢复默认音频混音设置（80% / 80% / 80%）');
+  }, [minutes, started, showNotice]);
 
   const applyFactionShifts = useCallback((shifts: Partial<FactionStandingRecord>) => {
     setFactions((prev) => {
@@ -352,7 +358,6 @@ export default function App() {
     });
   }, []);
 
-  const timeString = useMemo(() => formatNocturnalClock(day, minutes).fullLabel, [day, minutes]);
   const timePhase = useMemo(() => getTimePhase(minutes).id, [minutes]);
 
   const verifiedTargetIds = useMemo(
@@ -750,19 +755,15 @@ export default function App() {
       setActiveEntityId(null);
       setChronicleOpen(false);
       setStarted(true);
-      if (!audioMuted) {
-        setAmbienceEnabled(true, getTimePhase(snap.minutes ?? 1140).rainIntensity);
-      }
+      setAmbienceEnabled(true, getTimePhase(snap.minutes ?? 1140).rainIntensity);
       showNotice(label);
     },
-    [audioMuted, showNotice]
+    [showNotice]
   );
 
   const startNewGame = () => {
     playClick(600);
-    if (!audioMuted) {
-      setAmbienceEnabled(true, getTimePhase(1140).rainIntensity);
-    }
+    setAmbienceEnabled(true, getTimePhase(1140).rainIntensity);
     setStarted(true);
     setSealedEnding(null);
     setActiveWindow(null);
@@ -1526,11 +1527,13 @@ export default function App() {
     showNotice('已恢复雾钟档案出厂默认配置');
   }, [reconcileStateAfterConfigChange, showNotice]);
 
-  // Escape closes active modal or contextual dialogue drawer; M toggles Truth Canvas
+  // Escape closes active modal or contextual dialogue drawer; CRPG hotkeys M/D/C/J/B/N/L
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
       if (e.key === 'Escape') {
         if (activeWindow) {
           setActiveWindow(null);
@@ -1539,11 +1542,31 @@ export default function App() {
           setActiveDialogueId(null);
           setActiveEntityId(null);
         }
-      } else if (e.key.toLowerCase() === 'm' && started && !sealedEnding) {
+        return;
+      }
+
+      if (!started || sealedEnding || activeWindow === 'config-studio') return;
+
+      const key = e.key.toLowerCase();
+      const windowShortcuts: Record<string, ActiveWindow> = {
+        m: 'canvas',
+        d: 'dossiers',
+        c: 'character',
+        j: 'tasks',
+        b: 'clue-shop',
+        n: 'dictionary',
+      };
+
+      if (windowShortcuts[key]) {
         e.preventDefault();
-        playClick(600);
+        playClick(560);
         setChronicleOpen(false);
-        setActiveWindow((prev) => (prev === 'canvas' ? null : 'canvas'));
+        const target = windowShortcuts[key];
+        setActiveWindow((prev) => (prev === target ? null : target));
+      } else if (key === 'l' && !activeWindow) {
+        e.preventDefault();
+        playClick(480);
+        setChronicleOpen((v) => !v);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -1551,94 +1574,147 @@ export default function App() {
   }, [activeWindow, chronicleOpen, activeDialogueId, started, sealedEnding]);
 
   const activeNode = activeDialogueId ? DIALOGUE_NODES[activeDialogueId] ?? null : null;
+  const recordedCoreCount = CORE_TRUTH_NODES.filter((n) => unlockedTruths.has(n.id)).length;
+  const verifiedCoreCount = CORE_TRUTH_NODES.filter(
+    (n) => truthDrafts[n.id]?.status === 'verified'
+  ).length;
+  const activeQuestMaps = useMemo(
+    () =>
+      new Set<MapId>(
+        activeBranchQuests
+          .filter((q) => !completedBranchKeys.has(q.completeByKey))
+          .map((q) => q.targetMap)
+      ),
+    [activeBranchQuests, completedBranchKeys]
+  );
 
   return (
-    <div className="w-screen h-screen bg-[#14120f] flex flex-col overflow-hidden">
-      {/* Top Bar Contract (1940s Printmaking Collage): 1-line Brand — 4 Single-Line District Links — 1 Primary Action */}
-      <header className="shrink-0 h-13 bg-[#191714] border-b-2 border-[#8c2e26] px-5 flex items-center justify-between gap-8 text-[#e4dac3]">
-        {/* Zone 1: Single-line Wordmark */}
-        <span className="font-display italic text-xl font-bold text-[#f1e7d2] whitespace-nowrap shrink-0 tracking-wide">
-          无名者：雾钟档案
-        </span>
+    <div className="w-screen h-screen bg-[#14120f] relative overflow-hidden">
+      {/* Edge-to-Edge Full-Viewport 2.5D CRPG World + Diegetic Corner HUDs & Contextual Dialogue Drawer */}
+      <CanvasIsoWorld
+        mapId={currentMap}
+        unlockedMaps={unlockedMaps}
+        unlockedTruths={unlockedTruths}
+        activeQuestMaps={activeQuestMaps}
+        teleportNonce={teleportNonce}
+        playerGridPos={playerPos}
+        onSyncPlayerPos={setPlayerPos}
+        onDistrictZoneChange={handleDistrictZoneChange}
+        onTravelToMap={travelToMap}
+        onLockedGateInteract={handleLockedGateInteract}
+        onInteractEntity={handleInteractEntity}
+        onWaitNextPhase={handleWaitNextPhase}
+        onOpenWorldMap={() => {
+          playClick(540);
+          setChronicleOpen(false);
+          setActiveWindow('world-map');
+        }}
+        day={day}
+        minutes={minutes}
+        collectedDossiers={collectedDossiers}
+        extractedPassages={extractedPassages}
+        interactedEntities={interactedEntities}
+        verifiedTargetIds={verifiedTargetIds}
+        completedBranchKeys={completedBranchKeys}
+        activeEntityId={activeEntityId}
+        npcAttitudes={npcAttitudes}
+        controlsDisabled={!started || Boolean(activeWindow) || Boolean(sealedEnding)}
+      />
 
-        {/* Zone 2: 4 Clean Single-Line District Navigation Links */}
-        <nav aria-label="雾钟镇街区切换" className="hidden md:flex items-center gap-6">
-          {MAP_ORDER.map((mid) => {
-            const def = CRPG_MAPS[mid];
-            const active = currentMap === mid;
-            const unlocked = unlockedMaps.has(mid);
-            const hasActiveQuestHere = activeBranchQuests.some(
-              (q) => q.targetMap === mid && !completedBranchKeys.has(q.completeByKey)
-            );
-            return (
-              <button
-                key={mid}
-                type="button"
-                onClick={() => travelToMap(mid)}
-                className={`py-1 text-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 border-b-2 ${
-                  active
-                    ? 'text-[#f1e7d2] border-[#c59b45] font-bold'
-                    : unlocked
-                    ? 'text-[#c2b8a3] border-transparent hover:text-[#f1e7d2] hover:border-[#8c2e26]'
-                    : 'text-[#6c655a] border-transparent hover:text-[#a89e8c]'
-                }`}
-              >
-                <Compass className="w-3.5 h-3.5 shrink-0 opacity-85" />
-                <span>{def.name.split('与')[0]}</span>
-                {hasActiveQuestHere && <Sparkles className="w-3 h-3 text-[#c59b45] shrink-0" />}
-              </button>
-            );
-          })}
-        </nav>
+        {/* Top-Right Diegetic CRPG Active Case & Objective Tracker */}
+        <CrpgCaseTracker
+          visible={started && !sealedEnding && !chronicleOpen && !activeNode}
+          activeBranchQuests={activeBranchQuests}
+          completedBranchKeys={completedBranchKeys}
+          recordedCoreCount={recordedCoreCount}
+          verifiedCoreCount={verifiedCoreCount}
+          pendingDossierPassages={pendingDossierPassages}
+          onJumpToMap={travelToMap}
+          onOpenTasks={() => {
+            playClick(520);
+            setActiveWindow('tasks');
+          }}
+          onOpenCanvas={() => {
+            playClick(620);
+            setChronicleOpen(false);
+            setActiveWindow('canvas');
+          }}
+          onOpenDossiers={() => {
+            playClick(520);
+            setChronicleOpen(false);
+            setActiveWindow('dossiers');
+          }}
+        />
 
-        {/* Zone 3: Single Primary Action */}
-        <div className="flex items-center shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              playClick(640);
+        {/* Bottom Authentic CRPG HUD: Left Portrait & Traits Plaque + Right Engraved Icon Action Dock */}
+        {started && !sealedEnding && (
+          <CrpgHudDock
+            coins={coins}
+            collectedCluesCount={collectedClues.size}
+            collectedDossiersCount={collectedDossiers.size}
+            pendingDossierPassages={pendingDossierPassages}
+            unverifiedCanvasCount={unverifiedCanvasCount}
+            uncompletedBranchCount={uncompletedBranchCount}
+            traitPoints={traitPoints}
+            effectiveTraits={traitSummary.effective}
+            gearBonuses={traitSummary.gearBonus}
+            chronicleActive={chronicleOpen || Boolean(activeNode)}
+            audioMuted={audioMuted}
+            customConfigActive={isUsingCustomContentConfig()}
+            onOpenCanvas={() => {
+              playClick(620);
               setChronicleOpen(false);
               setActiveWindow('canvas');
             }}
-            className="px-4 py-1.5 text-xs font-bold vermilion-ribbon hover:brightness-110 transition-all cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-          >
-            <GitBranch className="w-3.5 h-3.5" />
-            <span>
-              真相图谱{unverifiedCanvasCount > 0 ? ` · ${unverifiedCanvasCount}` : ''}
-            </span>
-          </button>
-        </div>
-      </header>
-
-      {/* Main Full-Viewport 2.5D Canvas + Contextual Pop-Up Dialogue Drawer */}
-      <div className="flex-1 min-h-0 relative overflow-hidden">
-        <CanvasIsoWorld
-          mapId={currentMap}
-          unlockedMaps={unlockedMaps}
-          unlockedTruths={unlockedTruths}
-          teleportNonce={teleportNonce}
-          playerGridPos={playerPos}
-          onSyncPlayerPos={setPlayerPos}
-          onDistrictZoneChange={handleDistrictZoneChange}
-          onLockedGateInteract={handleLockedGateInteract}
-          onInteractEntity={handleInteractEntity}
-          onWaitNextPhase={handleWaitNextPhase}
-          onOpenWorldMap={() => {
-            playClick(540);
-            setChronicleOpen(false);
-            setActiveWindow('world-map');
-          }}
-          day={day}
-          minutes={minutes}
-          collectedDossiers={collectedDossiers}
-          extractedPassages={extractedPassages}
-          interactedEntities={interactedEntities}
-          verifiedTargetIds={verifiedTargetIds}
-          completedBranchKeys={completedBranchKeys}
-          activeEntityId={activeEntityId}
-          npcAttitudes={npcAttitudes}
-          controlsDisabled={!started || Boolean(activeWindow) || Boolean(sealedEnding)}
-        />
+            onOpenDossiers={() => {
+              playClick(520);
+              setChronicleOpen(false);
+              setActiveWindow('dossiers');
+            }}
+            onOpenCharacter={() => {
+              playClick(520);
+              setActiveWindow('character');
+            }}
+            onOpenTasks={() => {
+              playClick(520);
+              setActiveWindow('tasks');
+            }}
+            onOpenShop={() => {
+              playClick(520);
+              setActiveWindow('clue-shop');
+            }}
+            onOpenDictionary={() => {
+              playClick(520);
+              setActiveWindow('dictionary');
+            }}
+            onToggleChronicle={() => {
+              playClick(480);
+              setChronicleOpen((v) => !v);
+            }}
+            onOpenSaves={() => {
+              playClick(500);
+              setSaveSlots(readAllSaveSlots());
+              setActiveWindow('saves');
+            }}
+            onOpenAudio={() => {
+              playClick(540);
+              setChronicleOpen(false);
+              setActiveWindow('audio-settings');
+            }}
+            onOpenConfigStudio={() => {
+              playClick(540);
+              setChronicleOpen(false);
+              setActiveWindow('config-studio');
+            }}
+            onReturnTitle={() => {
+              playClick(420);
+              setAmbienceEnabled(false);
+              setStarted(false);
+              setActiveWindow(null);
+              setChronicleOpen(false);
+            }}
+          />
+        )}
 
         {/* Floating Printmaking Newsprint Toast */}
         {noticeText && (
@@ -1675,203 +1751,6 @@ export default function App() {
             setActiveEntityId(null);
           }}
         />
-      </div>
-
-      {/* Unified Bottom CRPG Action Bar (1940s Printmaking Charcoal Ink Slab) */}
-      <footer className="shrink-0 bg-[#191714] border-t-2 border-[#c59b45]/45 px-5 py-2 flex flex-wrap items-center justify-between gap-3 text-xs text-[#e4dac3]">
-        {/* Unboxed Status Metadata & Active Branch Quest */}
-        <div className="flex items-center gap-2.5 min-w-0 truncate text-[#b8ae99]">
-          <span className="font-mono-num text-[#c59b45] font-bold whitespace-nowrap shrink-0">
-            {timeString}
-          </span>
-          <span aria-hidden="true" className="shrink-0">·</span>
-          <span className="font-mono-num whitespace-nowrap shrink-0">金币 {coins}</span>
-          <span aria-hidden="true" className="shrink-0">·</span>
-          <span className="font-mono-num whitespace-nowrap shrink-0">线索 {collectedClues.size}/{CLUES.length}</span>
-          {activeBranchQuests.length > 0 && (
-            <>
-              <span aria-hidden="true" className="hidden xl:inline shrink-0">·</span>
-              <span className="hidden xl:inline truncate text-[#f1e7d2]">
-                分歧：
-                {(
-                  activeBranchQuests.find((q) => !completedBranchKeys.has(q.completeByKey)) ??
-                  activeBranchQuests[activeBranchQuests.length - 1]
-                ).title}
-              </span>
-            </>
-          )}
-        </div>
-
-        {/* Merged Primary & Utility Controls */}
-        <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
-          <button
-            type="button"
-            onClick={() => {
-              playClick(620);
-              setChronicleOpen(false);
-              setActiveWindow('canvas');
-            }}
-            className="px-3 py-1.5 vermilion-ribbon font-bold hover:brightness-110 transition-all cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
-          >
-            <GitBranch className="w-3.5 h-3.5" />
-            <span>
-              真相图谱{unverifiedCanvasCount > 0 ? ` · ${unverifiedCanvasCount}` : ''}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              playClick(520);
-              setChronicleOpen(false);
-              setActiveWindow('dossiers');
-            }}
-            className={`px-2.5 py-1.5 border transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap ${
-              pendingDossierPassages > 0
-                ? 'bg-[#2e2416] border-[#c59b45] text-[#f3dfb6] hover:bg-[#3a2d1b]'
-                : 'bg-[#24201b] border-[#524a3e] text-[#e4dac3] hover:border-[#c59b45]'
-            }`}
-          >
-            <FileSearch className="w-3.5 h-3.5 text-[#c59b45]" />
-            <span>
-              资料检视 ({collectedDossiers.size}/{DOSSIERS.length}
-              {pendingDossierPassages > 0 ? ` · 待提 ${pendingDossierPassages}` : ''})
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              playClick(520);
-              setActiveWindow('character');
-            }}
-            className="px-2.5 py-1.5 bg-[#24201b] border border-[#524a3e] text-[#e4dac3] hover:border-[#c59b45] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
-          >
-            <Sliders className="w-3.5 h-3.5" />
-            <span>角色与声望</span>
-            {traitPoints > 0 && (
-              <span className="font-mono-num text-[11px] text-[#c59b45] font-bold">+{traitPoints}</span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              playClick(520);
-              setActiveWindow('tasks');
-            }}
-            className="px-2.5 py-1.5 bg-[#24201b] border border-[#524a3e] text-[#e4dac3] hover:border-[#c59b45] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
-          >
-            <ClipboardList className="w-3.5 h-3.5" />
-            <span>分歧任务</span>
-            {uncompletedBranchCount > 0 && (
-              <span className="font-mono-num text-[11px] text-[#c59b45] font-bold">
-                · {uncompletedBranchCount}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              playClick(520);
-              setActiveWindow('clue-shop');
-            }}
-            className="px-2.5 py-1.5 bg-[#24201b] border border-[#524a3e] text-[#e4dac3] hover:border-[#c59b45] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
-          >
-            <ShoppingBag className="w-3.5 h-3.5" />
-            <span>装备与情报</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              playClick(520);
-              setActiveWindow('dictionary');
-            }}
-            className="px-2.5 py-1.5 bg-[#24201b] border border-[#524a3e] text-[#e4dac3] hover:border-[#c59b45] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
-          >
-            <Users className="w-3.5 h-3.5" />
-            <span>人物与日程</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              playClick(480);
-              setChronicleOpen((v) => !v);
-            }}
-            className={`px-2.5 py-1.5 border transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap ${
-              chronicleOpen || activeNode
-                ? 'bg-[#e4dac3] text-[#191714] border-[#191714] font-bold'
-                : 'bg-[#24201b] border-[#524a3e] text-[#e4dac3] hover:border-[#c59b45]'
-            }`}
-          >
-            <BookOpen className="w-3.5 h-3.5" />
-            <span>行记</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              playClick(500);
-              setSaveSlots(readAllSaveSlots());
-              setActiveWindow('saves');
-            }}
-            className="px-2.5 py-1.5 bg-[#24201b] border border-[#524a3e] text-[#e4dac3] hover:border-[#c59b45] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
-          >
-            <Save className="w-3.5 h-3.5" />
-            <span>存读档</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              playClick(540);
-              setChronicleOpen(false);
-              setActiveWindow('config-studio');
-            }}
-            title="打开标准 JSON 配置工坊：导入、导出或直接在线修改对话与真相图谱并实时生效"
-            className={`px-2.5 py-1.5 border transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap ${
-              isUsingCustomContentConfig()
-                ? 'bg-[#2e2416] border-[#c59b45] text-[#f3dfb6] hover:bg-[#3a2d1b]'
-                : 'bg-[#24201b] border-[#524a3e] text-[#e4dac3] hover:border-[#c59b45]'
-            }`}
-          >
-            <FileJson className="w-3.5 h-3.5 text-[#c59b45]" />
-            <span>配置 JSON{isUsingCustomContentConfig() ? ' · 改' : ''}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleToggleAudioMute}
-            title={audioMuted ? '开启雾钟夜雨声景与音效' : '静音全部声景与音效'}
-            aria-label={audioMuted ? '开启雾钟夜雨声景与音效' : '静音全部声景与音效'}
-            className={`px-2 py-1.5 border transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
-              audioMuted
-                ? 'bg-[#191714] border-[#3d372e] text-[#7c7467] hover:text-[#e4dac3]'
-                : 'bg-[#24201b] border-[#524a3e] text-[#c59b45] hover:border-[#c59b45]'
-            }`}
-          >
-            {audioMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              playClick(420);
-              setAmbienceEnabled(false);
-              setStarted(false);
-              setActiveWindow(null);
-              setChronicleOpen(false);
-            }}
-            className="px-2.5 py-1.5 bg-[#191714] border border-[#3d372e] text-[#a99f8c] hover:text-[#f1e7d2] hover:border-[#c59b45]/50 transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>主菜单</span>
-          </button>
-        </div>
-      </footer>
 
       {/* 1940s Printmaking Collage Poster Title Screen */}
       {!started && !sealedEnding && (
@@ -1879,8 +1758,9 @@ export default function App() {
           <div className="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 gap-6 items-center animate-fade-slide">
             {/* Left Poster Typography & Actions Column */}
             <div className="lg:col-span-7 space-y-5 text-left">
-              <div className="inline-block vermilion-ribbon px-3 py-1 text-[11px] font-mono-num tracking-[0.22em] font-bold">
-                1940s ARCHIVE PRINT · FOGBELL NOCTURNE
+              <div className="inline-flex items-center gap-2 vermilion-ribbon px-3 py-1 text-[11px] font-mono-num tracking-[0.2em] font-bold">
+                <CrpgFogbellIcon className="w-3.5 h-3.5" />
+                <span>1940s ARCHIVE PRINT · FOGBELL NOCTURNE</span>
               </div>
 
               <div className="border-y-2 border-[#191714] py-4 space-y-2">
@@ -1906,9 +1786,12 @@ export default function App() {
                   <button
                     type="button"
                     onClick={resumeSavedGame}
-                    className="px-5 py-2.5 text-sm font-bold vermilion-ribbon hover:brightness-110 transition-all cursor-pointer"
+                    className="px-5 py-2.5 text-sm font-bold vermilion-ribbon hover:brightness-110 transition-all cursor-pointer inline-flex items-center gap-2"
                   >
-                    继续夜行（{CRPG_MAPS[latestSave.currentMap].name.split('与')[0]} · {latestSave.collectedClues.length}/{CLUES.length} 线索）
+                    <Play className="w-4 h-4" />
+                    <span>
+                      继续夜行（{CRPG_MAPS[latestSave.currentMap].name.split('与')[0]} · {latestSave.collectedClues.length}/{CLUES.length} 线索）
+                    </span>
                   </button>
                 )}
                 {latestSave && (
@@ -1919,17 +1802,19 @@ export default function App() {
                       setSaveSlots(readAllSaveSlots());
                       setActiveWindow('saves');
                     }}
-                    className="px-4 py-2.5 text-sm font-bold bg-[#f1e7d2] text-[#191714] border-2 border-[#191714] shadow-[3px_3px_0_#191714] hover:bg-[#e5d8bc] transition-colors cursor-pointer"
+                    className="px-4 py-2.5 text-sm font-bold bg-[#f1e7d2] text-[#191714] border-2 border-[#191714] shadow-[3px_3px_0_#191714] hover:bg-[#e5d8bc] transition-colors cursor-pointer inline-flex items-center gap-1.5"
                   >
-                    选择存档槽
+                    <Save className="w-4 h-4 text-[#8c2e26]" />
+                    <span>选择存档槽</span>
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={startNewGame}
-                  className="px-6 py-2.5 text-sm font-bold bg-[#191714] text-[#f1e7d2] border-2 border-[#191714] shadow-[4px_4px_0_#8c2e26] hover:bg-[#2c2721] transition-colors cursor-pointer"
+                  className="px-6 py-2.5 text-sm font-bold bg-[#191714] text-[#f1e7d2] border-2 border-[#191714] shadow-[4px_4px_0_#8c2e26] hover:bg-[#2c2721] transition-colors cursor-pointer inline-flex items-center gap-2"
                 >
-                  {latestSave ? '开始新的调查夜' : '步入雾钟之夜'}
+                  <CrpgFogbellIcon className="w-4 h-4 text-[#c59b45]" />
+                  <span>{latestSave ? '开始新的调查夜' : '步入雾钟之夜'}</span>
                 </button>
                 <button
                   type="button"
@@ -1941,6 +1826,21 @@ export default function App() {
                 >
                   <FileJson className="w-4 h-4 text-[#8c2e26]" />
                   <span>配置 JSON{isUsingCustomContentConfig() ? ' · 已覆写' : ''}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playClick(540);
+                    setActiveWindow('audio-settings');
+                  }}
+                  className="px-4 py-2.5 text-sm font-bold bg-[#f1e7d2] text-[#191714] border-2 border-[#191714] shadow-[3px_3px_0_#191714] hover:bg-[#e5d8bc] transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  {audioMuted ? (
+                    <VolumeX className="w-4 h-4 text-[#8c2e26]" />
+                  ) : (
+                    <Volume2 className="w-4 h-4 text-[#8c2e26]" />
+                  )}
+                  <span>{audioMuted ? '音频设置 · 静音' : '音频设置'}</span>
                 </button>
               </div>
             </div>
@@ -2206,6 +2106,15 @@ export default function App() {
         <ConfigStudioModal
           onApplyConfig={handleApplyContentConfig}
           onResetDefault={handleResetContentConfig}
+          onClose={() => setActiveWindow(null)}
+        />
+      )}
+
+      {activeWindow === 'audio-settings' && (
+        <AudioSettingsModal
+          settings={audioSettings}
+          onChange={handleUpdateAudioSettings}
+          onReset={handleResetAudioSettings}
           onClose={() => setActiveWindow(null)}
         />
       )}

@@ -237,31 +237,38 @@ export const ConfigStudioModal: React.FC<ConfigStudioModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#14120f]/86 flex items-center justify-center p-3 sm:p-5"
+      className="fixed inset-0 z-50 bg-[#100e0b]/85 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-label="配置工坊 · JSON 导入导出与实时热生效"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="w-full max-w-5xl max-h-[90vh] print-paper border-2 border-[#191714] shadow-[8px_8px_0_#191714] flex flex-col overflow-hidden">
+      <div className="w-full max-w-5xl max-h-[90vh] print-paper border-2 border-[#191714] shadow-[8px_8px_0_#191714] ring-1 ring-[#c59b45]/40 flex flex-col overflow-hidden animate-fade-slide">
         {/* Header */}
-        <header className="shrink-0 bg-[#191714] text-[#f1e7d2] border-b-2 border-[#8c2e26] px-5 py-3 flex items-center justify-between gap-4">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <FileJson className="w-4 h-4 text-[#c59b45] shrink-0" />
-              <h2 className="font-display italic text-lg font-bold tracking-wide truncate">
-                雾钟配置工坊 · JSON 热更新
-              </h2>
-              {isCustom && (
-                <span className="px-2 py-0.5 text-[10px] font-mono-num font-bold bg-[#8c2e26] text-[#f3ead8] border border-[#f3ead8]/40">
-                  已加载自定义配置
-                </span>
-              )}
+        <header className="shrink-0 bg-[#161310] text-[#f1e7d2] border-b-2 border-[#8c2e26] px-5 py-3.5 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-10 h-10 shrink-0 bg-[#251f19] border border-[#c59b45]/60 flex items-center justify-center text-[#d9b66c] shadow-[inset_0_0_8px_rgba(0,0,0,0.5)]">
+              <FileJson className="w-5 h-5" />
             </div>
-            <p className="text-[11px] font-mono-num text-[#c7bca7] mt-0.5">
-              当前生效：线索 {currentStats.clues} · 真相节点 {currentStats.truthNodes} · 扩展规则{' '}
-              {currentStats.expansionRules} · 联动线 {currentStats.relationLinks} · 资料{' '}
-              {currentStats.dossiers} · 对话 {currentStats.dialogues}
-            </p>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h2 className="font-display italic text-xl font-bold tracking-wide truncate">
+                  雾钟配置工坊 · JSON 热更新
+                </h2>
+                {isCustom && (
+                  <span className="px-2 py-0.5 text-[10px] font-mono-num font-bold bg-[#8c2e26] text-[#f3ead8] border border-[#f3ead8]/40 shrink-0">
+                    已加载自定义配置
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] font-mono-num text-[#c2b8a3] mt-0.5 truncate">
+                当前生效：线索 {currentStats.clues} · 真相节点 {currentStats.truthNodes} · 扩展规则{' '}
+                {currentStats.expansionRules} · 联动线 {currentStats.relationLinks} · 资料{' '}
+                {currentStats.dossiers} · 对话 {currentStats.dialogues}
+              </p>
+            </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -269,7 +276,7 @@ export const ConfigStudioModal: React.FC<ConfigStudioModalProps> = ({
               <button
                 type="button"
                 onClick={handleReset}
-                className="px-2.5 py-1.5 text-xs bg-[#2a251f] border border-[#8c2e26] text-[#f0a59f] hover:bg-[#8c2e26] hover:text-[#f3ead8] transition-colors cursor-pointer inline-flex items-center gap-1"
+                className="px-2.5 py-1.5 text-xs font-bold bg-[#251f19] border border-[#8c2e26] text-[#f0a59f] hover:bg-[#8c2e26] hover:text-[#f3ead8] transition-colors cursor-pointer inline-flex items-center gap-1"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>恢复默认数据</span>
@@ -278,7 +285,7 @@ export const ConfigStudioModal: React.FC<ConfigStudioModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-3 py-1.5 text-xs font-bold bg-[#f1e7d2] text-[#191714] border border-[#191714] hover:bg-[#dfd3b8] transition-colors cursor-pointer inline-flex items-center gap-1"
+              className="px-3 py-1.5 text-xs font-bold bg-[#251f19] border border-[#c59b45]/45 text-[#f1e7d2] hover:bg-[#8c2e26] hover:border-[#f1e7d2] transition-colors cursor-pointer inline-flex items-center gap-1.5"
             >
               <span>关闭</span>
               <X className="w-3.5 h-3.5" />
@@ -460,10 +467,10 @@ export const ConfigStudioModal: React.FC<ConfigStudioModalProps> = ({
                     key={item.id}
                     type="button"
                     onClick={() => handleSwitchSlice(item.id)}
-                    className={`px-2.5 py-1.5 text-xs border transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1.5 text-xs border transition-all cursor-pointer ${
                       slice === item.id
-                        ? 'bg-[#191714] text-[#f1e7d2] border-[#191714] font-bold'
-                        : 'bg-[#fbf6ea] text-[#2b2620] border-[#8c816f] hover:bg-[#e5dac2]'
+                        ? 'bg-[#161310] text-[#f3ead8] border-[#191714] font-bold shadow-[2px_2px_0_#8c2e26]'
+                        : 'bg-[#fbf6ea] text-[#2b2620] border-[#8c816f] hover:border-[#191714] hover:bg-[#e5dac2]'
                     }`}
                   >
                     {item.label}

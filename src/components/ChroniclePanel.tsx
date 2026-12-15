@@ -5,11 +5,14 @@ import {
   Coins,
   Dices,
   Flame,
+  KeyRound,
   Lock,
+  MessageSquare,
   RefreshCw,
   Sparkles,
   X,
 } from 'lucide-react';
+import { CrpgQuestIcon, CrpgTraitIcon, CrpgTruthWebIcon } from './CrpgIcons';
 import {
   TRAITS,
   type DialogueChoice,
@@ -223,7 +226,7 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
   return (
     <aside
       aria-label="CRPG 叙事与对话窗"
-      className="absolute top-3.5 right-3.5 bottom-3.5 z-25 w-[min(456px,calc(100%-28px))] print-paper border-2 border-[#191714] shadow-[7px_7px_0_#191714] flex flex-col min-h-0 text-[#191714] animate-fade-slide"
+      className="absolute top-3.5 right-3.5 bottom-[88px] z-25 w-[min(456px,calc(100%-28px))] print-paper border-2 border-[#191714] shadow-[7px_7px_0_#191714] flex flex-col min-h-0 text-[#191714] animate-fade-slide"
     >
       {/* Header: Deep Charcoal Printmaking Slab with Vermilion-Framed Character Portrait */}
       <div className="shrink-0 px-4 py-3 bg-[#191714] text-[#f1e7d2] border-b-2 border-[#8c2e26] flex items-center justify-between gap-3">
@@ -254,7 +257,8 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
 
           <div className="min-w-0">
             <div className="text-[10px] font-mono-num text-[#c59b45] flex items-center gap-1.5 whitespace-nowrap tracking-wider">
-              <span>{activeNode ? 'DIALOGUE · 对话进行中' : 'CHRONICLE · 雾钟行记'}</span>
+              <MessageSquare className="w-3 h-3 shrink-0" />
+              <span>{activeNode ? '对话进行中' : '雾钟行记'}</span>
               <span aria-hidden="true">·</span>
               <span>{activeNode ? '数字键 1–6' : '夜行日志'}</span>
             </div>
@@ -335,8 +339,9 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
                   key={entry.id}
                   className={`${opacityClass} px-3.5 py-2.5 bg-[#dfd3b8] border border-dashed border-[#6b604e] text-[13px] leading-[1.68] tracking-[0.01em]`}
                 >
-                  <div className="text-xs font-bold mb-1 text-[#8c2e26]">
-                    {tDef.voiceTitle}
+                  <div className="text-xs font-bold mb-1 text-[#8c2e26] inline-flex items-center gap-1.5">
+                    <CrpgTraitIcon trait={entry.trait} className="w-3.5 h-3.5 shrink-0" />
+                    <span>{tDef.voiceTitle}</span>
                   </div>
                   <p className="italic text-[#332d25]">{entry.text}</p>
                 </div>
@@ -469,6 +474,15 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
                       <span className="font-mono-num text-[#c59b45] group-hover:text-current font-bold shrink-0">
                         ▸ {index + 1}.
                       </span>
+                      {isTruthLinkChoice && (
+                        <CrpgTruthWebIcon className="w-3.5 h-3.5 text-[#7ad1a6] group-hover:text-current shrink-0 mt-0.5" />
+                      )}
+                      {!isTruthLinkChoice && isBranchExclusive && (
+                        <CrpgQuestIcon className="w-3.5 h-3.5 text-[#f29d96] group-hover:text-current shrink-0 mt-0.5" />
+                      )}
+                      {!isTruthLinkChoice && !isBranchExclusive && isSpecialBypass && (
+                        <KeyRound className="w-3.5 h-3.5 text-[#c59b45] group-hover:text-current shrink-0 mt-0.5" />
+                      )}
                       <span className="break-words">{choice.label}</span>
                     </span>
 
@@ -486,7 +500,9 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
                           <Flame className="w-3 h-3" />
                         ) : isWhiteRetryUnlocked ? (
                           <RefreshCw className="w-3 h-3 text-[#7ad1a6]" />
-                        ) : null}
+                        ) : (
+                          <CrpgTraitIcon trait={traitId} className="w-3 h-3" />
+                        )}
                         <span>
                           {TRAITS[traitId].name}
                           {bonusFromGear > 0 ? `(+${bonusFromGear})` : ''} {checkChance}%

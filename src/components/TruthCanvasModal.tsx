@@ -38,6 +38,7 @@ import {
 import { isUsingCustomContentConfig } from '../data/contentConfig';
 import { resolvePortraitByEmblem } from '../data/portraits';
 import { playClick } from '../utils/sound';
+import { CrpgTruthWebIcon } from './CrpgIcons';
 import { TruthEmblem } from './TruthEmblem';
 
 interface TruthCanvasModalProps {
@@ -691,19 +692,22 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-40 bg-[#14120f]/88 flex items-center justify-center p-2 sm:p-4"
+      className="fixed inset-0 z-40 bg-[#100e0b]/88 backdrop-blur-[2px] flex items-center justify-center p-2 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="雾钟真相图谱无限画布"
     >
-      <div className="w-full h-full max-w-[1640px] max-h-[960px] print-paper border-2 border-[#191714] shadow-[8px_8px_0_#191714] flex flex-col overflow-hidden">
+      <div className="w-full h-full max-w-[1640px] max-h-[960px] print-paper border-2 border-[#191714] shadow-[8px_8px_0_#191714] ring-1 ring-[#c59b45]/40 flex flex-col overflow-hidden animate-fade-slide">
         {/* Top Toolbar — 1940s Printmaking Header Slab */}
-        <header className="shrink-0 bg-[#191714] text-[#f1e7d2] border-b-2 border-[#8c2e26] px-4 py-2.5 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-4 min-w-0">
+        <header className="shrink-0 bg-[#161310] text-[#f1e7d2] border-b-2 border-[#8c2e26] px-4 py-2.5 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-8 h-8 shrink-0 bg-[#251f19] border border-[#c59b45]/60 flex items-center justify-center text-[#d9b66c] shadow-[inset_0_0_6px_rgba(0,0,0,0.5)]">
+              <CrpgTruthWebIcon className="w-4 h-4" />
+            </div>
             <h2 className="font-display italic text-lg font-bold tracking-wide text-[#f1e7d2] whitespace-nowrap shrink-0">
               雾钟真相图谱
             </h2>
-            <div className="hidden md:flex items-center gap-2 text-xs text-[#c7bca7] font-mono-num whitespace-nowrap">
+            <div className="hidden md:flex items-center gap-2 text-xs text-[#c2b8a3] font-mono-num whitespace-nowrap">
               <span>
                 已录核心 {verifiedCoreCount}/{unlockedCoreNodes.length}
               </span>
@@ -888,7 +892,7 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-3 py-1.5 text-xs font-bold bg-[#f1e7d2] text-[#191714] border border-[#191714] hover:bg-[#dfd3b8] transition-colors whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1"
+              className="px-3 py-1.5 text-xs font-bold bg-[#251f19] border border-[#c59b45]/45 text-[#f1e7d2] hover:bg-[#8c2e26] hover:border-[#f1e7d2] transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5"
             >
               <span>返回场景</span>
               <X className="w-3.5 h-3.5" />

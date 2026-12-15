@@ -1,14 +1,17 @@
 import React, { useMemo, useState } from 'react';
 import {
   Compass,
-  FileSearch,
   Lock,
-  MapPin,
   Navigation,
   Sparkles,
-  Users,
   X,
 } from 'lucide-react';
+import {
+  CrpgDistrictIcon,
+  CrpgDossierIcon,
+  CrpgPhaseIcon,
+  CrpgRosterIcon,
+} from './CrpgIcons';
 import {
   BRANCH_QUESTS,
   CRPG_MAPS,
@@ -171,16 +174,21 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#0d1014]/82 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-6"
+      className="fixed inset-0 z-50 bg-[#100e0b]/85 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-label="雾钟镇全城版画地图"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="w-full max-w-6xl max-h-[92vh] print-paper border-2 border-[#191714] shadow-[8px_8px_0_#191714] flex flex-col overflow-hidden animate-fade-slide">
+      <div className="w-full max-w-6xl max-h-[92vh] print-paper border-2 border-[#191714] shadow-[8px_8px_0_#191714] ring-1 ring-[#c59b45]/40 flex flex-col overflow-hidden animate-fade-slide">
         {/* Top Archival Cartography Header */}
-        <div className="shrink-0 bg-[#191714] text-[#f1e7d2] px-5 py-3 flex items-center justify-between gap-4 border-b-2 border-[#c59b45]/60">
-          <div className="flex items-center gap-3 min-w-0">
-            <Compass className="w-5 h-5 text-[#c59b45] shrink-0" />
+        <div className="shrink-0 bg-[#161310] text-[#f1e7d2] px-5 py-3.5 flex items-center justify-between gap-4 border-b-2 border-[#8c2e26]">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-10 h-10 shrink-0 bg-[#251f19] border border-[#c59b45]/60 flex items-center justify-center text-[#d9b66c] shadow-[inset_0_0_8px_rgba(0,0,0,0.5)]">
+              <Compass className="w-5 h-5" />
+            </div>
             <div className="min-w-0">
               <h2 className="font-display italic text-lg sm:text-xl font-bold tracking-wide truncate">
                 雾钟港全城手绘勘查图
@@ -188,7 +196,10 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
               <div className="flex items-center gap-2 text-[11px] font-mono-num text-[#c2b8a3] whitespace-nowrap">
                 <span>FOGBELL HARBOR · 1948 EDITION</span>
                 <span aria-hidden="true">·</span>
-                <span className="text-[#c59b45]">{clockInfo.fullLabel}</span>
+                <span className="text-[#d9b66c] inline-flex items-center gap-1">
+                  <CrpgPhaseIcon phase={timePhase} className="w-3.5 h-3.5" />
+                  <span>{clockInfo.fullLabel}</span>
+                </span>
               </div>
             </div>
           </div>
@@ -196,10 +207,10 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-3 py-1.5 text-xs font-bold bg-[#2a241d] border border-[#c59b45]/45 text-[#f1e7d2] hover:bg-[#8c2e26] hover:border-[#f1e7d2] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="px-3 py-1.5 text-xs font-bold bg-[#251f19] border border-[#c59b45]/45 text-[#f1e7d2] hover:bg-[#8c2e26] hover:border-[#f1e7d2] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
-            <X className="w-3.5 h-3.5" />
             <span>返回探索</span>
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
 
@@ -278,7 +289,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                       {isCurrent ? (
                         <Navigation className="w-3.5 h-3.5 text-[#f3dfb6] shrink-0" />
                       ) : isUnlocked ? (
-                        <MapPin className="w-3.5 h-3.5 text-[#c59b45] shrink-0" />
+                        <CrpgDistrictIcon mapId={pin.mapId} className="w-3.5 h-3.5 text-[#c59b45] shrink-0" />
                       ) : (
                         <Lock className="w-3.5 h-3.5 text-[#8f8574] shrink-0" />
                       )}
@@ -335,10 +346,15 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                       : '尚未开启'}
                   </span>
                 </div>
-                <h3 className="font-display italic text-2xl font-bold text-[#191714] mt-1">
-                  {activeMapDef.name}
-                </h3>
-                <p className="text-xs text-[#595043] mt-0.5">{activeMapDef.district}</p>
+                <div className="flex items-center gap-2 mt-1.5">
+                  <div className="w-8 h-8 shrink-0 bg-[#161310] border border-[#c59b45]/60 text-[#d9b66c] flex items-center justify-center">
+                    <CrpgDistrictIcon mapId={selectedMap} className="w-4 h-4" />
+                  </div>
+                  <h3 className="font-display italic text-2xl font-bold text-[#191714]">
+                    {activeMapDef.name}
+                  </h3>
+                </div>
+                <p className="text-xs text-[#595043] mt-1">{activeMapDef.district}</p>
               </div>
 
               {/* Atmosphere Description */}
@@ -348,13 +364,13 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
 
               {/* Quick District Metrics (Zero-Pill) */}
               <div className="flex items-center gap-3 text-xs text-[#4c4438] border-y border-[#191714]/20 py-2">
-                <span className="inline-flex items-center gap-1 font-medium">
-                  <FileSearch className="w-3.5 h-3.5 text-[#8c2e26]" />
+                <span className="inline-flex items-center gap-1.5 font-medium">
+                  <CrpgDossierIcon className="w-3.5 h-3.5 text-[#8c2e26]" />
                   待提资料 {selectedStats.unreadDossiers}
                 </span>
                 <span aria-hidden="true">·</span>
-                <span className="inline-flex items-center gap-1 font-medium">
-                  <Users className="w-3.5 h-3.5 text-[#3e5e6d]" />
+                <span className="inline-flex items-center gap-1.5 font-medium">
+                  <CrpgRosterIcon className="w-3.5 h-3.5 text-[#3e5e6d]" />
                   当前在场人物 {selectedNpcs.length}
                 </span>
               </div>
