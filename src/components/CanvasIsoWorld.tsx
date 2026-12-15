@@ -38,6 +38,7 @@ import {
 import type { NpcAttitudeResult } from '../engine/worldEchoEngine';
 import {
   ensureIsoSpritesLoaded,
+  getIsoBackWalkFrames,
   getIsoSprite,
   getIsoWalkFrames,
   resolveEntitySpriteKey,
@@ -134,6 +135,7 @@ interface RainDrop {
   len: number;
   speed: number;
   alpha: number;
+  depth: number; // 0.45 (far misty drizzle) .. 1.0 (near crisp streak)
 }
 
 interface RainSplash {
@@ -141,6 +143,29 @@ interface RainSplash {
   gy: number;
   phase: number;
   speed: number;
+}
+
+interface AtmosphereMote {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  phase: number;
+  warm: boolean;
+}
+
+function parseHexRgb(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '');
+  const n = parseInt(clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function rgbCss(rgb: [number, number, number], alpha = 1): string {
+  const r = Math.round(rgb[0]);
+  const g = Math.round(rgb[1]);
+  const b = Math.round(rgb[2]);
+  return alpha >= 0.999 ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
 }
 
 interface RenderItem {
@@ -380,8 +405,22 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     return;
   }
 
-  // --- VAULTED BRICK PILLARS & COURTYARD BRICK WALLS (Woodcut Masonry) ---
+  // --- VAULTED BRICK PILLARS & COURTYARD BRICK WALLS (Illustrated Woodcut Masonry) ---
   if (prop.kind === 'pillar' || prop.kind === 'wall_block') {
+    const wallSprite = prop.kind === 'wall_block' ? getIsoSprite('prop_brick_wall') : null;
+    if (wallSprite && w <= 3.2 && d <= 3.2) {
+      const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.44)';
+      ctx.beginPath();
+      ctx.ellipse(anchor.cx, anchor.by - 4, anchor.footprintW * 0.46, 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+      drawAnchoredSprite(ctx, wallSprite, anchor.cx, anchor.by + 10, {
+        targetW: Math.min(132, Math.max(66, anchor.footprintW * 1.05)),
+        flipX: d > w,
+      });
+      return;
+    }
+
     const col = prop.wallColor ?? '#483a36';
     const box = drawIsoBox(ctx, prop.gx, prop.gy, w, d, h, '#5b4e48', col, '#2d2523');
     // Inked masonry courses & woodcut crosshatching
@@ -489,15 +528,38 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     ctx.fill();
     if (sprite) {
       const lampH = Math.max(76, h * 1.38);
+      // Wet cobblestone vertical reflection streak beneath gaslamp
+      const reflGrad = ctx.createLinearGradient(p.x, p.y + 2, p.x, p.y + 34);
+      reflGrad.addColorStop(0, `rgba(244, 186, 86, ${(0.22 * flicker * lampGlow).toFixed(3)})`);
+      reflGrad.addColorStop(1, 'rgba(244, 186, 86, 0)');
+      ctx.fillStyle = reflGrad;
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y + 15, 11, 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+
       drawAnchoredSprite(ctx, sprite, p.x, p.y + 5, { targetH: lampH });
-      // Warm animated gas flame halo inside lantern glass
+      // Volumetric downward gaslamp mist cone
       const ly = p.y - lampH * 0.78;
-      const g = ctx.createRadialGradient(p.x, ly, 2, p.x, ly, 22);
-      g.addColorStop(0, `rgba(255, 224, 148, ${(0.72 * flicker * lampGlow).toFixed(2)})`);
+      const coneGrad = ctx.createLinearGradient(p.x, ly, p.x, p.y + 16);
+      coneGrad.addColorStop(0, `rgba(255, 224, 148, ${(0.24 * flicker * lampGlow).toFixed(3)})`);
+      coneGrad.addColorStop(0.55, `rgba(232, 174, 84, ${(0.09 * flicker * lampGlow).toFixed(3)})`);
+      coneGrad.addColorStop(1, 'rgba(232, 174, 84, 0)');
+      ctx.fillStyle = coneGrad;
+      ctx.beginPath();
+      ctx.moveTo(p.x - 5, ly);
+      ctx.lineTo(p.x + 5, ly);
+      ctx.lineTo(p.x + 36, p.y + 14);
+      ctx.lineTo(p.x - 36, p.y + 14);
+      ctx.closePath();
+      ctx.fill();
+
+      // Warm animated gas flame halo inside lantern glass
+      const g = ctx.createRadialGradient(p.x, ly, 2, p.x, ly, 24);
+      g.addColorStop(0, `rgba(255, 228, 158, ${(0.76 * flicker * lampGlow).toFixed(2)})`);
       g.addColorStop(1, 'rgba(244, 178, 76, 0)');
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(p.x, ly, 22, 0, Math.PI * 2);
+      ctx.arc(p.x, ly, 24, 0, Math.PI * 2);
       ctx.fill();
       return;
     }
@@ -541,12 +603,19 @@ function drawPlayerInvestigator(
   gx: number,
   gy: number,
   facingX: number,
+  facingY: number,
   isWalking: boolean,
   now: number
 ) {
   const p = gridToIso(gx + 0.5, gy + 0.5);
-  const walkFrames = isWalking ? getIsoWalkFrames('char_protagonist') : null;
-  const hasWalkFrames = Boolean(walkFrames && walkFrames.length > 0);
+  const facingBack = facingY < -0.15;
+  const frontWalkFrames = getIsoWalkFrames('char_protagonist');
+  const backWalkFrames = getIsoBackWalkFrames('char_protagonist');
+  const activeWalkFrames =
+    facingBack && backWalkFrames && backWalkFrames.length > 0
+      ? backWalkFrames
+      : frontWalkFrames;
+  const hasWalkFrames = Boolean(isWalking && activeWalkFrames && activeWalkFrames.length > 0);
   const walkCycle = now * 0.014;
   const bob = isWalking
     ? Math.abs(Math.sin(walkCycle)) * (hasWalkFrames ? 1.5 : 4.2)
@@ -554,21 +623,28 @@ function drawPlayerInvestigator(
   const tilt = isWalking ? Math.sin(walkCycle) * (hasWalkFrames ? 0.014 : 0.048) : 0;
   const dir: 1 | -1 = facingX >= 0 ? 1 : -1;
 
-  // Ground warm brass lantern reflection ring & crisp contact shadow
-  ctx.fillStyle = 'rgba(224, 174, 92, 0.18)';
+  // Ground warm brass lantern reflection pool & crisp contact shadow
+  const flick = 0.9 + Math.sin(now * 0.011) * 0.1;
+  const poolGrad = ctx.createRadialGradient(p.x, p.y + 3, 2, p.x, p.y + 3, 30);
+  poolGrad.addColorStop(0, `rgba(238, 184, 96, ${(0.24 * flick).toFixed(3)})`);
+  poolGrad.addColorStop(1, 'rgba(238, 184, 96, 0)');
+  ctx.fillStyle = poolGrad;
   ctx.beginPath();
-  ctx.ellipse(p.x, p.y + 2, 24, 11, 0, 0, Math.PI * 2);
+  ctx.ellipse(p.x, p.y + 3, 30, 14, 0, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
   ctx.beginPath();
-  ctx.ellipse(p.x, p.y + 2, 14, 6.2, 0, 0, Math.PI * 2);
+  ctx.ellipse(p.x, p.y + 2, 14.5, 6.4, 0, 0, Math.PI * 2);
   ctx.fill();
 
   const sprite =
-    hasWalkFrames && walkFrames
-      ? walkFrames[Math.floor((now * 0.0082) % walkFrames.length)]
+    hasWalkFrames && activeWalkFrames
+      ? activeWalkFrames[Math.floor((now * 0.0085) % activeWalkFrames.length)]
+      : facingBack && backWalkFrames && backWalkFrames.length > 0
+      ? backWalkFrames[1] ?? backWalkFrames[0]
       : getIsoSprite('char_protagonist');
+
   if (sprite) {
     const flipX = dir !== sprite.defaultFacing;
     drawAnchoredSprite(ctx, sprite, p.x, p.y + 4 - bob, {
@@ -577,18 +653,34 @@ function drawPlayerInvestigator(
       tiltRad: tilt,
     });
 
-    // Subtle warm flickering brass-lantern glow right around the protagonist's lantern hand
+    // Warm flickering brass-lantern glow right around the protagonist's lantern hand
     const lanternSide = sprite.defaultFacing * (flipX ? -1 : 1);
-    const lx = p.x + lanternSide * 15;
-    const ly = p.y - 38 - bob;
-    const flick = 0.88 + Math.sin(now * 0.011) * 0.12;
-    const lg = ctx.createRadialGradient(lx, ly, 1, lx, ly, 18);
-    lg.addColorStop(0, `rgba(255, 222, 138, ${(0.58 * flick).toFixed(2)})`);
+    const lx = p.x + lanternSide * (facingBack ? 17 : 15);
+    const ly = p.y - (facingBack ? 34 : 38) - bob;
+    const lg = ctx.createRadialGradient(lx, ly, 1, lx, ly, 22);
+    lg.addColorStop(0, `rgba(255, 228, 148, ${(0.64 * flick).toFixed(2)})`);
+    lg.addColorStop(0.5, `rgba(240, 178, 78, ${(0.22 * flick).toFixed(2)})`);
     lg.addColorStop(1, 'rgba(240, 172, 72, 0)');
     ctx.fillStyle = lg;
     ctx.beginPath();
-    ctx.arc(lx, ly, 18, 0, Math.PI * 2);
+    ctx.arc(lx, ly, 22, 0, Math.PI * 2);
     ctx.fill();
+
+    // Subtle cold midnight breath wisp near collar
+    const breathT = (now * 0.00055) % 1;
+    if (breathT < 0.72) {
+      const bt = breathT / 0.72;
+      ctx.fillStyle = `rgba(218, 228, 238, ${((1 - bt) * 0.16).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(
+        p.x + lanternSide * (4 + bt * 9),
+        p.y - 61 - bt * 8 - bob,
+        2.5 + bt * 5,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+    }
     return;
   }
 
@@ -767,15 +859,33 @@ function drawWorldEntity(
     return;
   }
 
-  // --- ARCHIVAL DOSSIER FOLIO PICKUPS ---
+  // --- ARCHIVAL DOSSIER FOLIO PICKUPS (Illustrated Woodcut Dossier Stack) ---
   if (ent.def.kind === 'dossier') {
     const bob = Math.sin(now * 0.0038 + ent.gx) * 2.2;
-    ctx.fillStyle = ent.hasUnreadDossier ? 'rgba(218, 168, 86, 0.24)' : 'rgba(130, 144, 158, 0.14)';
+    const dossierSprite = getIsoSprite('prop_dossier_stack');
+
+    ctx.fillStyle = ent.hasUnreadDossier ? 'rgba(226, 176, 86, 0.28)' : 'rgba(130, 144, 158, 0.14)';
     ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 2, 16, 7.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(p.x, p.y + 3, 21, 9.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Tilted 1940s archival folder with crosshatched ink outline & vermilion wax seal
+    if (ent.hasUnreadDossier) {
+      ctx.strokeStyle = `rgba(232, 182, 92, ${(0.45 + pulse * 0.4).toFixed(2)})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y + 3, 23 + pulse * 3, 10.5 + pulse * 1.4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    if (dossierSprite) {
+      drawAnchoredSprite(ctx, dossierSprite, p.x, p.y + 6 + bob, {
+        targetH: 40,
+        alpha: ent.hasUnreadDossier ? 1 : 0.76,
+      });
+      return;
+    }
+
+    // Fallback tilted 1940s archival folder while atlas loads
     ctx.save();
     ctx.translate(p.x, p.y - 14 + bob);
     ctx.rotate(-0.08);
@@ -784,18 +894,6 @@ function drawWorldEntity(
     ctx.strokeStyle = '#1a1e24';
     ctx.lineWidth = 1.8;
     ctx.strokeRect(-10, -13, 20, 25);
-    // Ruled ledger lines
-    ctx.strokeStyle = 'rgba(42, 34, 24, 0.45)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(-6, -7);
-    ctx.lineTo(6, -7);
-    ctx.moveTo(-6, -2);
-    ctx.lineTo(5, -2);
-    ctx.moveTo(-6, 3);
-    ctx.lineTo(2, 3);
-    ctx.stroke();
-    // Vermilion wax seal
     ctx.fillStyle = ent.hasUnreadDossier ? '#9e2e26' : '#5e4b45';
     ctx.beginPath();
     ctx.arc(4, 6, 3.6, 0, Math.PI * 2);
@@ -804,7 +902,7 @@ function drawWorldEntity(
     return;
   }
 
-  // --- DISTRICT TRANSITION PORTAL ARCHWAY ---
+  // --- DISTRICT TRANSITION PORTAL ARCHWAY (Illustrated Wrought-Iron Archway) ---
   if (ent.def.kind === 'portal') {
     const glow = 0.42 + pulse * 0.34;
     ctx.fillStyle = `rgba(212, 163, 89, ${glow.toFixed(2)})`;
@@ -814,7 +912,13 @@ function drawWorldEntity(
     ctx.lineWidth = 1.8;
     ctx.stroke();
 
-    // Woodcut iron archway posts flanking portal pad
+    const archSprite = getIsoSprite('prop_archway_gate');
+    if (archSprite) {
+      drawAnchoredSprite(ctx, archSprite, p.x, p.y + 10, { targetH: 76 });
+      return;
+    }
+
+    // Fallback archway
     ctx.strokeStyle = '#1a1f26';
     ctx.lineWidth = 3.2;
     ctx.beginPath();
@@ -822,19 +926,6 @@ function drawWorldEntity(
     ctx.lineTo(p.x - 16, p.y - 26);
     ctx.quadraticCurveTo(p.x, p.y - 40, p.x + 16, p.y - 26);
     ctx.lineTo(p.x + 16, p.y - 2);
-    ctx.stroke();
-    ctx.strokeStyle = '#e5be78';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-
-    // Animated directional chevron
-    const lift = Math.sin(now * 0.005) * 2.5;
-    ctx.strokeStyle = '#f7ebd0';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(p.x - 6, p.y - 15 + lift);
-    ctx.lineTo(p.x, p.y - 22 + lift);
-    ctx.lineTo(p.x + 6, p.y - 15 + lift);
     ctx.stroke();
     return;
   }
@@ -888,14 +979,20 @@ function drawWorldEntity(
     return;
   }
 
-  // Crime-scene evidence marker (e.g. ent_park_statue right in front of the shattered monument)
+  // Crime-scene evidence marker (e.g. ent_park_statue -> Gothic stone fountain basin with golden clue ring)
+  const fountainSprite = ent.def.id === 'ent_park_statue' ? getIsoSprite('prop_lion_fountain') : null;
   ctx.fillStyle = ent.isInteracted ? 'rgba(92, 138, 124, 0.26)' : 'rgba(212, 163, 89, 0.28)';
   ctx.beginPath();
-  ctx.ellipse(p.x, p.y + 1, 16, 7.5, 0, 0, Math.PI * 2);
+  ctx.ellipse(p.x, p.y + 2, 22, 10, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = ent.isInteracted ? '#5fa08f' : '#e0aa53';
   ctx.lineWidth = 1.6;
   ctx.stroke();
+
+  if (fountainSprite) {
+    drawAnchoredSprite(ctx, fountainSprite, p.x, p.y + 8, { targetH: 54 });
+    return;
+  }
 
   const bob = Math.sin(now * 0.0045 + ent.gy) * 2.2;
   ctx.fillStyle = ent.isInteracted ? '#4f8a7b' : '#c88c32';
@@ -1187,10 +1284,13 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     px: playerGridPos.x,
     py: playerGridPos.y,
     facingX: 1,
+    facingY: 1,
     path: [] as GridPoint[],
     pendingInteract: null as PendingInteraction | null,
     camX: 0,
     camY: 0,
+    prevCamX: 0,
+    prevCamY: 0,
     camPanOffsetX: 0,
     camPanOffsetY: 0,
     isDraggingCam: false,
@@ -1207,6 +1307,17 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     activeZone: mapId as MapId,
     prevBackdropZone: mapId as MapId,
     backdropFade: 1,
+  });
+
+  // Smoothly interpolated nocturnal day/night visual state for atmospheric phase crossfading
+  const atmoRef = useRef({
+    darknessAlpha: clockInfo.phase.darknessAlpha,
+    shadowTint: [...clockInfo.phase.shadowTint] as [number, number, number],
+    skyTopRgb: parseHexRgb(clockInfo.phase.skyTop),
+    skyBottomRgb: parseHexRgb(clockInfo.phase.skyBottom),
+    lampIntensity: clockInfo.phase.lampIntensity,
+    rainIntensity: clockInfo.phase.rainIntensity,
+    fogIntensity: clockInfo.phase.fogIntensity,
   });
 
   // Snap position, clear path, and snap camera ONLY on intentional teleport (fast travel / new game / load save)
@@ -1267,20 +1378,37 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     onOpenWorldMap,
   };
 
-  // Weather particle pools
-  const weatherRef = useRef<{ drops: RainDrop[]; splashes: RainSplash[] }>({
-    drops: Array.from({ length: 95 }, () => ({
-      x: Math.random() * 1400,
-      y: Math.random() * 900,
-      len: 12 + Math.random() * 14,
-      speed: 520 + Math.random() * 260,
-      alpha: 0.14 + Math.random() * 0.22,
-    })),
-    splashes: Array.from({ length: 20 }, () => ({
-      gx: playerGridPos.x + (Math.random() - 0.5) * 18,
-      gy: playerGridPos.y + (Math.random() - 0.5) * 18,
+  // Weather & atmospheric particle pools (dual-depth parallax rain, ground splashes, floating lantern motes)
+  const weatherRef = useRef<{
+    drops: RainDrop[];
+    splashes: RainSplash[];
+    motes: AtmosphereMote[];
+  }>({
+    drops: Array.from({ length: 135 }, (_, idx) => {
+      const depth = idx < 55 ? 0.48 + Math.random() * 0.22 : 0.74 + Math.random() * 0.34;
+      return {
+        x: Math.random() * 1600,
+        y: Math.random() * 960,
+        len: (10 + Math.random() * 14) * depth,
+        speed: (460 + Math.random() * 290) * depth,
+        alpha: (0.12 + Math.random() * 0.24) * depth,
+        depth,
+      };
+    }),
+    splashes: Array.from({ length: 28 }, () => ({
+      gx: playerGridPos.x + (Math.random() - 0.5) * 20,
+      gy: playerGridPos.y + (Math.random() - 0.5) * 20,
       phase: Math.random(),
       speed: 0.8 + Math.random() * 0.9,
+    })),
+    motes: Array.from({ length: 42 }, (_, i) => ({
+      x: Math.random() * 1600,
+      y: Math.random() * 960,
+      vx: (Math.random() - 0.35) * 14,
+      vy: -6 - Math.random() * 14,
+      size: 1.1 + Math.random() * 2.1,
+      phase: Math.random() * Math.PI * 2,
+      warm: i % 3 !== 0,
     })),
   });
 
@@ -1564,6 +1692,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
 
           const isoDelta = gridToIso(stepX, stepY);
           if (Math.abs(isoDelta.x) > 0.01) sim.facingX = isoDelta.x;
+          if (Math.abs(isoDelta.y) > 0.01) sim.facingY = isoDelta.y;
           isWalking = Boolean(canX || canY);
         } else if (sim.path.length > 0) {
           const wp = sim.path[0];
@@ -1581,6 +1710,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             sim.py += (dy / dist) * step;
             const isoDelta = gridToIso(dx, dy);
             if (Math.abs(isoDelta.x) > 0.01) sim.facingX = isoDelta.x;
+            if (Math.abs(isoDelta.y) > 0.01) sim.facingY = isoDelta.y;
           }
           isWalking = true;
 
@@ -1657,11 +1787,29 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         setNearbyPrompt((prev) => (prev === closestName ? prev : closestName));
       }
 
-      // 2. Smooth spring-damped camera tracking
+      // 2. Smooth spring-damped camera tracking & day/night atmosphere interpolation
       const playerIso = gridToIso(sim.px + 0.5, sim.py + 0.5);
       const camLerp = 1 - Math.exp(-7.5 * dt);
+      sim.prevCamX = sim.camX;
+      sim.prevCamY = sim.camY;
       sim.camX += (playerIso.x - sim.camX) * camLerp;
       sim.camY += (playerIso.y - sim.camY) * camLerp;
+      const camVelX = (sim.camX - sim.prevCamX) * z;
+      const camVelY = (sim.camY - sim.prevCamY) * z;
+
+      const atmo = atmoRef.current;
+      const atmoLerp = 1 - Math.exp(-2.4 * dt);
+      const targetSkyTop = parseHexRgb(phase.skyTop);
+      const targetSkyBottom = parseHexRgb(phase.skyBottom);
+      atmo.darknessAlpha += (phase.darknessAlpha - atmo.darknessAlpha) * atmoLerp;
+      atmo.lampIntensity += (phase.lampIntensity - atmo.lampIntensity) * atmoLerp;
+      atmo.rainIntensity += (phase.rainIntensity - atmo.rainIntensity) * atmoLerp;
+      atmo.fogIntensity += (phase.fogIntensity - atmo.fogIntensity) * atmoLerp;
+      for (let ci = 0; ci < 3; ci++) {
+        atmo.shadowTint[ci] += (phase.shadowTint[ci] - atmo.shadowTint[ci]) * atmoLerp;
+        atmo.skyTopRgb[ci] += (targetSkyTop[ci] - atmo.skyTopRgb[ci]) * atmoLerp;
+        atmo.skyBottomRgb[ci] += (targetSkyBottom[ci] - atmo.skyBottomRgb[ci]) * atmoLerp;
+      }
 
       // 3. Draw main scene
       const ctx = canvas.getContext('2d');
@@ -1676,10 +1824,10 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       ctx.save();
       ctx.scale(dpr, dpr);
 
-      // Nocturnal sky/abyss base gradient + Panoramic 1940s Woodcut District Backdrop (Parallax + Crossfade)
+      // Nocturnal sky/abyss base gradient (smoothly interpolated across dusk/evening/midnight/predawn)
       const skyGrad = ctx.createLinearGradient(0, 0, 0, viewH);
-      skyGrad.addColorStop(0, phase.skyTop);
-      skyGrad.addColorStop(1, phase.skyBottom);
+      skyGrad.addColorStop(0, rgbCss(atmo.skyTopRgb));
+      skyGrad.addColorStop(1, rgbCss(atmo.skyBottomRgb));
       ctx.fillStyle = skyGrad;
       ctx.fillRect(0, 0, viewW, viewH);
 
@@ -1696,15 +1844,15 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         const srcW = Math.floor(img.naturalWidth * backdrop.cropW);
         const srcH = Math.floor(img.naturalHeight * backdrop.cropH);
 
-        const overscan = 1.12;
+        const overscan = 1.15;
         const scale = Math.max((viewW * overscan) / srcW, (viewH * overscan) / srcH);
         const drawW = srcW * scale;
         const drawH = srcH * scale;
 
-        const maxShiftX = Math.max(0, (drawW - viewW) * 0.45);
-        const maxShiftY = Math.max(0, (drawH - viewH) * 0.45);
-        const parallaxX = Math.max(-maxShiftX, Math.min(maxShiftX, -camCenterX * 0.04));
-        const parallaxY = Math.max(-maxShiftY, Math.min(maxShiftY, -(camCenterY - 820) * 0.04));
+        const maxShiftX = Math.max(0, (drawW - viewW) * 0.46);
+        const maxShiftY = Math.max(0, (drawH - viewH) * 0.46);
+        const parallaxX = Math.max(-maxShiftX, Math.min(maxShiftX, -camCenterX * 0.05));
+        const parallaxY = Math.max(-maxShiftY, Math.min(maxShiftY, -(camCenterY - 820) * 0.045));
 
         const dx = (viewW - drawW) * 0.5 + parallaxX;
         const dy = (viewH - drawH) * backdrop.focusY + parallaxY;
@@ -1720,6 +1868,25 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       }
       drawBackdropLayer(sim.activeZone, sim.backdropFade);
 
+      // Mid-distance parallax fog bank drifting between the illustrated skyline and the isometric town
+      if (atmo.fogIntensity > 0.08) {
+        ctx.save();
+        for (let i = 0; i < 4; i++) {
+          const speed = 0.008 + i * 0.004;
+          const parallaxShift = (-camCenterX * (0.1 + i * 0.025)) % (viewW + 520);
+          const rawX = (reducedMotion ? i * 260 : now * speed + i * 320) + parallaxShift;
+          const fx = ((rawX % (viewW + 560)) + (viewW + 560)) % (viewW + 560) - 280;
+          const fy = viewH * (0.18 + i * 0.22);
+          const rx = 260 + i * 55;
+          const bgFog = ctx.createRadialGradient(fx, fy, 16, fx, fy, rx);
+          bgFog.addColorStop(0, `rgba(168, 190, 210, ${(0.075 * atmo.fogIntensity).toFixed(3)})`);
+          bgFog.addColorStop(1, 'rgba(168, 190, 210, 0)');
+          ctx.fillStyle = bgFog;
+          ctx.fillRect(0, 0, viewW, viewH);
+        }
+        ctx.restore();
+      }
+
       // Atmospheric nocturnal veil so the playable isometric town pops cleanly above the backdrop
       {
         const veil = ctx.createRadialGradient(
@@ -1728,10 +1895,10 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           Math.min(viewW, viewH) * 0.14,
           viewW * 0.5,
           viewH * 0.52,
-          Math.max(viewW, viewH) * 0.72
+          Math.max(viewW, viewH) * 0.74
         );
-        veil.addColorStop(0, 'rgba(8, 12, 18, 0.42)');
-        veil.addColorStop(1, 'rgba(7, 10, 16, 0.24)');
+        veil.addColorStop(0, rgbCss(atmo.shadowTint, 0.36));
+        veil.addColorStop(1, rgbCss(atmo.shadowTint, 0.2));
         ctx.fillStyle = veil;
         ctx.fillRect(0, 0, viewW, viewH);
       }
@@ -1991,18 +2158,23 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         }
       }
 
-      // 3B. Ground puddles reflecting warm gaslamps (frustum-culled)
+      // 3B. Ground puddles reflecting warm nocturnal gaslamps & shifting ripples (frustum-culled)
       for (const prop of wb.props) {
         if (prop.kind !== 'puddle') continue;
         const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
         const sx = (p.x - camCenterX) * z + viewW * 0.5;
         const sy = (p.y - camCenterY) * z + viewH * 0.5;
         if (sx < -120 || sx > viewW + 120 || sy < -100 || sy > viewH + 100) continue;
-        ctx.fillStyle = 'rgba(14, 26, 38, 0.76)';
+        const shim = 0.75 + Math.sin(now * 0.0035 + prop.gx * 1.7) * 0.25;
+        const pGrad = ctx.createRadialGradient(p.x - 4, p.y - 2, 2, p.x, p.y, 26);
+        pGrad.addColorStop(0, `rgba(218, 174, 102, ${(0.22 * atmo.lampIntensity * shim).toFixed(3)})`);
+        pGrad.addColorStop(0.55, 'rgba(18, 34, 52, 0.82)');
+        pGrad.addColorStop(1, 'rgba(10, 20, 32, 0.68)');
+        ctx.fillStyle = pGrad;
         ctx.beginPath();
-        ctx.ellipse(p.x, p.y, 26, 11, 0, 0, Math.PI * 2);
+        ctx.ellipse(p.x, p.y, 27, 11.5, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = 'rgba(226, 184, 112, 0.22)';
+        ctx.strokeStyle = `rgba(226, 184, 112, ${(0.24 * shim).toFixed(3)})`;
         ctx.lineWidth = 1;
         ctx.stroke();
       }
@@ -2114,7 +2286,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
 
       renderQueue.push({
         depth: sim.px + sim.py + 0.88,
-        draw: (c, t) => drawPlayerInvestigator(c, sim.px, sim.py, sim.facingX, isWalking, t),
+        draw: (c, t) =>
+          drawPlayerInvestigator(c, sim.px, sim.py, sim.facingX, sim.facingY, isWalking, t),
       });
 
       renderQueue.sort((a, b) => a.depth - b.depth);
@@ -2123,31 +2296,30 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       }
 
       // Ground raindrop splash ripples (spawned around player's current world position across all 4 districts)
-      if (!reducedMotion && phase.rainIntensity > 0.15) {
+      if (!reducedMotion && atmo.rainIntensity > 0.12) {
         for (const sp of weatherRef.current.splashes) {
-          sp.phase += dt * sp.speed * (0.6 + phase.rainIntensity);
+          sp.phase += dt * sp.speed * (0.6 + atmo.rainIntensity);
           if (sp.phase >= 1) {
             sp.phase = 0;
             sp.gx = Math.max(1, Math.min(wb.size - 2, sim.px + (Math.random() - 0.5) * 20));
             sp.gy = Math.max(1, Math.min(wb.size - 2, sim.py + (Math.random() - 0.5) * 20));
           }
           const spIso = gridToIso(sp.gx, sp.gy);
-          ctx.strokeStyle = `rgba(196, 214, 232, ${((1 - sp.phase) * 0.25 * phase.rainIntensity).toFixed(2)})`;
+          ctx.strokeStyle = `rgba(196, 214, 232, ${((1 - sp.phase) * 0.28 * atmo.rainIntensity).toFixed(2)})`;
           ctx.lineWidth = 1;
           ctx.beginPath();
-          ctx.ellipse(spIso.x, spIso.y, 2 + sp.phase * 10, 1 + sp.phase * 4.5, 0, 0, Math.PI * 2);
+          ctx.ellipse(spIso.x, spIso.y, 2 + sp.phase * 11, 1 + sp.phase * 5, 0, 0, Math.PI * 2);
           ctx.stroke();
         }
       }
 
       ctx.restore(); // End world-space transform
 
-      // 4. Offscreen Dynamic Lighting & Darkness Mask Pass
+      // 4. Offscreen Dynamic Lighting & Darkness Mask Pass (Smooth Day/Night Crossfade)
       const lCtx = lightCanvas.getContext('2d');
       if (lCtx) {
         lCtx.clearRect(0, 0, viewW, viewH);
-        const [sr, sg, sb] = phase.shadowTint;
-        lCtx.fillStyle = `rgba(${sr}, ${sg}, ${sb}, ${phase.darknessAlpha})`;
+        lCtx.fillStyle = rgbCss(atmo.shadowTint, atmo.darknessAlpha);
         lCtx.fillRect(0, 0, viewW, viewH);
 
         lCtx.globalCompositeOperation = 'destination-out';
@@ -2160,7 +2332,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           if (sx < -r || sx > viewW + r || sy < -r || sy > viewH + r) return;
           const g = lCtx.createRadialGradient(sx, sy, r * 0.08, sx, sy, r);
           g.addColorStop(0, `rgba(0,0,0,${Math.min(1, strength)})`);
-          g.addColorStop(0.55, `rgba(0,0,0,${(strength * 0.52).toFixed(2)})`);
+          g.addColorStop(0.55, `rgba(0,0,0,${(strength * 0.54).toFixed(2)})`);
           g.addColorStop(1, 'rgba(0,0,0,0)');
           lCtx.fillStyle = g;
           lCtx.beginPath();
@@ -2170,20 +2342,20 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
 
         // Player moving hand-lantern aura
         const lanternFlicker = 0.96 + Math.sin(now * 0.011) * 0.04;
-        punchLight(sim.px + 0.5, sim.py + 0.5, 185 * lanternFlicker, 0.95);
+        punchLight(sim.px + 0.5, sim.py + 0.5, 192 * lanternFlicker, 0.96);
 
         // Static town & corridor gaslamps + lit windows (already frustum-culled inside punchLight)
         for (const light of wb.lights) {
           const flick = light.flicker
             ? 0.93 + Math.sin(now * 0.007 + light.gx * 2.3) * 0.07
             : 1;
-          punchLight(light.gx, light.gy, light.radius * flick * phase.lampIntensity, light.intensity);
+          punchLight(light.gx, light.gy, light.radius * flick * atmo.lampIntensity, light.intensity);
         }
 
         // Subtle visibility aura around active branch beacons & dossiers
         for (const ent of ents) {
           if (ent.hasBranchBeacon || ent.hasUnreadDossier) {
-            punchLight(ent.gx + 0.5, ent.gy + 0.5, 86, 0.62);
+            punchLight(ent.gx + 0.5, ent.gy + 0.5, 88, 0.64);
           }
         }
 
@@ -2209,48 +2381,79 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           ctx.fill();
         };
 
-        drawGlow(sim.px + 0.5, sim.py + 0.5, 110, 'rgba(236, 174, 82, 0.42)', 0.42);
+        drawGlow(sim.px + 0.5, sim.py + 0.5, 118, 'rgba(242, 182, 86, 0.44)', 0.44);
         for (const light of wb.lights) {
           drawGlow(
             light.gx,
             light.gy,
-            light.radius * 0.72,
+            light.radius * 0.78,
             light.color,
-            0.16 * phase.lampIntensity
+            0.18 * atmo.lampIntensity
           );
+        }
+
+        // Floating luminous lantern & harbor mist motes (parallax-reactive)
+        if (!reducedMotion) {
+          for (const m of weatherRef.current.motes) {
+            m.x += m.vx * dt - camVelX * 0.32;
+            m.y += m.vy * dt - camVelY * 0.32;
+            if (m.y < -12) {
+              m.y = viewH + 10;
+              m.x = Math.random() * viewW;
+            }
+            if (m.x < -12) m.x = viewW + 10;
+            if (m.x > viewW + 12) m.x = -10;
+            const twinkle = 0.35 + 0.65 * Math.sin(now * 0.0024 + m.phase);
+            ctx.globalAlpha = twinkle * (m.warm ? 0.34 * atmo.lampIntensity : 0.2 * atmo.fogIntensity);
+            ctx.fillStyle = m.warm ? '#f4c977' : '#a8c6d8';
+            ctx.beginPath();
+            ctx.arc(m.x, m.y, m.size, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
         ctx.restore();
       }
 
-      // 5. Drifting Harbor Fog & Slanted Rain Layer
-      if (phase.fogIntensity > 0.1) {
+      // 5. Foreground Parallax Harbor Fog Ribbons & Dual-Depth Slanted Rain Layer
+      if (atmo.fogIntensity > 0.08) {
         ctx.save();
-        for (let i = 0; i < 3; i++) {
-          const drift = reducedMotion ? i * 240 : ((now * (0.012 + i * 0.005) + i * 380) % (viewW + 520)) - 260;
-          const fy = viewH * (0.22 + i * 0.28);
-          const fogGrad = ctx.createRadialGradient(drift, fy, 20, drift, fy, 280);
-          fogGrad.addColorStop(0, `rgba(176, 194, 210, ${(0.08 * phase.fogIntensity).toFixed(3)})`);
-          fogGrad.addColorStop(1, 'rgba(176, 194, 210, 0)');
+        for (let i = 0; i < 4; i++) {
+          const parallaxShift = (-camCenterX * (0.24 + i * 0.06)) % (viewW + 580);
+          const rawDrift = (reducedMotion ? i * 240 : now * (0.016 + i * 0.006) + i * 360) + parallaxShift;
+          const drift = ((rawDrift % (viewW + 580)) + (viewW + 580)) % (viewW + 580) - 290;
+          const fy = viewH * (0.2 + i * 0.24);
+          const fogGrad = ctx.createRadialGradient(drift, fy, 18, drift, fy, 300);
+          fogGrad.addColorStop(0, `rgba(182, 200, 218, ${(0.085 * atmo.fogIntensity).toFixed(3)})`);
+          fogGrad.addColorStop(1, 'rgba(182, 200, 218, 0)');
           ctx.fillStyle = fogGrad;
           ctx.fillRect(0, 0, viewW, viewH);
         }
         ctx.restore();
       }
 
-      if (!reducedMotion && phase.rainIntensity > 0.08) {
+      if (!reducedMotion && atmo.rainIntensity > 0.06) {
         ctx.save();
-        ctx.strokeStyle = 'rgba(186, 206, 224, 0.35)';
-        ctx.lineWidth = 1;
-        const activeCount = Math.floor(weatherRef.current.drops.length * phase.rainIntensity);
+        const playerScreenX = (playerIso.x - camCenterX) * z + viewW * 0.5;
+        const playerScreenY = (playerIso.y - camCenterY) * z + viewH * 0.5 - 32 * z;
+        const activeCount = Math.floor(weatherRef.current.drops.length * atmo.rainIntensity);
         for (let i = 0; i < activeCount; i++) {
           const drop = weatherRef.current.drops[i];
-          drop.x -= drop.speed * 0.24 * dt;
-          drop.y += drop.speed * dt;
-          if (drop.y > viewH + 20 || drop.x < -20) {
-            drop.x = Math.random() * (viewW + 180);
-            drop.y = -20 - Math.random() * 80;
+          drop.x -= drop.speed * 0.24 * dt + camVelX * (0.18 + drop.depth * 0.25);
+          drop.y += drop.speed * dt - camVelY * (0.18 + drop.depth * 0.25);
+          if (drop.y > viewH + 24 || drop.x < -30 || drop.x > viewW + 180) {
+            drop.x = Math.random() * (viewW + 200) - 20;
+            drop.y = -24 - Math.random() * 90;
           }
-          ctx.globalAlpha = drop.alpha * phase.rainIntensity;
+          // Raindrops catching warm golden light near the detective's kerosene lantern
+          const distToLantern = Math.hypot(drop.x - playerScreenX, drop.y - playerScreenY);
+          const litByLantern = distToLantern < 135 * z;
+          ctx.strokeStyle = litByLantern
+            ? 'rgba(246, 208, 134, 0.58)'
+            : drop.depth > 0.75
+            ? 'rgba(196, 216, 236, 0.42)'
+            : 'rgba(162, 184, 206, 0.26)';
+          ctx.lineWidth = drop.depth > 0.85 ? 1.25 : 0.9;
+          ctx.globalAlpha = drop.alpha * atmo.rainIntensity * (litByLantern ? 1.35 : 1);
           ctx.beginPath();
           ctx.moveTo(drop.x, drop.y);
           ctx.lineTo(drop.x - drop.len * 0.24, drop.y + drop.len);

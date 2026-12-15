@@ -10,7 +10,9 @@ import heroPropsSheetUrl from '../assets/images/iso_sprites_hero_props_179661964
 import buildingsSheetUrl from '../assets/images/iso_buildings_atlas_1796619652938.jpg';
 import propsASheetUrl from '../assets/images/iso_props_atlas_a_1796619653473.jpg';
 import propsBSheetUrl from '../assets/images/iso_props_atlas_b_1796619655150.jpg';
+import sceneDetailsAtlasUrl from '../assets/images/iso_scene_details_atlas_1797332634157.jpg';
 import walkProtagonistSheetUrl from '../assets/images/walk_sheet_protagonist_1797330245466.jpg';
+import walkProtagonistBackSheetUrl from '../assets/images/walk_protagonist_back_1797332633343.jpg';
 import walkFriendJudgeSheetUrl from '../assets/images/walk_sheet_friend_judge_1797330244806.jpg';
 import walkPhdBloggerSheetUrl from '../assets/images/walk_sheet_phd_blogger_1797330246993.jpg';
 import walkNeighborAstroSheetUrl from '../assets/images/walk_sheet_neighbor_astro_1797330249033.jpg';
@@ -45,7 +47,11 @@ export type IsoSpriteKey =
   | 'prop_warehouse'
   | 'prop_conference_table'
   | 'prop_bench'
-  | 'prop_crates';
+  | 'prop_crates'
+  | 'prop_archway_gate'
+  | 'prop_dossier_stack'
+  | 'prop_brick_wall'
+  | 'prop_lion_fountain';
 
 export interface ProcessedSprite {
   canvas: HTMLCanvasElement;
@@ -160,6 +166,17 @@ const SHEET_SPECS: SheetSpec[] = [
       { key: 'prop_crates', col: 1, row: 1, defaultFacing: 1, removeAllInteriorWhite: true },
     ],
   },
+  {
+    url: sceneDetailsAtlasUrl,
+    cols: 2,
+    rows: 2,
+    cells: [
+      { key: 'prop_archway_gate', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: true },
+      { key: 'prop_dossier_stack', col: 1, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 65 },
+      { key: 'prop_brick_wall', col: 0, row: 1, defaultFacing: 1, removeAllInteriorWhite: true },
+      { key: 'prop_lion_fountain', col: 1, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 90 },
+    ],
+  },
 ];
 
 const WALK_SHEET_SPECS: WalkSheetSpec[] = [
@@ -209,8 +226,20 @@ const WALK_SHEET_SPECS: WalkSheetSpec[] = [
   },
 ];
 
+const BACK_WALK_SHEET_SPECS: WalkSheetSpec[] = [
+  {
+    url: walkProtagonistBackSheetUrl,
+    cols: 4,
+    rows: 1,
+    entries: [
+      { key: 'char_protagonist', row: 0, defaultFacing: 1, minInteriorPocketPx: 22 },
+    ],
+  },
+];
+
 const spriteCache: Partial<Record<IsoSpriteKey, ProcessedSprite>> = {};
 const walkSpriteCache: Partial<Record<CharacterSpriteKey, ProcessedSprite[]>> = {};
+const backWalkSpriteCache: Partial<Record<CharacterSpriteKey, ProcessedSprite[]>> = {};
 let loadingStarted = false;
 const listeners = new Set<() => void>();
 
@@ -528,6 +557,38 @@ export function ensureIsoSpritesLoaded(onUpdate?: () => void): void {
     };
     img.src = walkSheet.url;
   }
+
+  for (const walkSheet of BACK_WALK_SHEET_SPECS) {
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      for (const entry of walkSheet.entries) {
+        const extracted: ProcessedSprite[] = [];
+        for (let col = 0; col < walkSheet.cols; col++) {
+          const frame = extractGridCellSprite(img, col, entry.row, walkSheet.cols, walkSheet.rows, {
+            defaultFacing: entry.defaultFacing,
+            removeAllInteriorWhite: false,
+            minInteriorPocketPx: entry.minInteriorPocketPx,
+            computeTorsoAnchor: true,
+          });
+          if (frame) extracted.push(frame);
+        }
+        if (extracted.length > 0) {
+          const maxFrameH = Math.max(...extracted.map((f) => f.height));
+          extracted.forEach((f) => {
+            f.refHeight = maxFrameH;
+          });
+          const ordered =
+            entry.frameOrder && extracted.length === 4
+              ? entry.frameOrder.map((idx) => extracted[idx])
+              : extracted;
+          backWalkSpriteCache[entry.key] = ordered;
+        }
+      }
+      listeners.forEach((fn) => fn());
+    };
+    img.src = walkSheet.url;
+  }
 }
 
 export function getIsoSprite(key: IsoSpriteKey): ProcessedSprite | null {
@@ -536,6 +597,10 @@ export function getIsoSprite(key: IsoSpriteKey): ProcessedSprite | null {
 
 export function getIsoWalkFrames(key: IsoSpriteKey): ProcessedSprite[] | null {
   return walkSpriteCache[key as CharacterSpriteKey] ?? null;
+}
+
+export function getIsoBackWalkFrames(key: IsoSpriteKey): ProcessedSprite[] | null {
+  return backWalkSpriteCache[key as CharacterSpriteKey] ?? null;
 }
 
 /**

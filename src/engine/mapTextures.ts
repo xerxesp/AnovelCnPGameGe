@@ -6,7 +6,8 @@
 
 import terrainAtlasAUrl from '../assets/images/map_terrain_atlas_a_1796626018315.jpg';
 import terrainAtlasBUrl from '../assets/images/map_terrain_atlas_b_1796626042784.jpg';
-import backdropYardParkUrl from '../assets/images/map_backdrop_yard_park_1796626025314.jpg';
+import backdropYardUrl from '../assets/images/map_backdrop_yard_park_1796626025314.jpg';
+import backdropParkUrl from '../assets/images/backdrop_clocktower_park_1797332633941.jpg';
 import backdropCellarUrl from '../assets/images/map_backdrop_cellar_1796626009140.jpg';
 import backdropHarborUrl from '../assets/images/map_backdrop_harbor_1796626023702.jpg';
 import worldOverviewMapUrl from '../assets/images/map_world_overview_1796626009039.jpg';
@@ -188,7 +189,7 @@ export function ensureMapArtLoaded(): void {
     img.src = atlas.url;
   }
 
-  // 2. Load 3 panoramic nocturnal backdrops (shared skyline for Yard & Park, dedicated Cellar & Harbor)
+  // 2. Load 4 dedicated panoramic nocturnal backdrops (Yard, Park Clocktower, Cellar, Harbor)
   const loadBackdrop = (
     url: string,
     targets: MapId[],
@@ -205,13 +206,22 @@ export function ensureMapArtLoaded(): void {
     img.src = url;
   };
 
-  loadBackdrop(backdropYardParkUrl, ['yard', 'park'], {
+  loadBackdrop(backdropYardUrl, ['yard'], {
     cropX: 0,
     cropY: 0,
     cropW: 1,
     cropH: 1,
     focusY: 0.28,
-    baseAlpha: 0.52,
+    baseAlpha: 0.56,
+  });
+
+  loadBackdrop(backdropParkUrl, ['park'], {
+    cropX: 0,
+    cropY: 0,
+    cropW: 1,
+    cropH: 1,
+    focusY: 0.34,
+    baseAlpha: 0.6,
   });
 
   loadBackdrop(backdropCellarUrl, ['cellar'], {
