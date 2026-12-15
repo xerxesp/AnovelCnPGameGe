@@ -370,7 +370,7 @@ export const TasksModal: React.FC<TasksModalProps> = ({
               <div className="p-2.5 bg-[#ebe4d5] border border-[#bdb3a1]">
                 <div className="text-[#686257] text-[11px]">收录线索</div>
                 <div className="text-sm font-bold text-[#24221d] mt-0.5">
-                  {collectedClues.size}/35 条
+                  {collectedClues.size}/{CLUES.length} 条
                 </div>
               </div>
             </div>
@@ -1324,7 +1324,7 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
                     {CRPG_MAPS[snap.currentMap]?.name ?? snap.currentMap} · {clockText}
                   </div>
                   <div className="font-mono-num text-[11px] text-[#686257]">
-                    线索 {snap.collectedClues.length}/35 · 已核验真相 {verifiedCount}/4 · 金币{' '}
+                    线索 {snap.collectedClues.length}/{CLUES.length} · 已核验真相 {verifiedCount}/{CORE_TRUTH_NODES.length} · 金币{' '}
                     {snap.coins ?? 0}
                   </div>
                 </div>

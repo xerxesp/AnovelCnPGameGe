@@ -3,6 +3,7 @@ import {
   BookOpen,
   ClipboardList,
   Compass,
+  FileJson,
   FileSearch,
   GitBranch,
   LogOut,
@@ -15,6 +16,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import {
+  CLUES,
   CLUE_MAP,
   CORE_TRUTH_NODES,
   RELATION_LINKS,
@@ -46,9 +48,17 @@ import {
 } from './data/crpgWorld';
 import { CanvasIsoWorld } from './components/CanvasIsoWorld';
 import { ChroniclePanel, type ChronicleEntry } from './components/ChroniclePanel';
+import { ConfigStudioModal } from './components/ConfigStudioModal';
 import { DossierInspectorModal } from './components/DossierInspectorModal';
 import { TruthCanvasModal } from './components/TruthCanvasModal';
 import { WorldMapModal } from './components/WorldMapModal';
+import {
+  applyContentConfigInPlace,
+  hydrateSavedContentConfig,
+  isUsingCustomContentConfig,
+  resetToDefaultContentConfig,
+  type FogbellContentConfig,
+} from './data/contentConfig';
 import {
   SCHEDULED_NPC_META,
   advanceNocturnalMinutes,
@@ -114,6 +124,9 @@ import {
   updateAmbienceWeather,
 } from './utils/sound';
 
+// Hydrate any saved custom JSON content config before initial drafts/state are created
+hydrateSavedContentConfig();
+
 type ActiveWindow =
   | null
   | 'tasks'
@@ -124,7 +137,8 @@ type ActiveWindow =
   | 'world-map'
   | 'clue-shop'
   | 'saves'
-  | 'sewer-puzzle';
+  | 'sewer-puzzle'
+  | 'config-studio';
 
 function createInitialTruthDrafts(): Record<TruthId, TruthDraftState> {
   const rec = {} as Record<TruthId, TruthDraftState>;
@@ -229,6 +243,7 @@ export default function App() {
   const [saveSlots, setSaveSlots] = useState<Record<SaveSlotId, SavedCrpgSnapshot | null>>(() =>
     readAllSaveSlots()
   );
+  const [contentVersion, setContentVersion] = useState(0);
   const noticeTimerRef = useRef<number | null>(null);
 
   const traitSummary = useMemo(
@@ -413,18 +428,18 @@ export default function App() {
   );
 
   const allTruthsVerified = useMemo(
-    () => CORE_TRUTH_NODES.every((n) => truthDrafts[n.id].status === 'verified'),
-    [truthDrafts]
+    () => CORE_TRUTH_NODES.every((n) => truthDrafts[n.id]?.status === 'verified'),
+    [truthDrafts, contentVersion]
   );
 
   const spawnedExpansions = useMemo(
     () => evaluateTruthExpansions(truthDrafts),
-    [truthDrafts]
+    [truthDrafts, contentVersion]
   );
 
   const activeBranchQuests = useMemo(
     () => BRANCH_QUESTS.filter((q) => verifiedTargetIds.has(q.triggerTargetId)),
-    [verifiedTargetIds]
+    [verifiedTargetIds, contentVersion]
   );
 
   const uncompletedBranchCount = useMemo(
@@ -441,13 +456,13 @@ export default function App() {
       });
     });
     return count;
-  }, [collectedDossiers, extractedPassages]);
+  }, [collectedDossiers, extractedPassages, contentVersion]);
 
   const unverifiedCanvasCount = useMemo(
     () =>
-      [...unlockedTruths].filter((tid) => truthDrafts[tid].status !== 'verified').length +
+      [...unlockedTruths].filter((tid) => TRUTH_MAP[tid] && truthDrafts[tid]?.status !== 'verified').length +
       Object.values(relationDrafts).filter((r) => r.status === 'stale' || r.status === 'conflict').length,
-    [unlockedTruths, truthDrafts, relationDrafts]
+    [unlockedTruths, truthDrafts, relationDrafts, contentVersion]
   );
 
   const unlockTruth = useCallback(
@@ -1423,6 +1438,94 @@ export default function App() {
     setSealedEnding(ending);
   };
 
+  // Reconcile live truth/relation drafts after hot-reloading JSON config
+  const reconcileStateAfterConfigChange = useCallback(() => {
+    setTruthDrafts((prev) => {
+      const next = createInitialTruthDrafts();
+      TRUTH_NODES.forEach((node) => {
+        const existing = prev[node.id];
+        if (!existing) return;
+        const validTarget =
+          existing.targetId && node.targets.some((t) => t.id === existing.targetId)
+            ? existing.targetId
+            : null;
+        const cleanedSlots = existing.clueSlots.map((cid) =>
+          cid !== null && CLUE_MAP[cid] ? cid : null
+        ) as [number | null, number | null, number | null];
+        const filledCount = cleanedSlots.filter((c): c is number => c !== null).length;
+
+        if (validTarget && filledCount >= 2) {
+          const candidate: TruthDraftState = {
+            targetId: validTarget,
+            clueSlots: cleanedSlots,
+            status: 'unverified',
+            feedback: '',
+            verifiedTargetId: null,
+          };
+          const res = validateTruthDraft(node.id, candidate);
+          next[node.id] = {
+            targetId: validTarget,
+            clueSlots: cleanedSlots,
+            status: res.ok ? 'verified' : 'error',
+            feedback: res.feedback,
+            verifiedTargetId: res.ok ? validTarget : null,
+          };
+        } else {
+          next[node.id] = {
+            targetId: validTarget,
+            clueSlots: cleanedSlots,
+            status: 'unverified',
+            feedback: '',
+            verifiedTargetId: null,
+          };
+        }
+      });
+      return next;
+    });
+
+    setRelationDrafts((prev) => {
+      const next = createInitialRelationDrafts();
+      RELATION_LINKS.forEach((link) => {
+        const existing = prev[link.id];
+        if (!existing) return;
+        const bridgeClueId =
+          existing.bridgeClueId !== null && CLUE_MAP[existing.bridgeClueId]
+            ? existing.bridgeClueId
+            : null;
+        next[link.id] = {
+          ...existing,
+          bridgeClueId,
+          status: existing.status === 'consistent' ? 'stale' : existing.status,
+          feedback:
+            existing.status === 'consistent'
+              ? '配置已更新，建议重新点击校验以按新规则确认此关联。'
+              : existing.feedback,
+        };
+      });
+      return next;
+    });
+
+    setActiveDialogueId((prevId) => (prevId && DIALOGUE_NODES[prevId] ? prevId : null));
+    setContentVersion((v) => v + 1);
+  }, []);
+
+  const handleApplyContentConfig = useCallback(
+    (cfg: FogbellContentConfig) => {
+      applyContentConfigInPlace(cfg);
+      reconcileStateAfterConfigChange();
+      playStampVerify();
+      showNotice('JSON 配置已热生效！对话与真相图谱已同步更新');
+    },
+    [reconcileStateAfterConfigChange, showNotice]
+  );
+
+  const handleResetContentConfig = useCallback(() => {
+    resetToDefaultContentConfig();
+    reconcileStateAfterConfigChange();
+    playClick(540);
+    showNotice('已恢复雾钟档案出厂默认配置');
+  }, [reconcileStateAfterConfigChange, showNotice]);
+
   // Escape closes active modal or contextual dialogue drawer; M toggles Truth Canvas
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1584,7 +1687,7 @@ export default function App() {
           <span aria-hidden="true" className="shrink-0">·</span>
           <span className="font-mono-num whitespace-nowrap shrink-0">金币 {coins}</span>
           <span aria-hidden="true" className="shrink-0">·</span>
-          <span className="font-mono-num whitespace-nowrap shrink-0">线索 {collectedClues.size}/35</span>
+          <span className="font-mono-num whitespace-nowrap shrink-0">线索 {collectedClues.size}/{CLUES.length}</span>
           {activeBranchQuests.length > 0 && (
             <>
               <span aria-hidden="true" className="hidden xl:inline shrink-0">·</span>
@@ -1723,6 +1826,24 @@ export default function App() {
 
           <button
             type="button"
+            onClick={() => {
+              playClick(540);
+              setChronicleOpen(false);
+              setActiveWindow('config-studio');
+            }}
+            title="打开标准 JSON 配置工坊：导入、导出或直接在线修改对话与真相图谱并实时生效"
+            className={`px-2.5 py-1.5 border transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap ${
+              isUsingCustomContentConfig()
+                ? 'bg-[#2e2416] border-[#c59b45] text-[#f3dfb6] hover:bg-[#3a2d1b]'
+                : 'bg-[#24201b] border-[#524a3e] text-[#e4dac3] hover:border-[#c59b45]'
+            }`}
+          >
+            <FileJson className="w-3.5 h-3.5 text-[#c59b45]" />
+            <span>配置 JSON{isUsingCustomContentConfig() ? ' · 改' : ''}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={handleToggleAudioMute}
             title={audioMuted ? '开启雾钟夜雨声景与音效' : '静音全部声景与音效'}
             aria-label={audioMuted ? '开启雾钟夜雨声景与音效' : '静音全部声景与音效'}
@@ -1787,7 +1908,7 @@ export default function App() {
                     onClick={resumeSavedGame}
                     className="px-5 py-2.5 text-sm font-bold vermilion-ribbon hover:brightness-110 transition-all cursor-pointer"
                   >
-                    继续夜行（{CRPG_MAPS[latestSave.currentMap].name.split('与')[0]} · {latestSave.collectedClues.length}/35 线索）
+                    继续夜行（{CRPG_MAPS[latestSave.currentMap].name.split('与')[0]} · {latestSave.collectedClues.length}/{CLUES.length} 线索）
                   </button>
                 )}
                 {latestSave && (
@@ -1809,6 +1930,17 @@ export default function App() {
                   className="px-6 py-2.5 text-sm font-bold bg-[#191714] text-[#f1e7d2] border-2 border-[#191714] shadow-[4px_4px_0_#8c2e26] hover:bg-[#2c2721] transition-colors cursor-pointer"
                 >
                   {latestSave ? '开始新的调查夜' : '步入雾钟之夜'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playClick(540);
+                    setActiveWindow('config-studio');
+                  }}
+                  className="px-4 py-2.5 text-sm font-bold bg-[#f1e7d2] text-[#191714] border-2 border-[#191714] shadow-[3px_3px_0_#191714] hover:bg-[#e5d8bc] transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <FileJson className="w-4 h-4 text-[#8c2e26]" />
+                  <span>配置 JSON{isUsingCustomContentConfig() ? ' · 已覆写' : ''}</span>
                 </button>
               </div>
             </div>
@@ -1892,6 +2024,11 @@ export default function App() {
         onVerifyRelation={handleVerifyRelation}
         onSealFinalCase={handleSealFinalCase}
         allTruthsVerified={allTruthsVerified}
+        contentVersion={contentVersion}
+        onOpenConfigStudio={() => {
+          playClick(540);
+          setActiveWindow('config-studio');
+        }}
       />
 
       {/* Interactive 1940s Illustrated Fogbell Town Overview Map */}
@@ -2061,6 +2198,14 @@ export default function App() {
             showNotice('检修闸开启！通往「雾海码头与走私货船」的北渠已打通');
             travelToMap('harbor', true);
           }}
+          onClose={() => setActiveWindow(null)}
+        />
+      )}
+
+      {activeWindow === 'config-studio' && (
+        <ConfigStudioModal
+          onApplyConfig={handleApplyContentConfig}
+          onResetDefault={handleResetContentConfig}
           onClose={() => setActiveWindow(null)}
         />
       )}

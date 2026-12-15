@@ -10,9 +10,13 @@ import heroPropsSheetUrl from '../assets/images/iso_sprites_hero_props_179661964
 import buildingsSheetUrl from '../assets/images/iso_buildings_atlas_1796619652938.jpg';
 import propsASheetUrl from '../assets/images/iso_props_atlas_a_1796619653473.jpg';
 import propsBSheetUrl from '../assets/images/iso_props_atlas_b_1796619655150.jpg';
+import walkProtagonistSheetUrl from '../assets/images/walk_sheet_protagonist_1797330245466.jpg';
+import walkFriendJudgeSheetUrl from '../assets/images/walk_sheet_friend_judge_1797330244806.jpg';
+import walkPhdBloggerSheetUrl from '../assets/images/walk_sheet_phd_blogger_1797330246993.jpg';
+import walkNeighborAstroSheetUrl from '../assets/images/walk_sheet_neighbor_astro_1797330249033.jpg';
+import walkStreamerCaptainSheetUrl from '../assets/images/walk_sheet_streamer_captain_1797330258051.jpg';
 
-export type IsoSpriteKey =
-  // Characters (9 full cast)
+export type CharacterSpriteKey =
   | 'char_protagonist'
   | 'char_friend'
   | 'char_judge'
@@ -21,7 +25,11 @@ export type IsoSpriteKey =
   | 'char_astro'
   | 'char_streamer'
   | 'char_captain'
-  | 'char_blogger'
+  | 'char_blogger';
+
+export type IsoSpriteKey =
+  // Characters (9 full cast)
+  | CharacterSpriteKey
   // Scene Landmarks & Interactive Props (15)
   | 'prop_phone_booth'
   | 'prop_statue'
@@ -45,12 +53,16 @@ export interface ProcessedSprite {
   height: number;
   /** Natural horizontal facing direction in the source illustration (1 = right, -1 = left) */
   defaultFacing: 1 | -1;
+  /** Optional normalized horizontal pivot ratio (0..1, defaults to 0.5) for jitter-free walk cycles */
+  anchorX?: number;
+  /** Optional shared reference height across animation frames to keep scale consistent */
+  refHeight?: number;
 }
 
 interface CellSpec {
   key: IsoSpriteKey;
-  col: 0 | 1;
-  row: 0 | 1;
+  col: number;
+  row: number;
   defaultFacing: 1 | -1;
   /** Remove all enclosed pure-white gaps (ideal for spokes, rigging, bench slats, open frames) */
   removeAllInteriorWhite: boolean;
@@ -60,12 +72,32 @@ interface CellSpec {
 
 interface SheetSpec {
   url: string;
+  cols: number;
+  rows: number;
   cells: CellSpec[];
+}
+
+interface WalkRowSpec {
+  key: CharacterSpriteKey;
+  row: number;
+  defaultFacing: 1 | -1;
+  minInteriorPocketPx: number;
+  /** Optional explicit frame playback order across the 4 extracted columns */
+  frameOrder?: [number, number, number, number];
+}
+
+interface WalkSheetSpec {
+  url: string;
+  cols: number;
+  rows: number;
+  entries: WalkRowSpec[];
 }
 
 const SHEET_SPECS: SheetSpec[] = [
   {
     url: castASheetUrl,
+    cols: 2,
+    rows: 2,
     cells: [
       { key: 'char_protagonist', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 30 },
       { key: 'char_friend', col: 1, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 30 },
@@ -75,6 +107,8 @@ const SHEET_SPECS: SheetSpec[] = [
   },
   {
     url: castBSheetUrl,
+    cols: 2,
+    rows: 2,
     cells: [
       { key: 'char_neighbor', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 30 },
       { key: 'char_astro', col: 1, row: 0, defaultFacing: -1, removeAllInteriorWhite: false, minInteriorPocketPx: 30 },
@@ -84,6 +118,8 @@ const SHEET_SPECS: SheetSpec[] = [
   },
   {
     url: heroPropsSheetUrl,
+    cols: 2,
+    rows: 2,
     cells: [
       { key: 'char_blogger', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 32 },
       { key: 'prop_phone_booth', col: 1, row: 0, defaultFacing: 1, removeAllInteriorWhite: true },
@@ -93,6 +129,8 @@ const SHEET_SPECS: SheetSpec[] = [
   },
   {
     url: buildingsSheetUrl,
+    cols: 2,
+    rows: 2,
     cells: [
       { key: 'prop_townhouse', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: true },
       { key: 'prop_clocktower', col: 1, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 140 },
@@ -102,6 +140,8 @@ const SHEET_SPECS: SheetSpec[] = [
   },
   {
     url: propsASheetUrl,
+    cols: 2,
+    rows: 2,
     cells: [
       { key: 'prop_gaslamp', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 80 },
       { key: 'prop_tree', col: 1, row: 0, defaultFacing: 1, removeAllInteriorWhite: true },
@@ -111,6 +151,8 @@ const SHEET_SPECS: SheetSpec[] = [
   },
   {
     url: propsBSheetUrl,
+    cols: 2,
+    rows: 2,
     cells: [
       { key: 'prop_warehouse', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: true },
       { key: 'prop_conference_table', col: 1, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 95 },
@@ -120,29 +162,87 @@ const SHEET_SPECS: SheetSpec[] = [
   },
 ];
 
+const WALK_SHEET_SPECS: WalkSheetSpec[] = [
+  {
+    url: walkProtagonistSheetUrl,
+    cols: 4,
+    rows: 1,
+    entries: [
+      { key: 'char_protagonist', row: 0, defaultFacing: 1, minInteriorPocketPx: 22 },
+    ],
+  },
+  {
+    url: walkFriendJudgeSheetUrl,
+    cols: 4,
+    rows: 2,
+    entries: [
+      { key: 'char_friend', row: 0, defaultFacing: 1, minInteriorPocketPx: 18 },
+      { key: 'char_judge', row: 1, defaultFacing: 1, minInteriorPocketPx: 18 },
+    ],
+  },
+  {
+    url: walkPhdBloggerSheetUrl,
+    cols: 4,
+    rows: 2,
+    entries: [
+      { key: 'char_phd', row: 0, defaultFacing: 1, minInteriorPocketPx: 20 },
+      { key: 'char_blogger', row: 1, defaultFacing: 1, minInteriorPocketPx: 18, frameOrder: [1, 0, 2, 3] },
+    ],
+  },
+  {
+    url: walkNeighborAstroSheetUrl,
+    cols: 4,
+    rows: 2,
+    entries: [
+      { key: 'char_neighbor', row: 0, defaultFacing: 1, minInteriorPocketPx: 18 },
+      { key: 'char_astro', row: 1, defaultFacing: 1, minInteriorPocketPx: 20 },
+    ],
+  },
+  {
+    url: walkStreamerCaptainSheetUrl,
+    cols: 4,
+    rows: 2,
+    entries: [
+      { key: 'char_streamer', row: 0, defaultFacing: 1, minInteriorPocketPx: 16 },
+      { key: 'char_captain', row: 1, defaultFacing: 1, minInteriorPocketPx: 18 },
+    ],
+  },
+];
+
 const spriteCache: Partial<Record<IsoSpriteKey, ProcessedSprite>> = {};
+const walkSpriteCache: Partial<Record<CharacterSpriteKey, ProcessedSprite[]>> = {};
 let loadingStarted = false;
 const listeners = new Set<() => void>();
 
 /**
- * Flood-fill removes pure white background from a 2x2 cell, clears interior white holes
- * (spokes, rigging, between legs/arms), defringes light JPEG halos against dark nocturnal stone,
- * and returns a tightly cropped offscreen canvas.
+ * Flood-fill removes pure white background from any cols x rows sprite sheet cell,
+ * clears interior white holes (spokes, rigging, between legs/arms), defringes light JPEG halos
+ * against dark nocturnal stone, and returns a tightly cropped offscreen canvas.
  */
-function extractCellSprite(
+function extractGridCellSprite(
   img: HTMLImageElement,
-  spec: CellSpec
+  col: number,
+  row: number,
+  cols: number,
+  rows: number,
+  opts: {
+    defaultFacing: 1 | -1;
+    removeAllInteriorWhite: boolean;
+    minInteriorPocketPx?: number;
+    computeTorsoAnchor?: boolean;
+  }
 ): ProcessedSprite | null {
-  const halfW = Math.floor(img.naturalWidth / 2);
-  const halfH = Math.floor(img.naturalHeight / 2);
-  if (halfW <= 8 || halfH <= 8) return null;
+  const cellW = Math.floor(img.naturalWidth / cols);
+  const cellH = Math.floor(img.naturalHeight / rows);
+  if (cellW <= 8 || cellH <= 8) return null;
 
-  // Slight inset avoids any pixel bleeding across the 2x2 midline
-  const padInset = 3;
-  const sx = spec.col * halfW + (spec.col === 1 ? padInset : 0);
-  const sy = spec.row * halfH + (spec.row === 1 ? padInset : 0);
-  const sw = halfW - padInset;
-  const sh = halfH - padInset;
+  // Slight inset avoids any pixel bleeding across grid midlines
+  const padInset = 2;
+  const sx = col * cellW + (col > 0 ? padInset : 0);
+  const sy = row * cellH + (row > 0 ? padInset : 0);
+  const sw = cellW - (col > 0 ? padInset : 0) - (col < cols - 1 ? padInset : 0);
+  const sh = cellH - (row > 0 ? padInset : 0) - (row < rows - 1 ? padInset : 0);
+  if (sw <= 8 || sh <= 8) return null;
 
   const work = document.createElement('canvas');
   work.width = sw;
@@ -201,7 +301,7 @@ function extractCellSprite(
   // Pass 2: Interior pure-white pocket removal (between spokes, legs, bench slats, rigging)
   const visitedInterior = new Uint8Array(total);
   const pocketIndices = new Int32Array(total);
-  const minPocket = spec.removeAllInteriorWhite ? 1 : (spec.minInteriorPocketPx ?? 32);
+  const minPocket = opts.removeAllInteriorWhite ? 1 : (opts.minInteriorPocketPx ?? 32);
 
   const isPureInteriorWhite = (idx: number): boolean => {
     const o = idx * 4;
@@ -316,8 +416,30 @@ function extractCellSprite(
   if (maxX <= minX || maxY <= minY) return null;
 
   const pad = 2;
-  const cropW = maxX - minX + 1 + pad * 2;
-  const cropH = maxY - minY + 1 + pad * 2;
+  const contentW = maxX - minX + 1;
+  const contentH = maxY - minY + 1;
+  const cropW = contentW + pad * 2;
+  const cropH = contentH + pad * 2;
+
+  // Compute upper-body/head horizontal center of mass so walk frames never wobble sideways
+  let anchorX: number | undefined;
+  if (opts.computeTorsoAnchor) {
+    const torsoMaxY = minY + Math.max(8, Math.floor(contentH * 0.42));
+    let sumX = 0;
+    let count = 0;
+    for (let y = minY; y <= torsoMaxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        if (data[(y * sw + x) * 4 + 3] > 60) {
+          sumX += x - minX + pad;
+          count++;
+        }
+      }
+    }
+    if (count > 0) {
+      anchorX = Math.max(0.32, Math.min(0.68, sumX / count / cropW));
+    }
+  }
+
   const finalCanvas = document.createElement('canvas');
   finalCanvas.width = cropW;
   finalCanvas.height = cropH;
@@ -328,24 +450,25 @@ function extractCellSprite(
     work,
     minX,
     minY,
-    maxX - minX + 1,
-    maxY - minY + 1,
+    contentW,
+    contentH,
     pad,
     pad,
-    maxX - minX + 1,
-    maxY - minY + 1
+    contentW,
+    contentH
   );
 
   return {
     canvas: finalCanvas,
     width: cropW,
     height: cropH,
-    defaultFacing: spec.defaultFacing,
+    defaultFacing: opts.defaultFacing,
+    anchorX,
   };
 }
 
 /**
- * Kick off asynchronous loading & slicing of all 6 sprite sheets once per session.
+ * Kick off asynchronous loading & slicing of all idle/prop atlases AND 4-frame walk-cycle sheets.
  */
 export function ensureIsoSpritesLoaded(onUpdate?: () => void): void {
   if (onUpdate) {
@@ -359,7 +482,11 @@ export function ensureIsoSpritesLoaded(onUpdate?: () => void): void {
     img.decoding = 'async';
     img.onload = () => {
       for (const cell of sheet.cells) {
-        const processed = extractCellSprite(img, cell);
+        const processed = extractGridCellSprite(img, cell.col, cell.row, sheet.cols, sheet.rows, {
+          defaultFacing: cell.defaultFacing,
+          removeAllInteriorWhite: cell.removeAllInteriorWhite,
+          minInteriorPocketPx: cell.minInteriorPocketPx,
+        });
         if (processed) {
           spriteCache[cell.key] = processed;
         }
@@ -368,10 +495,47 @@ export function ensureIsoSpritesLoaded(onUpdate?: () => void): void {
     };
     img.src = sheet.url;
   }
+
+  for (const walkSheet of WALK_SHEET_SPECS) {
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      for (const entry of walkSheet.entries) {
+        const extracted: ProcessedSprite[] = [];
+        for (let col = 0; col < walkSheet.cols; col++) {
+          const frame = extractGridCellSprite(img, col, entry.row, walkSheet.cols, walkSheet.rows, {
+            defaultFacing: entry.defaultFacing,
+            removeAllInteriorWhite: false,
+            minInteriorPocketPx: entry.minInteriorPocketPx,
+            computeTorsoAnchor: true,
+          });
+          if (frame) extracted.push(frame);
+        }
+        if (extracted.length > 0) {
+          // Normalize reference height across all 4 frames so scale remains rock-steady during strides
+          const maxFrameH = Math.max(...extracted.map((f) => f.height));
+          extracted.forEach((f) => {
+            f.refHeight = maxFrameH;
+          });
+          const ordered =
+            entry.frameOrder && extracted.length === 4
+              ? entry.frameOrder.map((idx) => extracted[idx])
+              : extracted;
+          walkSpriteCache[entry.key] = ordered;
+        }
+      }
+      listeners.forEach((fn) => fn());
+    };
+    img.src = walkSheet.url;
+  }
 }
 
 export function getIsoSprite(key: IsoSpriteKey): ProcessedSprite | null {
   return spriteCache[key] ?? null;
+}
+
+export function getIsoWalkFrames(key: IsoSpriteKey): ProcessedSprite[] | null {
+  return walkSpriteCache[key as CharacterSpriteKey] ?? null;
 }
 
 /**

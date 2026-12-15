@@ -37,6 +37,7 @@ import type { NpcAttitudeResult } from '../engine/worldEchoEngine';
 import {
   ensureIsoSpritesLoaded,
   getIsoSprite,
+  getIsoWalkFrames,
   resolveEntitySpriteKey,
   type IsoSpriteKey,
   type ProcessedSprite,
@@ -195,19 +196,22 @@ function drawAnchoredSprite(
     drawW = opts.targetW;
     drawH = (sprite.height / sprite.width) * drawW;
   } else if (opts.targetH && !opts.targetW) {
-    drawH = opts.targetH;
-    drawW = (sprite.width / sprite.height) * drawH;
+    const scale = opts.targetH / (sprite.refHeight ?? sprite.height);
+    drawH = sprite.height * scale;
+    drawW = sprite.width * scale;
   } else {
     drawW = opts.targetW ?? sprite.width;
     drawH = opts.targetH ?? sprite.height;
   }
+
+  const pivotX = sprite.anchorX ?? 0.5;
 
   ctx.save();
   ctx.translate(anchorX, anchorY);
   if (opts.tiltRad) ctx.rotate(opts.tiltRad);
   if (opts.flipX) ctx.scale(-1, 1);
   if (opts.alpha !== undefined) ctx.globalAlpha = opts.alpha;
-  ctx.drawImage(sprite.canvas, -drawW * 0.5, -drawH, drawW, drawH);
+  ctx.drawImage(sprite.canvas, -drawW * pivotX, -drawH, drawW, drawH);
   ctx.restore();
 }
 
@@ -537,9 +541,13 @@ function drawPlayerInvestigator(
   now: number
 ) {
   const p = gridToIso(gx + 0.5, gy + 0.5);
+  const walkFrames = isWalking ? getIsoWalkFrames('char_protagonist') : null;
+  const hasWalkFrames = Boolean(walkFrames && walkFrames.length > 0);
   const walkCycle = now * 0.014;
-  const bob = isWalking ? Math.abs(Math.sin(walkCycle)) * 4.2 : Math.sin(now * 0.0028) * 1.1;
-  const tilt = isWalking ? Math.sin(walkCycle) * 0.048 : 0;
+  const bob = isWalking
+    ? Math.abs(Math.sin(walkCycle)) * (hasWalkFrames ? 1.5 : 4.2)
+    : Math.sin(now * 0.0028) * 1.1;
+  const tilt = isWalking ? Math.sin(walkCycle) * (hasWalkFrames ? 0.014 : 0.048) : 0;
   const dir: 1 | -1 = facingX >= 0 ? 1 : -1;
 
   // Ground warm brass lantern reflection ring & crisp contact shadow
@@ -553,7 +561,10 @@ function drawPlayerInvestigator(
   ctx.ellipse(p.x, p.y + 2, 14, 6.2, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  const sprite = getIsoSprite('char_protagonist');
+  const sprite =
+    hasWalkFrames && walkFrames
+      ? walkFrames[Math.floor((now * 0.0082) % walkFrames.length)]
+      : getIsoSprite('char_protagonist');
   if (sprite) {
     const flipX = dir !== sprite.defaultFacing;
     drawAnchoredSprite(ctx, sprite, p.x, p.y + 4 - bob, {
@@ -563,7 +574,8 @@ function drawPlayerInvestigator(
     });
 
     // Subtle warm flickering brass-lantern glow right around the protagonist's lantern hand
-    const lx = p.x + dir * 15;
+    const lanternSide = sprite.defaultFacing * (flipX ? -1 : 1);
+    const lx = p.x + lanternSide * 15;
     const ly = p.y - 38 - bob;
     const flick = 0.88 + Math.sin(now * 0.011) * 0.12;
     const lg = ctx.createRadialGradient(lx, ly, 1, lx, ly, 18);
@@ -643,15 +655,17 @@ function drawWorldEntity(
     }
   }
 
-  // --- FULL-BODY 1940s WOODCUT NPC SPRITES ---
+  // --- FULL-BODY 1940s WOODCUT NPC SPRITES (Idle + 4-Frame Walk Cycle) ---
   if (ent.def.kind === 'npc') {
     const spriteKey = resolveEntitySpriteKey(ent.def.id);
-    const sprite = spriteKey ? getIsoSprite(spriteKey) : null;
+    const idleSprite = spriteKey ? getIsoSprite(spriteKey) : null;
+    const walkFrames = isPatrolling && spriteKey ? getIsoWalkFrames(spriteKey) : null;
+    const hasWalkFrames = Boolean(walkFrames && walkFrames.length > 0);
     const walkPhase = now * 0.011 + ent.gx * 1.3;
     const bob = isPatrolling
-      ? Math.abs(Math.sin(walkPhase)) * 3.4
+      ? Math.abs(Math.sin(walkPhase)) * (hasWalkFrames ? 1.3 : 3.4)
       : Math.sin(now * 0.0024 + ent.gx * 1.7) * 1.1;
-    const tilt = isPatrolling ? Math.sin(walkPhase) * 0.042 : 0;
+    const tilt = isPatrolling ? Math.sin(walkPhase) * (hasWalkFrames ? 0.013 : 0.042) : 0;
     const accent = ent.def.accent ?? '#4e7a8c';
 
     // Ground attitude ring when Truth Canvas / factions shift NPC to hostile or allied
@@ -670,19 +684,30 @@ function drawWorldEntity(
     ctx.fill();
 
     const targetH = ent.def.id === 'ent_cel_streamer' ? 64 : 74;
+    const activeSprite =
+      hasWalkFrames && walkFrames
+        ? walkFrames[
+            Math.floor(
+              (((now * 0.0072 + ent.gx * 0.85) % walkFrames.length) + walkFrames.length) %
+                walkFrames.length
+            )
+          ]
+        : idleSprite;
 
-    if (sprite) {
+    if (activeSprite) {
       const desiredDir: 1 | -1 = facingX >= 0 ? 1 : -1;
-      const flipX = isPatrolling ? desiredDir !== sprite.defaultFacing : false;
-      drawAnchoredSprite(ctx, sprite, p.x, p.y + 4 - bob, {
+      const flipX = isPatrolling ? desiredDir !== activeSprite.defaultFacing : false;
+      drawAnchoredSprite(ctx, activeSprite, p.x, p.y + 4 - bob, {
         targetH,
         flipX,
         tiltRad: tilt,
       });
 
-      // Captain's glowing storm lantern & Streamer's glowing phone screen accents
+      const facingSign = activeSprite.defaultFacing * (flipX ? -1 : 1);
+
+      // Captain's glowing storm lantern & Streamer's glowing camera screen accents
       if (ent.def.id === 'ent_harbor_captain') {
-        const lx = p.x + (flipX ? 14 : -14);
+        const lx = p.x + facingSign * 14;
         const ly = p.y - 24 - bob;
         const g = ctx.createRadialGradient(lx, ly, 1, lx, ly, 18);
         g.addColorStop(0, 'rgba(252, 212, 126, 0.55)');
@@ -692,7 +717,7 @@ function drawWorldEntity(
         ctx.arc(lx, ly, 18, 0, Math.PI * 2);
         ctx.fill();
       } else if (ent.def.id === 'ent_cel_streamer') {
-        const lx = p.x + (flipX ? -13 : 13);
+        const lx = p.x + facingSign * 13;
         const ly = p.y - 38 - bob;
         const g = ctx.createRadialGradient(lx, ly, 1, lx, ly, 14);
         g.addColorStop(0, 'rgba(148, 224, 242, 0.5)');

@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Check,
   CornerDownRight,
+  FileJson,
   GitBranch,
   GripHorizontal,
   LayoutGrid,
@@ -18,6 +19,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import {
+  CLUES,
   CLUE_MAP,
   CORE_TRUTH_NODES,
   RELATION_LINKS,
@@ -33,6 +35,7 @@ import {
   type TruthId,
   type TruthNodeDef,
 } from '../data/gameData';
+import { isUsingCustomContentConfig } from '../data/contentConfig';
 import { resolvePortraitByEmblem } from '../data/portraits';
 import { playClick } from '../utils/sound';
 import { TruthEmblem } from './TruthEmblem';
@@ -57,6 +60,8 @@ interface TruthCanvasModalProps {
   onVerifyRelation: (linkId: string) => void;
   onSealFinalCase: () => void;
   allTruthsVerified: boolean;
+  contentVersion?: number;
+  onOpenConfigStudio?: () => void;
 }
 
 type ArmedSlot =
@@ -104,14 +109,42 @@ function computeRelationGeometry(
   positions: Record<TruthId, { x: number; y: number }>,
   heights: Partial<Record<TruthId, number>>
 ): EdgeGeometry {
-  const p = (id: TruthId) => positions[id];
-  const h = (id: TruthId) => heights[id] ?? getDefaultCardHeight(TRUTH_MAP[id]);
-  const w = (id: TruthId) => getCardWidth(TRUTH_MAP[id]);
+  const p = (id: TruthId) => positions[id] ?? TRUTH_MAP[id]?.position ?? { x: 0, y: 0 };
+  const h = (id: TruthId) =>
+    heights[id] ?? (TRUTH_MAP[id] ? getDefaultCardHeight(TRUTH_MAP[id]) : DEFAULT_CORE_H);
+  const w = (id: TruthId) => (TRUTH_MAP[id] ? getCardWidth(TRUTH_MAP[id]) : CORE_CARD_W);
 
+  const linkDef = RELATION_LINKS.find((l) => l.id === linkId);
   const t0 = p('TRUTH_0');
   const t1 = p('TRUTH_1');
   const t2 = p('TRUTH_2');
   const t3 = p('TRUTH_3');
+
+  if (
+    linkId !== 'REL_0_1' &&
+    linkId !== 'REL_1_2' &&
+    linkId !== 'REL_2_3' &&
+    linkId !== 'REL_0_2' &&
+    linkId !== 'REL_1_3' &&
+    linkDef
+  ) {
+    const pf = p(linkDef.from);
+    const pt = p(linkDef.to);
+    const x1 = pf.x + w(linkDef.from);
+    const y1 = pf.y + h(linkDef.from) * 0.5;
+    const x2 = pt.x;
+    const y2 = pt.y + h(linkDef.to) * 0.5;
+    const mx = (x1 + x2) / 2;
+    return {
+      path: `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`,
+      startX: x1,
+      startY: y1,
+      endX: x2,
+      endY: y2,
+      midX: mx,
+      midY: (y1 + y2) / 2,
+    };
+  }
 
   switch (linkId) {
     case 'REL_0_1': {
@@ -206,8 +239,8 @@ function computeExpansionGeometry(
   positions: Record<TruthId, { x: number; y: number }>,
   heights: Partial<Record<TruthId, number>>
 ): EdgeGeometry {
-  const pPos = positions[parentNode.id];
-  const cPos = positions[childNode.id];
+  const pPos = positions[parentNode.id] ?? parentNode.position;
+  const cPos = positions[childNode.id] ?? childNode.position;
   const pW = getCardWidth(parentNode);
   const cW = getCardWidth(childNode);
   const pH = heights[parentNode.id] ?? getDefaultCardHeight(parentNode);
@@ -263,6 +296,8 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
   onVerifyRelation,
   onSealFinalCase,
   allTruthsVerified,
+  contentVersion = 0,
+  onOpenConfigStudio,
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const cardRefs = useRef<Partial<Record<TruthId, HTMLElement | null>>>({});
@@ -294,24 +329,30 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
   const [clueSearch, setClueSearch] = useState('');
   const [draggingClueId, setDraggingClueId] = useState<number | null>(null);
 
+  // Sync canvas card coordinates whenever JSON content config is hot-reloaded
+  useEffect(() => {
+    if (contentVersion === 0) return;
+    setNodePositions(buildDefaultPositions());
+  }, [contentVersion]);
+
   const visibleNodes = useMemo(
     () => TRUTH_NODES.filter((n) => unlockedTruths.has(n.id)),
-    [unlockedTruths]
+    [unlockedTruths, contentVersion]
   );
 
   const unlockedCoreNodes = useMemo(
     () => CORE_TRUTH_NODES.filter((n) => unlockedTruths.has(n.id)),
-    [unlockedTruths]
+    [unlockedTruths, contentVersion]
   );
 
   const unlockedSubNodes = useMemo(
     () => TRUTH_NODES.filter((n) => n.kind === 'sub' && unlockedTruths.has(n.id)),
-    [unlockedTruths]
+    [unlockedTruths, contentVersion]
   );
 
   const unlockedExtendedNodes = useMemo(
     () => TRUTH_NODES.filter((n) => n.kind === 'extended' && unlockedTruths.has(n.id)),
-    [unlockedTruths]
+    [unlockedTruths, contentVersion]
   );
 
   const visibleRelationLinks = useMemo(
@@ -319,7 +360,7 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
       RELATION_LINKS.filter(
         (link) => unlockedTruths.has(link.from) && unlockedTruths.has(link.to)
       ),
-    [unlockedTruths]
+    [unlockedTruths, contentVersion]
   );
 
   const expansionMetaByNode = useMemo(() => {
@@ -382,7 +423,7 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
       let maxY = -Infinity;
 
       visibleNodes.forEach((n) => {
-        const pos = posMap[n.id];
+        const pos = posMap[n.id] ?? n.position;
         const w = getCardWidth(n);
         const h = cardHeights[n.id] ?? getDefaultCardHeight(n);
         minX = Math.min(minX, pos.x);
@@ -428,7 +469,8 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
     const el = viewportRef.current;
     if (!el) return;
     const node = TRUTH_MAP[truthId];
-    const pos = nodePositions[truthId];
+    if (!node) return;
+    const pos = nodePositions[truthId] ?? node.position;
     const w = getCardWidth(node);
     const h = cardHeights[truthId] ?? getDefaultCardHeight(node);
     const targetZoom = 0.84;
@@ -459,7 +501,7 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
       }
     });
     return map;
-  }, [truthDrafts, relationDrafts]);
+  }, [truthDrafts, relationDrafts, contentVersion]);
 
   const sortedCollectedClues = useMemo(() => {
     const list = [...collectedClues]
@@ -479,7 +521,7 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
       }
       return true;
     });
-  }, [collectedClues, clueFilterChapter, clueSearch]);
+  }, [collectedClues, clueFilterChapter, clueSearch, contentVersion]);
 
   const focusRelation = (linkId: string) => {
     const el = viewportRef.current;
@@ -817,6 +859,22 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
               <span>全图复检</span>
             </button>
 
+            {onOpenConfigStudio && (
+              <button
+                type="button"
+                onClick={onOpenConfigStudio}
+                className={`px-2.5 py-1.5 text-xs font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1 ${
+                  isUsingCustomContentConfig()
+                    ? 'bg-[#2e2416] border-[#c59b45] text-[#f3dfb6] hover:bg-[#3a2d1b]'
+                    : 'bg-[#2a251f] border-[#6e6454] text-[#e4dac3] hover:border-[#c59b45]'
+                }`}
+                title="打开配置 JSON 工坊直接修改真相与线索规则并实时生效"
+              >
+                <FileJson className="w-3.5 h-3.5 text-[#c59b45]" />
+                <span>配置 JSON</span>
+              </button>
+            )}
+
             {allTruthsVerified && (
               <button
                 type="button"
@@ -997,7 +1055,12 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                 {/* 1. Core Truth-to-Truth Relation Links (only rendered once both endpoints are triggered) */}
                 {visibleRelationLinks.map((link) => {
                   const geom = computeRelationGeometry(link.id, nodePositions, cardHeights);
-                  const relState = relationDrafts[link.id];
+                  const relState = relationDrafts[link.id] ?? {
+                    relationType: null,
+                    bridgeClueId: null,
+                    status: 'unlinked' as const,
+                    feedback: '',
+                  };
                   const isSelected = activeRelationId === link.id;
                   const isHovered = hoveredRelation?.id === link.id;
                   const emphasized = isSelected || isHovered;
@@ -1224,7 +1287,12 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
               {/* Interactive Relationship Connector Badges positioned cleanly in wide channels */}
               {visibleRelationLinks.map((link) => {
                 const geom = computeRelationGeometry(link.id, nodePositions, cardHeights);
-                const relState = relationDrafts[link.id];
+                const relState = relationDrafts[link.id] ?? {
+                  relationType: null,
+                  bridgeClueId: null,
+                  status: 'unlinked' as const,
+                  feedback: '',
+                };
                 const isSelected = activeRelationId === link.id;
 
                 const statusLabel =
@@ -1291,12 +1359,18 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
 
               {/* Truth Dossier Cards on Infinite Canvas (Only Recorded/Triggered Nodes Appear) */}
               {visibleNodes.map((node) => {
-                const draft = truthDrafts[node.id];
+                const draft = truthDrafts[node.id] ?? {
+                  targetId: null,
+                  clueSlots: [null, null, null] as [number | null, number | null, number | null],
+                  status: 'unverified' as const,
+                  feedback: '',
+                  verifiedTargetId: null,
+                };
                 const isVerified = draft.status === 'verified';
                 const selectedTarget = node.targets.find((t) => t.id === draft.targetId) || null;
                 const targetPortrait = resolvePortraitByEmblem(selectedTarget?.emblem);
                 const pickerOpen = openTargetPicker === node.id;
-                const pos = nodePositions[node.id];
+                const pos = nodePositions[node.id] ?? node.position;
                 const width = getCardWidth(node);
 
                 const isCore = node.kind === 'core';
@@ -1960,7 +2034,7 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-[#191714] tracking-wide">线索档案库</h3>
                 <span className="text-xs font-mono-num text-[#4c453a] font-bold">
-                  已收录 {collectedClues.size}/35
+                  已收录 {collectedClues.size}/{CLUES.length}
                 </span>
               </div>
 
