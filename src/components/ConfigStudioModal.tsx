@@ -330,21 +330,30 @@ export const ConfigStudioModal: React.FC<ConfigStudioModalProps> = ({
 
         {/* Body */}
         <div className="flex-1 min-h-0 overflow-y-auto p-5 bg-[#f4ecda] space-y-5">
-          {/* TAB 1: FILE IMPORT / EXPORT */}
+          {/* TAB 1: PRINTSHOP GALLEY EXPORT & PRESS-PROOF INTAKE */}
           {tab === 'io' && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-              {/* Export Card */}
-              <section className="bg-[#fbf6ea] border-2 border-[#191714] shadow-[4px_4px_0_#191714] p-4 space-y-3.5">
-                <div className="flex items-center gap-2 text-xs font-mono-num text-[#8c2e26] font-bold">
-                  <Download className="w-4 h-4" />
-                  <span>STEP 01 · 导出标准 JSON 模板</span>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+              {/* Export Galley Tray */}
+              <section className="relative bg-[#fbf5e6] border-2 border-[#191714] shadow-[4px_4px_0_#191714] p-5 pt-6 space-y-3.5">
+                <span
+                  className="collage-tape absolute -top-2 left-8 w-16 h-4 rotate-1 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <div className="flex items-center justify-between text-xs font-mono-num text-[#8c2e26] font-bold border-b border-dashed border-[#b0a289] pb-2">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Download className="w-4 h-4" />
+                    <span>GALLEY 01 · 印版样张导出</span>
+                  </span>
+                  <span className="text-[#686257]">JSON TEMPLATE</span>
                 </div>
-                <h3 className="text-base font-bold text-[#191714]">导出当前游戏全量或模块配置</h3>
+                <h3 className="font-display text-lg font-bold text-[#191714]">
+                  导出当前全量或分卷配置模板
+                </h3>
                 <p className="text-xs text-[#4a4236] leading-relaxed">
-                  导出的 JSON 与游戏运行数据结构 100% 一致。你可以在本地用 VS Code / 文本编辑器修改文案、增删线索或调整真相核验条件，再在右侧直接导入热生效。
+                  导出的 JSON 与运行期数据结构完全一致。你可以在本地增删线索、修改对话树或重设真相规则，再于右侧交付热印生效。
                 </p>
 
-                <div className="space-y-2 pt-1">
+                <div className="space-y-2.5 pt-1">
                   <button
                     type="button"
                     onClick={() => {
@@ -357,7 +366,7 @@ export const ConfigStudioModal: React.FC<ConfigStudioModalProps> = ({
                     <span>下载完整标准配置（fogbell-content-config.json）</span>
                   </button>
 
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="flex flex-col sm:flex-row gap-2">
                     <button
                       type="button"
                       onClick={() => {
@@ -371,7 +380,7 @@ export const ConfigStudioModal: React.FC<ConfigStudioModalProps> = ({
                           relationLinks: cfg.relationLinks,
                         });
                       }}
-                      className="py-2 px-2.5 text-xs font-bold bg-[#ebe1cc] border border-[#191714] text-[#191714] hover:bg-[#dfd2b6] cursor-pointer flex items-center justify-center gap-1.5"
+                      className="flex-1 py-2 px-2.5 text-xs font-bold bg-[#ebe1cc] border border-[#191714] text-[#191714] hover:bg-[#dfd2b6] cursor-pointer flex items-center justify-center gap-1.5"
                     >
                       <Download className="w-3.5 h-3.5" />
                       <span>仅导出真相与线索</span>
@@ -388,7 +397,7 @@ export const ConfigStudioModal: React.FC<ConfigStudioModalProps> = ({
                           dialogues: cfg.dialogues,
                         });
                       }}
-                      className="py-2 px-2.5 text-xs font-bold bg-[#ebe1cc] border border-[#191714] text-[#191714] hover:bg-[#dfd2b6] cursor-pointer flex items-center justify-center gap-1.5"
+                      className="flex-1 py-2 px-2.5 text-xs font-bold bg-[#ebe1cc] border border-[#191714] text-[#191714] hover:bg-[#dfd2b6] cursor-pointer flex items-center justify-center gap-1.5"
                     >
                       <Download className="w-3.5 h-3.5" />
                       <span>仅导出对话与资料</span>
@@ -397,18 +406,27 @@ export const ConfigStudioModal: React.FC<ConfigStudioModalProps> = ({
                 </div>
               </section>
 
-              {/* Import Card */}
-              <section className="bg-[#fbf6ea] border-2 border-[#191714] shadow-[4px_4px_0_#191714] p-4 space-y-3.5">
-                <div className="flex items-center gap-2 text-xs font-mono-num text-[#2b5941] font-bold">
-                  <Upload className="w-4 h-4" />
-                  <span>STEP 02 · 上传 JSON 并实时热生效</span>
+              {/* Import Proofing Press */}
+              <section className="relative bg-[#fbf5e6] border-2 border-[#191714] shadow-[4px_4px_0_#191714] p-5 pt-6 space-y-3.5">
+                <span
+                  className="collage-tape absolute -top-2 right-8 w-16 h-4 -rotate-1 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <div className="flex items-center justify-between text-xs font-mono-num text-[#2b5941] font-bold border-b border-dashed border-[#b0a289] pb-2">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Upload className="w-4 h-4" />
+                    <span>GALLEY 02 · 送审排印热生效</span>
+                  </span>
+                  <span className="text-[#686257]">HOT RELOAD</span>
                 </div>
-                <h3 className="text-base font-bold text-[#191714]">导入完整或局部修改的 JSON 文件</h3>
+                <h3 className="font-display text-lg font-bold text-[#191714]">
+                  导入完整或局部修改的 JSON 文件
+                </h3>
                 <p className="text-xs text-[#4a4236] leading-relaxed">
-                  支持仅导入包含单个字段的精简 JSON（例如只含 <code className="px-1 bg-[#e8dec9]">dialogues</code> 或 <code className="px-1 bg-[#e8dec9]">truthNodes</code>），未提供的模块会自动保留当前配置，并持久化保存到浏览器本地。
+                  支持只含单个模块字段的精简 JSON（如仅含 <code className="px-1 bg-[#e8dec9]">dialogues</code> 或 <code className="px-1 bg-[#e8dec9]">truthNodes</code>），其余模块自动保留现行版并持久化。
                 </p>
 
-                <label className="flex items-start gap-2 text-xs text-[#2f2a22] bg-[#efe5ce] border border-[#b7aa93] p-2.5 cursor-pointer">
+                <label className="flex items-start gap-2 text-xs text-[#2f2a22] border-y border-dashed border-[#b7aa93] py-2.5 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={mergeDialogues}
@@ -416,7 +434,7 @@ export const ConfigStudioModal: React.FC<ConfigStudioModalProps> = ({
                     className="mt-0.5 accent-[#8c2e26]"
                   />
                   <span>
-                    <strong>对话增量合并模式</strong>：导入含 <code className="px-1 bg-[#e2d6bc]">dialogues</code> 的文件时，仅覆盖/新增对应 ID 的对话节点，保留其余未改动对话。
+                    <strong>对话增量合并模式</strong>：导入含 <code className="px-1 bg-[#e2d6bc]">dialogues</code> 时，仅覆盖或新增对应 ID 节点，保留其余对话。
                   </span>
                 </label>
 
@@ -552,48 +570,67 @@ export const ConfigStudioModal: React.FC<ConfigStudioModalProps> = ({
             </div>
           )}
 
-          {/* TAB 3: SCHEMA REFERENCE */}
+          {/* TAB 3: TYPE-FOUNDRY RULED SPECIMEN SHEET (Zero 2x2 Box Grid) */}
           {tab === 'schema' && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-[#2b2620]">
-              <div className="bg-[#fbf6ea] border-2 border-[#191714] p-4 space-y-2">
-                <h4 className="font-bold text-sm text-[#8c2e26]">1. 线索配置 (clues[])</h4>
-                <ul className="space-y-1 leading-relaxed list-disc pl-4">
-                  <li><code>id</code>：非负整数，全局唯一（例如新增从 35 开始）。</li>
-                  <li><code>chapter</code>：<code>0 | 1 | 2 | 3</code>（对应卷一至卷四筛选页签）。</li>
-                  <li><code>category</code>：<code>物证 | 证词 | 主张 | 人物档案 | 政局材料</code>。</li>
-                  <li><code>price</code>：在「装备与情报」商店中兜底购买该线索的金币价格。</li>
-                </ul>
-              </div>
+            <article className="notebook-ruled border-2 border-[#191714] pl-12 pr-6 sm:pr-8 py-6 shadow-[4px_4px_0_rgba(25,23,20,0.2)] space-y-5 text-xs text-[#2b2620]">
+              <header className="border-b-2 border-[#191714] pb-2.5 flex items-baseline justify-between gap-2">
+                <h3 className="font-display italic text-xl font-bold text-[#191714]">
+                  雾钟排印工坊 · 标准字段铅字样张
+                </h3>
+                <span className="font-mono-num text-[10px] font-bold text-[#8c2e26]">
+                  SPECIMEN SHEET · REV. 1
+                </span>
+              </header>
 
-              <div className="bg-[#fbf6ea] border-2 border-[#191714] p-4 space-y-2">
-                <h4 className="font-bold text-sm text-[#8c2e26]">2. 真相图谱节点 (truthNodes[])</h4>
-                <ul className="space-y-1 leading-relaxed list-disc pl-4">
-                  <li><code>kind</code>：<code>core</code>（主案卷，须保留 TRUTH_0~3）、<code>sub</code>（子真相）、<code>extended</code>（延申新真相）。</li>
-                  <li><code>targets[].requiredAny</code>：线索 ID 数组，核验时<strong>至少命中 1 条</strong>。</li>
-                  <li><code>targets[].validPool</code>：线索 ID 数组，已填线索需<strong>至少命中 2 条</strong>。</li>
-                  <li><code>targets[].factionShift</code>：<code>order | economy | doubt | innovation</code>。</li>
-                </ul>
-              </div>
+              <div className="md:columns-2 md:gap-8 broadsheet-columns space-y-5">
+                <section className="break-inside-avoid space-y-1.5 pb-4 border-b border-dashed border-[#b0a289]">
+                  <h4 className="font-display font-bold text-sm text-[#8c2e26]">
+                    § 1. 线索配置 (clues[])
+                  </h4>
+                  <ul className="space-y-1.5 leading-relaxed list-disc pl-4">
+                    <li><code>id</code>：非负整数，全局唯一（例如新增从 35 开始）。</li>
+                    <li><code>chapter</code>：<code>0 | 1 | 2 | 3</code>（对应卷一至卷四筛选页签）。</li>
+                    <li><code>category</code>：<code>物证 | 证词 | 主张 | 人物档案 | 政局材料</code>。</li>
+                    <li><code>price</code>：在「装备与情报」商店中兜底购买该线索的金币价格。</li>
+                  </ul>
+                </section>
 
-              <div className="bg-[#fbf6ea] border-2 border-[#191714] p-4 space-y-2">
-                <h4 className="font-bold text-sm text-[#8c2e26]">3. 交叉扩展与联动 (expansionRules / relationLinks)</h4>
-                <ul className="space-y-1 leading-relaxed list-disc pl-4">
-                  <li><code>expansionRules[].qualifyingCrossClues</code>：主案卷核验后，槽 3 填入其中任一线索即自动派生 <code>targetNodeId</code>。</li>
-                  <li><code>reasonTemplate</code>：支持 <code>{'{sourceCode}'}</code> 与 <code>{'{clueName}'}</code> 占位符。</li>
-                  <li><code>relationLinks[].recommendedBridges</code>：两份案卷连线时判定自洽的推荐桥梁线索 ID 列表。</li>
-                </ul>
-              </div>
+                <section className="break-inside-avoid space-y-1.5 pb-4 border-b border-dashed border-[#b0a289]">
+                  <h4 className="font-display font-bold text-sm text-[#8c2e26]">
+                    § 2. 真相图谱节点 (truthNodes[])
+                  </h4>
+                  <ul className="space-y-1.5 leading-relaxed list-disc pl-4">
+                    <li><code>kind</code>：<code>core</code>（主案卷，须保留 TRUTH_0~3）、<code>sub</code>（子真相）、<code>extended</code>（延申新真相）。</li>
+                    <li><code>targets[].requiredAny</code>：线索 ID 数组，核验时<strong>至少命中 1 条</strong>。</li>
+                    <li><code>targets[].validPool</code>：线索 ID 数组，已填线索需<strong>至少命中 2 条</strong>。</li>
+                    <li><code>targets[].factionShift</code>：<code>order | economy | doubt | innovation</code>。</li>
+                  </ul>
+                </section>
 
-              <div className="bg-[#fbf6ea] border-2 border-[#191714] p-4 space-y-2">
-                <h4 className="font-bold text-sm text-[#8c2e26]">4. 对话与检定脚本 (dialogues)</h4>
-                <ul className="space-y-1 leading-relaxed list-disc pl-4">
-                  <li>键名为对话节点 ID（如 <code>dlg_yard_bike</code>），可直接修改 <code>speaker / text / innerVoice / choices</code>。</li>
-                  <li><code>choices[].check</code>：2d6 检定，<code>kind</code> 为 <code>white</code>（白检定可重试）或 <code>red</code>（红检定一次性）。</li>
-                  <li>支持条件显示：<code>requireTargetId</code>、<code>requireClueId</code>、<code>requireGearTag</code>、<code>requireTimePhases</code>。</li>
-                  <li>支持即时效果：<code>grantClues</code>、<code>unlockTruth</code>、<code>grantCoins</code>、<code>costCoins</code>、<code>openModal</code>。</li>
-                </ul>
+                <section className="break-inside-avoid space-y-1.5 pb-4 border-b border-dashed border-[#b0a289]">
+                  <h4 className="font-display font-bold text-sm text-[#8c2e26]">
+                    § 3. 交叉扩展与联动 (expansionRules / relationLinks)
+                  </h4>
+                  <ul className="space-y-1.5 leading-relaxed list-disc pl-4">
+                    <li><code>expansionRules[].qualifyingCrossClues</code>：主案卷核验后，槽 3 填入其中任一线索即自动派生 <code>targetNodeId</code>。</li>
+                    <li><code>reasonTemplate</code>：支持 <code>{'{sourceCode}'}</code> 与 <code>{'{clueName}'}</code> 占位符。</li>
+                    <li><code>relationLinks[].recommendedBridges</code>：两份案卷连线时判定自洽的推荐桥梁线索 ID 列表。</li>
+                  </ul>
+                </section>
+
+                <section className="break-inside-avoid space-y-1.5 pb-2">
+                  <h4 className="font-display font-bold text-sm text-[#8c2e26]">
+                    § 4. 对话与检定脚本 (dialogues)
+                  </h4>
+                  <ul className="space-y-1.5 leading-relaxed list-disc pl-4">
+                    <li>键名为对话节点 ID（如 <code>dlg_yard_bike</code>），可直接修改 <code>speaker / text / innerVoice / choices</code>。</li>
+                    <li><code>choices[].check</code>：2d6 检定，<code>kind</code> 为 <code>white</code>（白检定可重试）或 <code>red</code>（红检定一次性）。</li>
+                    <li>支持条件显示：<code>requireTargetId</code>、<code>requireClueId</code>、<code>requireGearTag</code>、<code>requireTimePhases</code>。</li>
+                    <li>支持即时效果：<code>grantClues</code>、<code>unlockTruth</code>、<code>grantCoins</code>、<code>costCoins</code>、<code>openModal</code>。</li>
+                  </ul>
+                </section>
               </div>
-            </div>
+            </article>
           )}
         </div>
       </div>

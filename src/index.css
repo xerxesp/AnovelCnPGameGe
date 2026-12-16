@@ -39,6 +39,8 @@ body,
   color: #ebe2ce;
   font-family: 'Source Serif 4', 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', Georgia, serif;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
 .font-display {
@@ -345,6 +347,103 @@ body,
 
 .crpg-dock-btn:active {
   transform: translateY(0);
+}
+
+/* Tactile 1940s Artifact Surfaces (Corkboard, Ruled Ledger, Velvet Display, Bakelite Console) */
+.cork-board {
+  background-color: #cfb993;
+  background-image:
+    radial-gradient(rgba(82, 54, 24, 0.14) 1px, transparent 0),
+    radial-gradient(rgba(255, 246, 224, 0.22) 1px, transparent 0),
+    linear-gradient(135deg, rgba(164, 128, 76, 0.16) 0%, rgba(112, 84, 46, 0.12) 100%);
+  background-size: 9px 9px, 14px 14px, 100% 100%;
+  background-position: 0 0, 4px 5px, 0 0;
+}
+
+.notebook-ruled {
+  background-color: #f8f1e0;
+  background-image:
+    linear-gradient(to right, transparent 34px, rgba(140, 46, 38, 0.22) 34px, rgba(140, 46, 38, 0.22) 35px, transparent 35px),
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0 27px,
+      rgba(122, 112, 95, 0.15) 27px 28px
+    );
+}
+
+.velvet-display {
+  background-color: #16221b;
+  background-image:
+    radial-gradient(rgba(217, 182, 108, 0.05) 1px, transparent 0),
+    radial-gradient(circle at 50% 25%, rgba(43, 89, 65, 0.28) 0%, rgba(13, 18, 15, 0.85) 100%);
+  background-size: 10px 10px, 100% 100%;
+}
+
+.bakelite-console {
+  background-color: #191511;
+  background-image:
+    radial-gradient(rgba(230, 220, 198, 0.04) 1px, transparent 0),
+    linear-gradient(180deg, rgba(197, 155, 69, 0.08) 0%, rgba(10, 8, 6, 0.35) 100%);
+  background-size: 11px 11px, 100% 100%;
+}
+
+.broadsheet-columns {
+  column-rule: 1px solid rgba(25, 23, 20, 0.24);
+}
+
+/* 1940s Walnut Corkboard Frame & Evidence Index Cards */
+.walnut-frame {
+  background-color: #271d14;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 235, 198, 0.025) 0 3px,
+      rgba(12, 8, 5, 0.08) 3px 9px
+    ),
+    linear-gradient(180deg, #322419 0%, #1d150e 100%);
+}
+
+.evidence-index-card {
+  background-color: #faf3e3;
+  background-image:
+    linear-gradient(to bottom, transparent 25px, rgba(140, 46, 38, 0.34) 25px, rgba(140, 46, 38, 0.34) 26px, transparent 26px),
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0 21px,
+      rgba(122, 112, 95, 0.14) 21px 22px
+    );
+}
+
+.pushpin-head {
+  background: radial-gradient(circle at 35% 32%, #f4dd9e 0%, #b5832c 55%, #5c3f11 100%);
+  box-shadow: 0 2px 3px rgba(15, 10, 4, 0.65), inset 0 1px 1px rgba(255, 250, 230, 0.6);
+}
+
+.pushpin-crimson {
+  background: radial-gradient(circle at 35% 32%, #eb8a80 0%, #8c2e26 58%, #47120e 100%);
+  box-shadow: 0 2px 3px rgba(15, 10, 4, 0.68), inset 0 1px 1px rgba(255, 224, 220, 0.55);
+}
+
+.pushpin-verdigris {
+  background: radial-gradient(circle at 35% 32%, #8cc7a5 0%, #2b5941 58%, #132c1f 100%);
+  box-shadow: 0 2px 3px rgba(15, 10, 4, 0.68), inset 0 1px 1px rgba(230, 255, 240, 0.55);
+}
+
+/* 1940s Notched Evidence Tie-On Tag & Extra-Edition Woodcut Border */
+.string-tag-clip {
+  clip-path: polygon(10px 0%, 100% 0%, 100% 100%, 10px 100%, 0% 72%, 0% 28%);
+}
+
+.woodcut-extra-frame {
+  background-color: #f6ead4;
+  background-image:
+    radial-gradient(rgba(140, 46, 38, 0.06) 1px, transparent 0),
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0 27px,
+      rgba(140, 46, 38, 0.11) 27px 28px
+    );
+  background-size: 10px 10px, 100% 28px;
 }
 
 

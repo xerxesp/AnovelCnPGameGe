@@ -309,7 +309,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
   </div>
 );
 
-// --- 1. Tasks & Branch Quests Modal (Detective Investigation Desk & Corkboard Folio) ---
+// --- 1. Tasks & Branch Quests Modal (Corkboard, Ruled Ledger & 1948 Broadsheet Gazette) ---
 interface TasksModalProps {
   currentMap: MapId;
   unlockedMaps: Set<MapId>;
@@ -372,7 +372,7 @@ export const TasksModal: React.FC<TasksModalProps> = ({
       maxWidthClass="max-w-5xl"
     >
       <div className="space-y-6">
-        {/* Illustrated Detective Case Desk Hero Banner */}
+        {/* Illustrated Detective Case Desk Hero Banner with Pinned Handwritten Tally Slip */}
         <div className="relative overflow-hidden border-2 border-[#191714] bg-[#161310] shadow-[4px_4px_0_rgba(25,23,20,0.28)]">
           <img
             src={menuCasefileDeskUrl}
@@ -381,7 +381,7 @@ export const TasksModal: React.FC<TasksModalProps> = ({
             className="w-full h-44 sm:h-48 object-cover object-center opacity-70"
           />
           <div
-            className="absolute inset-0 bg-gradient-to-t from-[#13100d] via-[#161310]/75 to-[#161310]/30"
+            className="absolute inset-0 bg-gradient-to-t from-[#13100d] via-[#161310]/70 to-[#161310]/25"
             aria-hidden="true"
           />
           <div className="absolute inset-0 p-4 sm:p-5 flex flex-col justify-between">
@@ -408,91 +408,95 @@ export const TasksModal: React.FC<TasksModalProps> = ({
               </button>
             </div>
 
-            {/* 4 Brass-Framed Case Seal Readouts */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2">
-              {[
-                {
-                  label: '核心定论',
-                  value: `${verifiedCoreCount}/${unlockedCoreNodes.length || CORE_TRUTH_NODES.length}`,
-                  accent: 'text-[#e5c176]',
-                  icon: <CrpgTruthWebIcon className="w-4 h-4 text-[#d9b66c]" />,
-                },
-                {
-                  label: '交叉扩展',
-                  value: `${unlockedExpandedNodes.length} 项`,
-                  accent: 'text-[#ef9b92]',
-                  icon: <Sparkles className="w-4 h-4 text-[#ef9b92]" />,
-                },
-                {
-                  label: '收集资料',
-                  value: `${collectedDossiers.size}/${DOSSIERS.length} 份`,
-                  accent: 'text-[#f1e7d2]',
-                  icon: <CrpgDossierIcon className="w-4 h-4 text-[#d9b66c]" />,
-                },
-                {
-                  label: '收录线索',
-                  value: `${collectedClues.size}/${CLUES.length} 条`,
-                  accent: 'text-[#9bd1b2]',
-                  icon: <CrpgClueIcon className="w-4 h-4 text-[#9bd1b2]" />,
-                },
-              ].map((stat) => (
-                <div
-                  key={stat.label}
-                  className="bg-[#161310]/85 border border-[#c59b45]/45 px-3 py-2 flex items-center justify-between gap-2"
-                >
-                  <div>
-                    <div className="text-[10px] font-mono-num text-[#b8ae99]">{stat.label}</div>
-                    <div className={`text-sm font-mono-num font-bold ${stat.accent}`}>
-                      {stat.value}
-                    </div>
-                  </div>
-                  {stat.icon}
-                </div>
-              ))}
+            {/* Pinned Paper Tally Strip instead of 4-box metric table */}
+            <div className="relative self-start bg-[#f4ead2] border border-[#191714] px-4 py-2 shadow-[3px_3px_0_#0f0d0a] flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#191714]">
+              <span
+                className="collage-tape absolute -top-2 left-5 w-12 h-3 rotate-2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <span className="inline-flex items-center gap-1.5 font-mono-num">
+                <CrpgTruthWebIcon className="w-3.5 h-3.5 text-[#8c2e26]" />
+                <span className="text-[#5c5345]">核心定论</span>
+                <strong className="text-[#191714]">
+                  {verifiedCoreCount}/{unlockedCoreNodes.length || CORE_TRUTH_NODES.length}
+                </strong>
+              </span>
+              <span className="text-[#9e917b]" aria-hidden="true">/</span>
+              <span className="inline-flex items-center gap-1.5 font-mono-num">
+                <Sparkles className="w-3.5 h-3.5 text-[#8c2e26]" />
+                <span className="text-[#5c5345]">交叉扩展</span>
+                <strong className="text-[#8c2e26]">{unlockedExpandedNodes.length} 项</strong>
+              </span>
+              <span className="text-[#9e917b]" aria-hidden="true">/</span>
+              <span className="inline-flex items-center gap-1.5 font-mono-num">
+                <CrpgDossierIcon className="w-3.5 h-3.5 text-[#6b4d1b]" />
+                <span className="text-[#5c5345]">纸质资料</span>
+                <strong>
+                  {collectedDossiers.size}/{DOSSIERS.length}
+                </strong>
+              </span>
+              <span className="text-[#9e917b]" aria-hidden="true">/</span>
+              <span className="inline-flex items-center gap-1.5 font-mono-num">
+                <CrpgClueIcon className="w-3.5 h-3.5 text-[#2b5941]" />
+                <span className="text-[#5c5345]">收录线索</span>
+                <strong className="text-[#2b5941]">
+                  {collectedClues.size}/{CLUES.length}
+                </strong>
+              </span>
             </div>
           </div>
         </div>
 
-        {/* Two-Column Corkboard + Manila Index Folio */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* Left (7 cols): Pinned Corkboard Branch Missions */}
-          <div className="lg:col-span-7 border-2 border-[#191714]/85 bg-[#dfd3bb] p-4 sm:p-5 space-y-4 shadow-[inset_0_0_24px_rgba(64,48,28,0.14)]">
-            <div className="flex items-center justify-between gap-2 border-b border-[#9e917b] pb-2.5">
+        {/* Asymmetric Split: Left Tactile Corkboard + Right Ruled Handwritten Case Ledger */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* Left (7 cols): Red-String Corkboard with Pinned Tilted Evidence Slips */}
+          <div className="lg:col-span-7 relative cork-board border-4 border-[#3a2b1c] p-4 sm:p-5 space-y-4 shadow-[inset_0_0_28px_rgba(32,20,8,0.34),4px_4px_0_rgba(25,23,20,0.24)] overflow-hidden">
+            {/* Subtle Red-String Thread Web behind pinned notes */}
+            <svg
+              viewBox="0 0 400 260"
+              preserveAspectRatio="none"
+              className="pointer-events-none absolute inset-0 w-full h-full opacity-35"
+              aria-hidden="true"
+            >
+              <line x1="95" y1="68" x2="295" y2="85" stroke="#8c2e26" strokeWidth="1.4" />
+              <line x1="295" y1="85" x2="120" y2="210" stroke="#8c2e26" strokeWidth="1.2" strokeDasharray="4 3" />
+              <line x1="95" y1="68" x2="270" y2="215" stroke="#8c2e26" strokeWidth="1.1" />
+            </svg>
+
+            <div className="relative z-10 flex items-center justify-between gap-2 border-b-2 border-[#3a2b1c]/35 pb-2.5">
               <div>
-                <div className="text-[11px] font-mono-num text-[#8c2e26] font-bold tracking-wider">
-                  RED-STRING BOARD · 红线分歧追查板
+                <div className="text-[11px] font-mono-num text-[#6d1f18] font-bold tracking-wider">
+                  RED-STRING PINBOARD · 红线追查软木板
                 </div>
                 <h3 className="font-display text-lg font-bold text-[#191714] mt-0.5">
                   已由真相裁决触发的后续行动
                 </h3>
               </div>
-              <span className="text-xs font-mono-num text-[#5c5345]">
-                共 {activeBranchQuests.length} 项在案
+              <span className="text-xs font-mono-num font-bold text-[#3d3222] bg-[#f4ead2]/80 px-2 py-0.5 border border-[#786549]">
+                {activeBranchQuests.length} 纸在案
               </span>
             </div>
 
             {activeBranchQuests.length === 0 ? (
-              <div className="p-5 border-2 border-dashed border-[#9c8f78] bg-[#efe6d2] text-xs text-[#4f483d] leading-relaxed space-y-2">
-                <p className="font-bold text-[#191714]">案板上尚未钉入分歧追查令。</p>
+              <div className="relative z-10 p-5 border border-dashed border-[#6e5a3e] bg-[#f7eed9]/95 text-xs text-[#4f483d] leading-relaxed space-y-2 shadow-[3px_3px_0_rgba(25,23,20,0.16)]">
+                <p className="font-bold text-[#191714]">软木板上尚未钉入分歧追查令。</p>
                 <p>
                   请先在等距街区搜集纸质资料与目击证词，打开「真相图谱」为任意核心真相锁定裁决——不同的归罪与推理路线，将把你引向截然不同的夜访目标与隐藏对峙。
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="relative z-10 columns-1 sm:columns-2 gap-4 space-y-4">
                 {activeBranchQuests.map((q) => {
                   const done = completedBranchKeys.has(q.completeByKey);
                   const canTravel = unlockedMaps.has(q.targetMap);
                   return (
                     <article
                       key={q.id}
-                      className={`relative pt-4 pb-3.5 px-3.5 border-2 flex flex-col justify-between gap-2.5 shadow-[3px_3px_0_rgba(25,23,20,0.2)] ${
-                        done
-                          ? 'bg-[#eef4ef] border-[#2b5941]'
-                          : 'bg-[#fbf6ea] border-[#191714]'
+                      className={`break-inside-avoid relative pt-5 pb-3.5 px-3.5 border border-[#6e604b] flex flex-col justify-between gap-2.5 shadow-[3px_4px_0_rgba(25,23,20,0.24)] ${
+                        done ? 'bg-[#ecf3ed]' : 'bg-[#fbf4e4]'
                       }`}
                     >
-                      {/* Brass thumbtack rivet */}
+                      {/* Brass or Crimson Thumbtack Pin */}
                       <span
                         className={`absolute -top-2 left-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full border-2 border-[#191714] shadow-sm ${
                           done ? 'bg-[#2b5941]' : 'bg-[#8c2e26]'
@@ -508,7 +512,7 @@ export const TasksModal: React.FC<TasksModalProps> = ({
                           <span
                             className={`px-1.5 py-0.5 text-[10px] font-bold border ${
                               done
-                                ? 'border-[#2b5941] text-[#2b5941] -rotate-2'
+                                ? 'border-[#2b5941] text-[#2b5941]'
                                 : 'border-[#9a6b1f] text-[#8a5d14]'
                             }`}
                           >
@@ -521,7 +525,7 @@ export const TasksModal: React.FC<TasksModalProps> = ({
                         <p className="text-xs text-[#4c473e] leading-relaxed">{q.summary}</p>
                       </div>
 
-                      <div className="pt-2 border-t border-dashed border-[#c2b59e] flex items-center justify-between gap-2 text-xs">
+                      <div className="pt-2 border-t border-dashed border-[#b8aa90] flex items-center justify-between gap-2 text-xs">
                         <span className="text-[#24221d] font-medium leading-snug">
                           {q.objective}
                         </span>
@@ -546,93 +550,97 @@ export const TasksModal: React.FC<TasksModalProps> = ({
             )}
           </div>
 
-          {/* Right (5 cols): Manila Index Dossier Stack */}
-          <div className="lg:col-span-5 border-2 border-[#191714]/85 bg-[#f2e8d4] p-4 sm:p-5 flex flex-col justify-between gap-4">
-            <div className="space-y-3">
-              <div className="border-b border-[#b7aa92] pb-2.5">
-                <div className="text-[11px] font-mono-num text-[#686257] tracking-wider">
-                  CASE INDEX · 归档真相目录
+          {/* Right (5 cols): Continuous Ruled Fountain-Pen Case Ledger (No Spreadsheet Row Cards) */}
+          <div className="lg:col-span-5 notebook-ruled border-2 border-[#191714] pl-11 pr-5 py-5 shadow-[4px_4px_0_rgba(25,23,20,0.2)] flex flex-col justify-between gap-4 relative">
+            <span
+              className="collage-tape absolute -top-2 right-8 w-14 h-3.5 -rotate-2 pointer-events-none"
+              aria-hidden="true"
+            />
+            <div className="space-y-4">
+              <div className="border-b-2 border-[#191714] pb-2.5">
+                <div className="text-[10px] font-mono-num text-[#8c2e26] font-bold tracking-widest">
+                  CASE LEDGER · 手写案件索引簿
                 </div>
-                <h3 className="font-display text-lg font-bold text-[#191714] mt-0.5">
+                <h3 className="font-display italic text-lg font-bold text-[#191714] mt-0.5">
                   核心与交叉扩展卷宗
                 </h3>
               </div>
 
-              <div className="space-y-2">
-                {unlockedCoreNodes.length === 0 ? (
-                  <div className="p-3.5 border border-dashed border-[#a59b89] bg-[#e9dfca] text-xs text-[#5d564b] leading-relaxed">
-                    尚未触发核心案卷。先在旧院北巷勘查损毁脚踏车，触发后将自动建档入册。
-                  </div>
-                ) : (
-                  unlockedCoreNodes.map((node) => {
+              {unlockedCoreNodes.length === 0 ? (
+                <p className="text-xs text-[#5d564b] italic leading-[28px]">
+                  尚未触发核心案卷。先在旧院北巷勘查损毁脚踏车，触发后将自动书写建档于此。
+                </p>
+              ) : (
+                <ol className="divide-y divide-dashed divide-[#b0a289]">
+                  {unlockedCoreNodes.map((node) => {
                     const draft = truthDrafts[node.id];
                     const target = node.targets.find((t) => t.id === draft.verifiedTargetId);
                     const isVerified = draft.status === 'verified';
                     return (
-                      <div
+                      <li
                         key={node.id}
-                        className={`p-3 border transition-colors flex items-center justify-between gap-2 ${
-                          isVerified
-                            ? 'bg-[#e6f0e9] border-[#2b5941] text-[#1b3d2b]'
-                            : 'bg-[#fbf6ea] border-[#786e5e] text-[#191714]'
-                        }`}
+                        className="py-2.5 first:pt-0 flex items-center justify-between gap-3"
                       >
                         <div className="min-w-0">
                           <div className="text-[10px] font-mono-num font-bold text-[#8c2e26]">
                             {node.caseCode}
                           </div>
-                          <div className="text-xs font-bold truncate mt-0.5">{node.title}</div>
+                          <div className="text-[13px] font-display font-bold text-[#191714] truncate">
+                            {node.title}
+                          </div>
                         </div>
                         <span
                           className={`px-2 py-0.5 text-[10px] font-bold border shrink-0 ${
                             isVerified
-                              ? 'border-[#2b5941] bg-[#2b5941] text-[#f3ead8]'
-                              : 'border-[#8c8374] text-[#5c5345]'
+                              ? 'border-[#2b5941] text-[#2b5941] bg-[#e6f0e9]/80'
+                              : 'border-[#8c8374] text-[#5c5345] border-dashed'
                           }`}
                         >
                           {isVerified && target ? target.label : '推演中'}
                         </span>
-                      </div>
+                      </li>
                     );
-                  })
-                )}
+                  })}
+                </ol>
+              )}
 
-                {unlockedExpandedNodes.length > 0 && (
-                  <div className="pt-2 space-y-2">
-                    <div className="text-[11px] font-mono-num text-[#8c2e26] font-bold">
-                      交叉线索派生卷宗（{unlockedExpandedNodes.length}）
-                    </div>
+              {unlockedExpandedNodes.length > 0 && (
+                <div className="pt-2 space-y-1.5 border-t border-[#8c7d66]">
+                  <div className="text-[11px] font-mono-num text-[#8c2e26] font-bold">
+                    交叉派生附卷（{unlockedExpandedNodes.length}）
+                  </div>
+                  <ul className="divide-y divide-dotted divide-[#bfb298]">
                     {unlockedExpandedNodes.map((node) => {
                       const draft = truthDrafts[node.id];
                       const target = node.targets.find((t) => t.id === draft.verifiedTargetId);
                       const isSub = node.kind === 'sub';
                       return (
-                        <div
+                        <li
                           key={node.id}
-                          className={`p-2.5 border text-xs flex items-center justify-between gap-2 ${
-                            isSub
-                              ? 'bg-[#f4e8c9] border-[#8f6319] text-[#5c3c09]'
-                              : 'bg-[#f8e7e4] border-[#8c2e26] text-[#6d1f18]'
-                          }`}
+                          className="py-2 text-xs flex items-center justify-between gap-2"
                         >
                           <div className="truncate">
-                            <span className="font-mono-num font-bold mr-1.5 text-[10px]">
-                              {isSub ? '子真相' : '新增真相'}
+                            <span
+                              className={`font-mono-num font-bold mr-1.5 text-[10px] ${
+                                isSub ? 'text-[#8f6319]' : 'text-[#8c2e26]'
+                              }`}
+                            >
+                              [{isSub ? '子真相' : '新增真相'}]
                             </span>
-                            <span className="font-bold">{node.title}</span>
+                            <span className="font-bold text-[#191714]">{node.title}</span>
                           </div>
-                          <span className="text-[10px] font-bold shrink-0">
+                          <span className="text-[10px] font-bold text-[#2b5941] shrink-0">
                             {draft.status === 'verified' && target ? target.label : '待核验'}
                           </span>
-                        </div>
+                        </li>
                       );
                     })}
-                  </div>
-                )}
-              </div>
+                  </ul>
+                </div>
+              )}
             </div>
 
-            <div className="pt-2 border-t border-[#c4b8a1] flex items-center justify-between text-[11px] font-mono-num text-[#5c5345]">
+            <div className="pt-2.5 border-t border-[#191714]/40 flex items-center justify-between text-[11px] font-mono-num text-[#4f473b]">
               <span>跨案闭环关联</span>
               <span className="font-bold text-[#191714]">
                 {consistentLinks} / {visibleLinkCount} 条稳固
@@ -641,36 +649,36 @@ export const TasksModal: React.FC<TasksModalProps> = ({
           </div>
         </div>
 
-        {/* 1948 Fogbell Evening Gazette World Echoes Clippings */}
-        <div className="border-2 border-[#191714] bg-[#efe6d2] p-4 sm:p-5 space-y-3.5 shadow-[4px_4px_0_rgba(25,23,20,0.16)]">
-          <div className="border-y-2 border-[#191714] py-2 flex flex-wrap items-center justify-between gap-2">
+        {/* 1948 Fogbell Evening Gazette: Genuine Multi-Column Broadsheet Spread (No Box-in-Box Cards) */}
+        <section className="border-2 border-[#191714] bg-[#efe6d2] p-5 sm:p-6 space-y-4 shadow-[4px_4px_0_rgba(25,23,20,0.16)]">
+          <div className="border-y-2 border-[#191714] py-2 flex flex-wrap items-baseline justify-between gap-2">
             <div>
-              <div className="text-[10px] font-mono-num tracking-[0.24em] text-[#686257] uppercase">
-                THE FOGBELL EVENING GAZETTE · 1948 号外剪报栏
+              <div className="text-[10px] font-mono-num tracking-[0.26em] text-[#686257] uppercase">
+                THE FOGBELL EVENING GAZETTE · VOL. 1948 · EXTRA EDITION
               </div>
-              <h3 className="font-display italic text-lg font-bold text-[#191714]">
+              <h3 className="font-display italic text-xl font-bold text-[#191714]">
                 《雾钟晚报》局势回响与街区震荡
               </h3>
             </div>
             <div className="text-xs font-mono-num font-bold text-[#8c2e26]">
-              已见报回响 {worldEchoes.length} 则
+              已见报 {worldEchoes.length} 则
             </div>
           </div>
 
           {worldEchoes.length === 0 ? (
-            <p className="text-xs text-[#544d42] leading-relaxed italic py-2">
-              今夜雾钟镇报摊尚未印出号外。当你在「真相图谱」中锁定定论、闭环跨案关联或触发不可逆红检定后，街区风向与人物立场的改写将第一时间见诸此栏。
+            <p className="text-xs text-[#544d42] leading-relaxed italic py-1">
+              今夜雾钟镇报摊尚未印出号外。当你在「真相图谱」中锁定定论、闭环跨案关联或触发不可逆红检定后，街区风向与人物立场的改写将第一时间排印见诸此栏。
             </p>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="md:columns-2 md:gap-7 broadsheet-columns space-y-4">
               {worldEchoes.map((echo) => (
                 <article
                   key={echo.id}
-                  className="bg-[#f8f2e4] border border-[#8c8374] p-3.5 space-y-1.5 shadow-[2px_2px_0_rgba(25,23,20,0.12)]"
+                  className="break-inside-avoid pb-3 border-b border-dashed border-[#bfb298] space-y-1.5"
                 >
-                  <div className="flex items-baseline justify-between gap-2 border-b border-[#cfc4ae] pb-1.5">
+                  <div className="flex items-baseline justify-between gap-2">
                     <h4
-                      className={`font-display text-sm font-bold ${
+                      className={`font-display text-base font-bold leading-snug ${
                         echo.tone === 'verdigris'
                           ? 'text-[#234d37]'
                           : echo.tone === 'crimson'
@@ -684,18 +692,20 @@ export const TasksModal: React.FC<TasksModalProps> = ({
                       {echo.sourceLabel}
                     </span>
                   </div>
-                  <p className="text-xs text-[#3f3a32] leading-relaxed">{echo.effectText}</p>
+                  <p className="text-xs text-[#3a352d] leading-relaxed first-letter:float-left first-letter:font-display first-letter:font-bold first-letter:text-2xl first-letter:leading-none first-letter:mr-1.5 first-letter:text-[#8c2e26]">
+                    {echo.effectText}
+                  </p>
                 </article>
               ))}
             </div>
           )}
-        </div>
+        </section>
       </div>
     </ModalShell>
   );
 };
 
-// --- 2. People Dossier & Cross-District Nocturnal Schedule Tracker (Brass Horology Pinboard) ---
+// --- 2. People Dossier & Cross-District Nocturnal Schedule Tracker (Brass Watch Dial + Curved Patrol Trails) ---
 interface DictionaryModalProps {
   encounteredNpcs: Record<string, string>;
   currentMap: MapId;
@@ -706,6 +716,107 @@ interface DictionaryModalProps {
   onJumpToPhase?: (phase: TimePhaseId) => void;
   onClose: () => void;
 }
+
+const PHASE_HAND_DEG: Record<TimePhaseId, number> = {
+  dusk: -55,
+  evening: -18,
+  midnight: 20,
+  predawn: 56,
+};
+
+/** Hand-drawn dotted nocturnal trail across 4 organic undulating district stops */
+const NocturnalTrailSvg: React.FC<{
+  npcName: string;
+  homeMap: MapId;
+  currentPhase: TimePhaseId;
+  slots: Record<TimePhaseId, { mapId: MapId; statusNote?: string }> | undefined;
+}> = ({ npcName, homeMap, currentPhase, slots }) => {
+  const xs = [36, 128, 222, 314];
+  const ys = [26, 15, 31, 19];
+
+  return (
+    <div className="pt-2.5 border-t border-dashed border-[#c2b59e]">
+      <svg
+        viewBox="0 0 350 76"
+        className="w-full h-auto block select-none overflow-visible"
+        role="img"
+        aria-label={`${npcName}夜间巡行轨迹`}
+      >
+        {/* Undulating dotted fountain-pen trail */}
+        <path
+          d={`M ${xs[0]} ${ys[0]} C 70 ${ys[0] - 8}, 94 ${ys[1] + 4}, ${xs[1]} ${ys[1]} C 162 ${ys[1] - 4}, 188 ${ys[2] + 6}, ${xs[2]} ${ys[2]} C 254 ${ys[2] - 4}, 282 ${ys[3] + 5}, ${xs[3]} ${ys[3]}`}
+          fill="none"
+          stroke="#7a6d59"
+          strokeWidth="1.4"
+          strokeDasharray="3.5 3"
+        />
+
+        {TIME_PHASE_ORDER.map((pid, i) => {
+          const slot = slots?.[pid];
+          const isCur = pid === currentPhase;
+          const dest = slot?.mapId ?? homeMap;
+          const isAway = dest !== homeMap;
+          const cx = xs[i];
+          const cy = ys[i];
+
+          return (
+            <g key={pid}>
+              {isCur && (
+                <circle
+                  cx={cx}
+                  cy={cy}
+                  r="13"
+                  fill="none"
+                  stroke="#8c2e26"
+                  strokeWidth="1.2"
+                  strokeDasharray="2 2"
+                />
+              )}
+              <circle
+                cx={cx}
+                cy={cy}
+                r={isCur ? 9 : 7.5}
+                fill={isCur ? '#8c2e26' : isAway ? '#2b5941' : '#f4ead2'}
+                stroke="#191714"
+                strokeWidth="1.5"
+              />
+              <text
+                x={cx}
+                y={cy + 3}
+                textAnchor="middle"
+                className={`text-[7.5px] font-mono-num font-bold ${
+                  isCur || isAway ? 'fill-[#faf3e3]' : 'fill-[#191714]'
+                }`}
+              >
+                {i + 1}
+              </text>
+              <text
+                x={cx}
+                y={52}
+                textAnchor="middle"
+                className={`text-[9px] font-mono-num ${
+                  isCur ? 'fill-[#8c2e26] font-bold' : 'fill-[#686257]'
+                }`}
+              >
+                {TIME_PHASES[pid].label}
+              </text>
+              <text
+                x={cx}
+                y={66}
+                textAnchor="middle"
+                className={`text-[10px] font-bold ${
+                  isCur ? 'fill-[#191714]' : 'fill-[#433d35]'
+                }`}
+              >
+                {DISTRICT_SHORT_LABEL[dest]}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+};
 
 export const DictionaryModal: React.FC<DictionaryModalProps> = ({
   encounteredNpcs,
@@ -720,19 +831,23 @@ export const DictionaryModal: React.FC<DictionaryModalProps> = ({
   const [tab, setTab] = useState<'schedule' | 'dossier'>('schedule');
   const entries = Object.entries(encounteredNpcs);
   const currentPhaseDef = TIME_PHASES[timePhase];
+  const handDeg = PHASE_HAND_DEG[timePhase];
+  const handRad = ((handDeg - 90) * Math.PI) / 180;
+  const handX = 64 + 34 * Math.cos(handRad);
+  const handY = 58 + 34 * Math.sin(handRad);
 
   return (
     <ModalShell
       title="人物卷宗与夜间巡行钟盘"
-      subtitle={`当前时辰：${currentPhaseDef.label}（${currentPhaseDef.rangeLabel}）· 拨动时辰钟盘静候涉案人物跨街区现身`}
+      subtitle={`当前时辰：${currentPhaseDef.label}（${currentPhaseDef.rangeLabel}）· 拨动怀表指针静候涉案人物跨区现身`}
       icon={<CrpgRosterIcon className="w-5 h-5" />}
       onClose={onClose}
       maxWidthClass="max-w-5xl"
     >
-      <div className="space-y-5">
-        {/* Engraved Brass 4-Phase Horology Dial Strip */}
-        <div className="bg-[#181410] border-2 border-[#191714] p-4 shadow-[4px_4px_0_rgba(25,23,20,0.25)] space-y-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="space-y-6">
+        {/* Engraved Brass Pocket-Watch Horology Dial + Mode Switcher */}
+        <div className="bakelite-console border-2 border-[#191714] p-4 sm:p-5 shadow-[5px_5px_0_rgba(25,23,20,0.28)] space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#c59b45]/25 pb-3">
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -747,7 +862,7 @@ export const DictionaryModal: React.FC<DictionaryModalProps> = ({
                 }`}
               >
                 <Clock className="w-3.5 h-3.5 text-[#d9b66c]" />
-                <span>夜间行踪图 ({SCHEDULED_NPC_META.length})</span>
+                <span>夜间轨迹图 ({SCHEDULED_NPC_META.length})</span>
               </button>
               <button
                 type="button"
@@ -762,67 +877,127 @@ export const DictionaryModal: React.FC<DictionaryModalProps> = ({
                 }`}
               >
                 <CrpgRosterIcon className="w-3.5 h-3.5" />
-                <span>已遇人物卷宗 ({entries.length})</span>
+                <span>已遇人物拍立得 ({entries.length})</span>
               </button>
             </div>
-            <div className="text-[11px] font-mono-num text-[#c8bda6]">
-              点击下方黄铜时辰拨盘，直接静候至目标时段蹲守
+            <div className="text-[11px] font-mono-num text-[#d9b66c]">
+              拨动下方黄铜时辰轮盘，蹲守涉案人物现身
             </div>
           </div>
 
-          {/* Connected 4-Stop Horology Dial */}
-          <div className="relative pt-1">
-            <div
-              className="hidden sm:block absolute left-10 right-10 top-1/2 -translate-y-1/2 h-px bg-[#c59b45]/45"
-              aria-hidden="true"
-            />
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 relative z-10">
-              {TIME_PHASE_ORDER.map((pid) => {
-                const pDef = TIME_PHASES[pid];
-                const active = pid === timePhase;
-                return (
-                  <button
-                    key={pid}
-                    type="button"
-                    disabled={active || !onJumpToPhase}
-                    onClick={() => {
-                      if (!active && onJumpToPhase) {
-                        playClick(560);
-                        onJumpToPhase(pid);
-                      }
-                    }}
-                    className={`px-3 py-2.5 border text-left transition-all flex items-center gap-2.5 ${
-                      active
-                        ? 'bg-[#8c2e26] border-[#e5c176] text-[#faf3e3] shadow-[0_0_14px_rgba(197,155,69,0.28)] cursor-default'
-                        : 'bg-[#231d17] border-[#574c3d] text-[#d6ccb8] hover:border-[#d9b66c] hover:bg-[#2d251d] cursor-pointer'
-                    }`}
-                  >
-                    <div
-                      className={`w-8 h-8 shrink-0 border flex items-center justify-center ${
+          {/* Semicircular Pocket-Watch Escapement + Interactive Curved Stops */}
+          <div className="flex flex-col sm:flex-row items-center gap-5">
+            {/* Brass Pocket Watch Dial SVG */}
+            <div className="shrink-0 w-36 bg-[#efe4c8] border-2 border-[#c59b45] p-2 shadow-[inset_0_2px_10px_rgba(32,20,8,0.3)]">
+              <svg viewBox="0 0 128 70" className="w-full h-auto block select-none" aria-hidden="true">
+                <path
+                  d="M 16 58 A 48 48 0 0 1 112 58"
+                  fill="none"
+                  stroke="#3b3228"
+                  strokeWidth="2"
+                />
+                <path
+                  d="M 22 58 A 42 42 0 0 1 106 58"
+                  fill="none"
+                  stroke="#8c2e26"
+                  strokeWidth="0.9"
+                  strokeDasharray="2 2"
+                />
+                {TIME_PHASE_ORDER.map((pid) => {
+                  const deg = PHASE_HAND_DEG[pid];
+                  const rad = ((deg - 90) * Math.PI) / 180;
+                  const dotX = 64 + 48 * Math.cos(rad);
+                  const dotY = 58 + 48 * Math.sin(rad);
+                  const active = pid === timePhase;
+                  return (
+                    <circle
+                      key={pid}
+                      cx={dotX}
+                      cy={dotY}
+                      r={active ? 4.2 : 2.6}
+                      fill={active ? '#8c2e26' : '#574c3d'}
+                      stroke="#efe4c8"
+                      strokeWidth="1"
+                    />
+                  );
+                })}
+                <line
+                  x1="64"
+                  y1="58"
+                  x2={handX}
+                  y2={handY}
+                  stroke="#8c2e26"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                />
+                <circle cx="64" cy="58" r="5" fill="#191714" stroke="#c59b45" strokeWidth="1.5" />
+                <text
+                  x="64"
+                  y="32"
+                  textAnchor="middle"
+                  className="fill-[#191714] text-[8px] font-mono-num font-bold"
+                >
+                  {currentPhaseDef.label}
+                </text>
+              </svg>
+            </div>
+
+            {/* Connected Horology Rail with Staggered Watch Stops */}
+            <div className="flex-1 w-full relative py-1">
+              <div
+                className="hidden sm:block absolute left-6 right-6 top-1/2 -translate-y-1/2 h-[2px] bg-gradient-to-r from-[#6b5d47] via-[#c59b45] to-[#6b5d47]"
+                aria-hidden="true"
+              />
+              <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 relative z-10">
+                {TIME_PHASE_ORDER.map((pid, idx) => {
+                  const pDef = TIME_PHASES[pid];
+                  const active = pid === timePhase;
+                  return (
+                    <button
+                      key={pid}
+                      type="button"
+                      disabled={active || !onJumpToPhase}
+                      onClick={() => {
+                        if (!active && onJumpToPhase) {
+                          playClick(560);
+                          onJumpToPhase(pid);
+                        }
+                      }}
+                      className={`flex-1 min-w-[120px] px-3 py-2 border text-left transition-all flex items-center gap-2.5 ${
+                        idx % 2 === 1 ? 'sm:translate-y-1' : 'sm:-translate-y-1'
+                      } ${
                         active
-                          ? 'bg-[#161310]/45 border-[#e5c176] text-[#f3d48a]'
-                          : 'bg-[#161310] border-[#6b5d47] text-[#c59b45]'
+                          ? 'bg-[#8c2e26] border-[#f3d48a] text-[#faf3e3] shadow-[0_0_16px_rgba(197,155,69,0.32)] cursor-default'
+                          : 'bg-[#231d17] border-[#6b5d47] text-[#d6ccb8] hover:border-[#d9b66c] hover:bg-[#2e261d] cursor-pointer'
                       }`}
                     >
-                      <CrpgPhaseIcon phase={pid} className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold truncate">{pDef.label}</div>
-                      <div className="text-[10px] font-mono-num opacity-80 truncate">
-                        {pDef.rangeLabel}
+                      <span
+                        className={`w-7 h-7 rounded-full shrink-0 border flex items-center justify-center ${
+                          active
+                            ? 'bg-[#161310]/60 border-[#f3d48a] text-[#f3d48a]'
+                            : 'bg-[#14110d] border-[#8c7959] text-[#c59b45]'
+                        }`}
+                      >
+                        <CrpgPhaseIcon phase={pid} className="w-3.5 h-3.5" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold truncate">{pDef.label}</div>
+                        <div className="text-[10px] font-mono-num opacity-80 truncate">
+                          {pDef.rangeLabel}
+                        </div>
                       </div>
-                    </div>
-                  </button>
-                );
-              })}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
 
-        {/* TAB 1: Suspect Pinboard with Visual 4-Stop Route Tracks */}
+        {/* TAB 1: Pinned Polaroid Suspect Slips with Undulating Ink Patrol Trails */}
         {tab === 'schedule' && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {SCHEDULED_NPC_META.map((npc) => {
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            {SCHEDULED_NPC_META.map((npc, idx) => {
               const live = resolveEntityScheduleSlot(
                 npc.entityId,
                 npc.homeMap,
@@ -838,113 +1013,83 @@ export const DictionaryModal: React.FC<DictionaryModalProps> = ({
               return (
                 <article
                   key={npc.entityId}
-                  className={`border-2 flex flex-col justify-between shadow-[3px_3px_0_rgba(25,23,20,0.18)] overflow-hidden ${
+                  className={`relative border-2 p-4 pt-5 flex flex-col justify-between gap-3 shadow-[4px_4px_0_rgba(25,23,20,0.2)] ${
                     live.isVisiting
-                      ? 'border-[#2b5941] bg-[#eef4ef]'
+                      ? 'border-[#2b5941] bg-[#edf4ee]'
                       : isHere
                       ? 'border-[#8c2e26] bg-[#faf4e8]'
                       : 'border-[#5c5345] bg-[#f4ecda]'
                   }`}
                 >
-                  {/* Top Suspect Dossier Strip */}
-                  <div className="px-3.5 py-2 bg-[#1c1814] text-[#f1e7d2] flex items-center justify-between gap-2 text-[11px]">
-                    <div className="flex items-center gap-1.5 font-mono-num truncate">
-                      <CrpgDistrictIcon mapId={live.activeMap} className="w-3.5 h-3.5 text-[#d9b66c] shrink-0" />
-                      <span className="font-bold text-[#f3d48a]">
-                        {DISTRICT_SHORT_LABEL[live.activeMap]}
-                      </span>
-                      {isHere && <span className="text-[#ef9b92]">· 同街区</span>}
-                      {live.isVisiting && <span className="text-[#94d1ae]">· 跨区现身</span>}
-                      {!unlockedMaps.has(live.activeMap) && (
-                        <span className="text-[#9e9482]">· 未解锁</span>
-                      )}
-                    </div>
-                    {att && (
-                      <span
-                        className="px-1.5 py-0.5 text-[10px] font-bold border shrink-0"
-                        style={{
-                          borderColor:
-                            att.level === 'hostile'
-                              ? '#d96b62'
-                              : att.level === 'allied'
-                              ? '#7bc29a'
-                              : '#a69a86',
-                          color:
-                            att.level === 'hostile'
-                              ? '#f29d96'
-                              : att.level === 'allied'
-                              ? '#98d6b3'
-                              : '#d9d0bf',
-                        }}
-                      >
-                        {att.label}
-                      </span>
-                    )}
-                  </div>
+                  {/* Masking tape holding the suspect card onto the desk */}
+                  <span
+                    className={`collage-tape absolute -top-2.5 ${
+                      idx % 2 === 0 ? 'left-8 -rotate-2' : 'right-8 rotate-2'
+                    } w-16 h-4 pointer-events-none`}
+                    aria-hidden="true"
+                  />
 
-                  {/* Body: Portrait + Current Note */}
-                  <div className="p-3.5 space-y-3">
-                    <div className="flex items-start gap-3">
+                  <div className="flex items-start gap-3.5">
+                    <div className="shrink-0">
                       <PortraitFrame portrait={portrait} sizeClass="w-14 h-[74px]" />
-                      <div className="min-w-0 flex-1 space-y-1">
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
                         <h3 className="font-display text-base font-bold text-[#191714]">
                           {npc.npcName}
                         </h3>
-                        <p className="text-xs text-[#433d35] leading-relaxed">
-                          {live.statusNote ?? '按雾钟镇夜间节律巡行中'}
-                        </p>
-                        <p className="text-[11px] text-[#756b5c] leading-snug">
-                          线报：{npc.scheduleHint}
-                        </p>
+                        {att && (
+                          <span
+                            className="px-1.5 py-0.5 text-[10px] font-bold border shrink-0"
+                            style={{
+                              borderColor:
+                                att.level === 'hostile'
+                                  ? '#8c2e26'
+                                  : att.level === 'allied'
+                                  ? '#2b5941'
+                                  : '#7a705f',
+                              color:
+                                att.level === 'hostile'
+                                  ? '#8c2e26'
+                                  : att.level === 'allied'
+                                  ? '#2b5941'
+                                  : '#4c4438',
+                            }}
+                          >
+                            {att.label}
+                          </span>
+                        )}
                       </div>
-                    </div>
 
-                    {/* Visual 4-Stop Nocturnal Route Track */}
-                    <div className="pt-2.5 border-t border-dashed border-[#c2b59e]">
-                      <div className="relative">
-                        <div
-                          className="absolute left-5 right-5 top-3 h-px border-t border-dashed border-[#8c7d66]"
-                          aria-hidden="true"
-                        />
-                        <div className="grid grid-cols-4 gap-1 relative z-10">
-                          {TIME_PHASE_ORDER.map((pid) => {
-                            const slot = slots?.[pid];
-                            const isCur = pid === timePhase;
-                            const dest = slot?.mapId ?? npc.homeMap;
-                            const isAway = dest !== npc.homeMap;
-                            return (
-                              <div key={pid} className="flex flex-col items-center text-center gap-1">
-                                <span
-                                  className={`w-6 h-6 border-2 flex items-center justify-center text-[10px] font-bold ${
-                                    isCur
-                                      ? 'bg-[#8c2e26] border-[#191714] text-[#f5eedc]'
-                                      : isAway
-                                      ? 'bg-[#2b5941] border-[#191714] text-[#f3ead8]'
-                                      : 'bg-[#e7dcc4] border-[#7a6f5e] text-[#3d362d]'
-                                  }`}
-                                >
-                                  <CrpgDistrictIcon mapId={dest} className="w-3.5 h-3.5" />
-                                </span>
-                                <span
-                                  className={`text-[10px] font-mono-num ${
-                                    isCur ? 'font-bold text-[#8c2e26]' : 'text-[#686257]'
-                                  }`}
-                                >
-                                  {TIME_PHASES[pid].label}
-                                </span>
-                                <span className="text-[10px] font-bold text-[#191714] truncate max-w-full">
-                                  {DISTRICT_SHORT_LABEL[dest]}
-                                </span>
-                              </div>
-                            );
-                          })}
-                        </div>
+                      <div className="flex items-center gap-1.5 text-[11px] font-mono-num text-[#8c2e26] font-bold">
+                        <CrpgDistrictIcon mapId={live.activeMap} className="w-3.5 h-3.5 shrink-0" />
+                        <span>{DISTRICT_SHORT_LABEL[live.activeMap]}</span>
+                        {isHere && <span className="text-[#8c2e26]">· 同街区</span>}
+                        {live.isVisiting && <span className="text-[#2b5941]">· 跨区现身</span>}
+                        {!unlockedMaps.has(live.activeMap) && (
+                          <span className="text-[#686257]">· 尚未解锁</span>
+                        )}
                       </div>
+
+                      <p className="text-xs text-[#3b352d] leading-relaxed">
+                        {live.statusNote ?? '按雾钟镇夜间节律巡行中'}
+                      </p>
+                      <p className="text-[11px] text-[#756b5c] italic leading-snug">
+                        线报：{npc.scheduleHint}
+                      </p>
                     </div>
                   </div>
 
+                  {/* Continuous Dotted Ink Nocturnal Route Trail */}
+                  <NocturnalTrailSvg
+                    npcName={npc.npcName}
+                    homeMap={npc.homeMap}
+                    currentPhase={timePhase}
+                    slots={slots}
+                  />
+
                   {canTravel && (
-                    <div className="px-3.5 pb-3 pt-0 flex justify-end">
+                    <div className="flex justify-end pt-1">
                       <button
                         type="button"
                         onClick={() => {
@@ -965,54 +1110,58 @@ export const DictionaryModal: React.FC<DictionaryModalProps> = ({
           </div>
         )}
 
-        {/* TAB 2: Mugshot-Style Encountered People Dossier */}
+        {/* TAB 2: Tilted Suspect Polaroid Cards & Typewriter Margin Notes */}
         {tab === 'dossier' &&
           (entries.length === 0 ? (
             <div className="py-12 px-6 text-center border-2 border-dashed border-[#a59b89] bg-[#efe6d2] text-sm text-[#5d564b]">
               尚未收录任何人物证词。请在等距街区走近涉案人物展开对话。
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {entries.map(([name, recent]) => {
+            <div className="columns-1 sm:columns-2 lg:columns-3 gap-5 space-y-5">
+              {entries.map(([name, recent], idx) => {
                 const meta = FOUNTAIN_NPC_META[name] || {
                   intro: '雾钟镇相关涉案人员。',
                   past: '尚待进一步核查。',
                   monogram: name.slice(0, 1),
                 };
                 const portrait = resolveSpeakerPortrait(undefined, name, name);
+
                 return (
                   <article
                     key={name}
-                    className="border-2 border-[#191714] bg-[#f7f0e0] flex flex-col overflow-hidden shadow-[3px_3px_0_rgba(25,23,20,0.18)]"
+                    className="break-inside-avoid relative border-2 border-[#191714] bg-[#f8f1e1] p-4 pt-5 shadow-[4px_4px_0_rgba(25,23,20,0.2)] space-y-3"
                   >
-                    <div className="bg-[#1b1713] p-3 flex items-center gap-3 border-b-2 border-[#8c2e26]">
-                      <PortraitFrame portrait={portrait} sizeClass="w-12 h-16" darkFrame />
+                    <span
+                      className="collage-tape absolute -top-2 left-1/2 -translate-x-1/2 w-16 h-3.5 pointer-events-none"
+                      aria-hidden="true"
+                    />
+                    <div className="flex items-center gap-3 border-b border-[#191714]/25 pb-3">
+                      <PortraitFrame portrait={portrait} sizeClass="w-12 h-16" />
                       <div className="min-w-0">
-                        <h3 className="font-display text-base font-bold text-[#f5eedc] truncate">
+                        <div className="text-[10px] font-mono-num text-[#8c2e26] font-bold">
+                          RECORD #{String(idx + 1).padStart(2, '0')}
+                        </div>
+                        <h3 className="font-display text-base font-bold text-[#191714] truncate">
                           {name}
                         </h3>
-                        <p className="text-[11px] font-mono-num text-[#d9b66c] mt-0.5">
-                          雾钟镇建档人物
-                        </p>
                       </div>
                     </div>
-                    <div className="p-3.5 space-y-2 flex-1 flex flex-col justify-between">
-                      <div className="space-y-1.5">
-                        <p className="text-xs text-[#3b352d] leading-relaxed">
-                          <strong className="text-[#191714]">档案简介：</strong>
-                          {meta.intro}
-                        </p>
-                        <p className="text-xs text-[#4f483d] leading-relaxed">
-                          <strong className="text-[#191714]">旧事背景：</strong>
-                          {meta.past}
-                        </p>
-                      </div>
-                      <div className="pt-2 border-t border-dashed border-[#c2b59e] text-xs text-[#6d221c] leading-relaxed">
-                        <strong className="font-mono-num text-[11px] block text-[#8c2e26] mb-0.5">
-                          最近交锋笔录
-                        </strong>
+
+                    <div className="space-y-2 text-xs leading-relaxed">
+                      <p className="text-[#3b352d]">
+                        <strong className="text-[#191714]">档案简介：</strong>
+                        {meta.intro}
+                      </p>
+                      <p className="text-[#544d42]">
+                        <strong className="text-[#191714]">旧事背景：</strong>
+                        {meta.past}
+                      </p>
+                      <blockquote className="pt-2 border-t border-dashed border-[#c2b59e] text-[#6d221c] italic">
+                        <span className="not-italic font-mono-num text-[10px] font-bold block text-[#8c2e26] mb-0.5">
+                          最近交锋摘录
+                        </span>
                         “{recent}”
-                      </div>
+                      </blockquote>
                     </div>
                   </article>
                 );
@@ -1024,7 +1173,7 @@ export const DictionaryModal: React.FC<DictionaryModalProps> = ({
   );
 };
 
-// --- 3. Full CRPG Character Sheet Modal (Tailor Mannequin Atelier, Trait Compass & Heraldic Factions) ---
+// --- 3. Full CRPG Character Sheet Modal (Mannequin Atelier, Ruled Skill Notebook & Mechanical Scales) ---
 interface CharacterModalProps {
   coins: number;
   traits: Record<TraitId, number>;
@@ -1045,6 +1194,44 @@ const MANNEQUIN_PIN_POS: Record<GearSlotId, { posClass: string; short: string }>
   credential: { posClass: 'top-[28%] right-2.5', short: '证件' },
   timepiece: { posClass: 'top-[47%] left-2.5', short: '怀表' },
   tool: { posClass: 'top-[62%] right-2.5', short: '工具' },
+};
+
+/** Physical Brass Balance Scale SVG that visibly tilts left or right by faction score */
+const FactionBalanceScaleSvg: React.FC<{ score: number; color: string }> = ({ score, color }) => {
+  const clamped = Math.max(-100, Math.min(100, score));
+  // Positive score tips right pan down (+deg), negative tips left pan down (-deg)
+  const tiltDeg = (clamped / 100) * 14;
+  return (
+    <svg viewBox="0 0 180 68" className="w-full max-w-[200px] h-auto mx-auto block select-none" aria-hidden="true">
+      {/* Pedestal base */}
+      <line x1="90" y1="12" x2="90" y2="58" stroke="#4c4438" strokeWidth="2.5" />
+      <polygon points="74,62 106,62 98,55 82,55" fill="#191714" />
+      <circle cx="90" cy="14" r="3.5" fill="#c59b45" stroke="#191714" strokeWidth="1.2" />
+
+      {/* Tilting Beam + Hanging Pans */}
+      <g transform={`rotate(${tiltDeg} 90 16)`}>
+        <line x1="26" y1="16" x2="154" y2="16" stroke="#191714" strokeWidth="2.6" strokeLinecap="round" />
+        {/* Left Pan (Hostile) */}
+        <line x1="28" y1="16" x2="18" y2="40" stroke="#7a705f" strokeWidth="1" />
+        <line x1="28" y1="16" x2="38" y2="40" stroke="#7a705f" strokeWidth="1" />
+        <path
+          d="M 14 40 Q 28 50 42 40 Z"
+          fill={clamped < 0 ? '#8c2e26' : '#d6cab2'}
+          stroke="#191714"
+          strokeWidth="1.2"
+        />
+        {/* Right Pan (Allied) */}
+        <line x1="152" y1="16" x2="142" y2="40" stroke="#7a705f" strokeWidth="1" />
+        <line x1="152" y1="16" x2="162" y2="40" stroke="#7a705f" strokeWidth="1" />
+        <path
+          d="M 138 40 Q 152 50 166 40 Z"
+          fill={clamped > 0 ? color : '#d6cab2'}
+          stroke="#191714"
+          strokeWidth="1.2"
+        />
+      </g>
+    </svg>
+  );
 };
 
 export const CharacterModal: React.FC<CharacterModalProps> = ({
@@ -1076,6 +1263,9 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
     .map((id) => GEAR_MAP[id])
     .filter((g): g is NonNullable<typeof g> => Boolean(g && g.slot === selectedSlot));
 
+  const leftTraits: TraitId[] = ['order', 'economy'];
+  const rightTraits: TraitId[] = ['doubt', 'innovation'];
+
   return (
     <ModalShell
       title="调查员角色卡 · 裁缝假人与特质罗盘"
@@ -1085,7 +1275,7 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
       maxWidthClass="max-w-5xl"
     >
       <div className="space-y-5">
-        {/* Top Segmented Atelier Tabs + Coin / Tag Telemetry */}
+        {/* Top Segmented Atelier Tabs + Ink Telemetry */}
         <div className="flex items-center justify-between gap-3 flex-wrap border-b-2 border-[#191714]/70 pb-3">
           <div className="flex items-center gap-1.5 flex-wrap">
             {(
@@ -1132,16 +1322,16 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
               <span>{coins} 金币</span>
             </span>
             <span className="text-[#7a7163]" aria-hidden="true">
-              ·
+              /
             </span>
-            <span className="font-bold text-[#191714]">可分配特质点 {traitPoints}</span>
+            <span className="font-bold text-[#191714]">特质点 {traitPoints}</span>
           </div>
         </div>
 
         {/* TABS 1 & 2: Split Interactive Mannequin Paper-Doll + Right Workspace */}
         {(tab === 'traits' || tab === 'gear') && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            {/* Left (5 cols): Bespoke Tailor Mannequin Paper-Doll with Clickable Equipment Pins */}
+            {/* Left (5 cols): Tailor Mannequin Paper-Doll with Clickable Equipment Pins */}
             <aside className="lg:col-span-5 border-2 border-[#191714] bg-[#161310] shadow-[5px_5px_0_rgba(25,23,20,0.28)] overflow-hidden">
               <div className="relative aspect-[3/4] w-full bg-[#120f0c] overflow-hidden">
                 <img
@@ -1155,7 +1345,6 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
                   aria-hidden="true"
                 />
 
-                {/* 4 Clickable Brass Equipment Plaques Pinned to the Mannequin */}
                 {(Object.keys(GEAR_SLOTS) as GearSlotId[]).map((slotId) => {
                   const pin = MANNEQUIN_PIN_POS[slotId];
                   const eqId = equippedGear[slotId];
@@ -1170,7 +1359,7 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
                         setSelectedSlot(slotId);
                         setTab('gear');
                       }}
-                      className={`absolute ${pin.posClass} max-w-[46%] text-left px-2.5 py-1.5 border transition-all cursor-pointer backdrop-blur-[2px] ${
+                      className={`absolute ${pin.posClass} max-w-[46%] text-left px-2.5 py-1.5 border transition-all cursor-pointer ${
                         isFocused
                           ? 'bg-[#8c2e26]/95 border-[#f3d48a] text-[#faf3e3] shadow-[0_0_14px_rgba(217,182,108,0.45)]'
                           : 'bg-[#161310]/85 border-[#c59b45]/65 text-[#f1e7d2] hover:border-[#f3d48a] hover:bg-[#241e18]/95'
@@ -1186,7 +1375,6 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
                   );
                 })}
 
-                {/* Bottom Dossier Identity Overlay */}
                 <div className="absolute inset-x-0 bottom-0 p-3.5 bg-gradient-to-t from-[#120f0c] via-[#120f0c]/92 to-transparent">
                   <div className="flex items-end gap-3">
                     <PortraitFrame portrait={PROTAGONIST_PORTRAIT} sizeClass="w-12 h-16" darkFrame />
@@ -1208,13 +1396,13 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
               </div>
             </aside>
 
-            {/* Right (7 cols): Trait Compass + Skills + Thoughts OR Selected Slot Wardrobe */}
-            <div className="lg:col-span-7 space-y-4">
+            {/* Right (7 cols): Trait Compass + Tilted Doctrine Slips + Ruled Notebook Skills */}
+            <div className="lg:col-span-7 space-y-5">
               {tab === 'traits' ? (
                 <>
-                  {/* 4-Axis SVG Trait Compass + Interactive Upgrade Gauges */}
+                  {/* Trait Compass + Ink-Rule Calibration Gauges (No Box-Row Table) */}
                   <div className="border-2 border-[#191714]/85 bg-[#f4ecda] p-4 grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-                    <div className="md:col-span-5 flex flex-col items-center justify-center border-b md:border-b-0 md:border-r border-[#c8bca4] pb-3 md:pb-0 md:pr-3">
+                    <div className="md:col-span-5 flex flex-col items-center justify-center border-b md:border-b-0 md:border-r border-dashed border-[#a69880] pb-3 md:pb-0 md:pr-3">
                       <div className="text-[10px] font-mono-num tracking-widest text-[#8c2e26] font-bold mb-1">
                         TRAIT COMPASS · 四维罗盘
                       </div>
@@ -1224,14 +1412,14 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
                       </div>
                     </div>
 
-                    <div className="md:col-span-7 space-y-2.5">
+                    <div className="md:col-span-7 divide-y divide-dashed divide-[#c2b59e]">
                       {(Object.keys(TRAITS) as TraitId[]).map((tid) => {
                         const def = TRAITS[tid];
                         const baseVal = traits[tid];
                         const bonus = gearBonus[tid] + thoughtBonus[tid];
                         const total = effective[tid];
                         return (
-                          <div key={tid} className="space-y-1">
+                          <div key={tid} className="py-2 first:pt-0 last:pb-0 space-y-1">
                             <div className="flex items-center justify-between gap-2">
                               <div className="inline-flex items-center gap-1.5 min-w-0">
                                 <span style={{ color: def.color }}>
@@ -1265,7 +1453,8 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
                                 </button>
                               </div>
                             </div>
-                            <div className="flex gap-1">
+                            {/* Ink-notch gauge */}
+                            <div className="flex items-center gap-1">
                               {[1, 2, 3, 4, 5, 6, 7, 8].map((pip) => (
                                 <span
                                   key={pip}
@@ -1286,17 +1475,17 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
                     </div>
                   </div>
 
-                  {/* Thought Cabinet Wax-Seal Plates */}
-                  <div className="border-2 border-[#191714]/85 bg-[#ebe1cc] p-4 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
+                  {/* Thought Cabinet: Tilted Wax-Pinned Doctrine Slips */}
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2 border-b border-[#8c7d66] pb-1.5">
                       <span className="font-display text-sm font-bold text-[#191714]">
-                        思维殿堂 · 内化信条（已激活 {activeThoughts.length}/2）
+                        思维殿堂 · 蜡封信条残页（已内化 {activeThoughts.length}/2）
                       </span>
                       <span className="text-[10px] font-mono-num text-[#686257]">
-                        点击铭牌启用或卸下
+                        点击残页启用或卸下
                       </span>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                       {THOUGHT_DOCTRINES.map((th) => {
                         const isActive = activeThoughts.includes(th.id);
                         const bonusText = (Object.entries(th.bonuses) as [TraitId, number][])
@@ -1307,14 +1496,20 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
                             key={th.id}
                             type="button"
                             onClick={() => onToggleThought(th.id)}
-                            className={`text-left p-3 border-2 transition-all cursor-pointer space-y-1 ${
+                            className={`relative text-left p-3.5 pt-4 border transition-all cursor-pointer space-y-1 ${
                               isActive
                                 ? 'bg-[#1a1612] text-[#f5eedc] border-[#8c2e26] shadow-[3px_3px_0_#8c2e26]'
-                                : 'bg-[#f7f0e0] text-[#191714] border-[#8c8374] hover:border-[#191714] hover:bg-[#efe6d2]'
+                                : 'bg-[#fbf4e3] text-[#191714] border-[#8c8374] hover:border-[#191714] shadow-[2px_2px_0_rgba(25,23,20,0.14)]'
                             }`}
                           >
+                            <span
+                              className={`absolute -top-1.5 left-4 w-3 h-3 rounded-full border border-[#191714] ${
+                                isActive ? 'bg-[#8c2e26]' : 'bg-[#c59b45]'
+                              }`}
+                              aria-hidden="true"
+                            />
                             <div className="flex items-center justify-between gap-2 text-xs">
-                              <span className="font-bold">{th.name}</span>
+                              <span className="font-display font-bold">{th.name}</span>
                               <span
                                 className={`font-mono-num text-[10px] font-bold ${
                                   isActive ? 'text-[#e5c176]' : 'text-[#2b5941]'
@@ -1324,11 +1519,11 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
                               </span>
                             </div>
                             <p
-                              className={`text-[11px] leading-snug ${
+                              className={`text-[11px] leading-snug italic ${
                                 isActive ? 'text-[#cfc5b2]' : 'text-[#5c5345]'
                               }`}
                             >
-                              {th.motto}
+                              “{th.motto}”
                             </p>
                           </button>
                         );
@@ -1336,81 +1531,117 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
                     </div>
                   </div>
 
-                  {/* 8 Derived Detective Skills Engraved Grid */}
-                  <div className="border-2 border-[#191714]/80 bg-[#f4ecda] p-4 space-y-2.5">
-                    <div className="text-xs font-bold text-[#191714]">
-                      八项衍生侦探技能（实时同步特质与装备加成）
+                  {/* 8 Derived Skills: Continuous Ruled Investigator Notebook Spread (ZERO 4x2 Box Grid!) */}
+                  <div className="notebook-ruled border-2 border-[#191714] pl-11 pr-5 py-4 space-y-3 shadow-[3px_3px_0_rgba(25,23,20,0.16)]">
+                    <div className="flex items-center justify-between border-b border-[#191714]/45 pb-1.5">
+                      <span className="font-display italic text-sm font-bold text-[#191714]">
+                        手抄八项衍生探案本领
+                      </span>
+                      <span className="text-[10px] font-mono-num text-[#8c2e26] font-bold">
+                        随特质与装备实时浮动
+                      </span>
                     </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                      {DERIVED_SKILLS.map((sk) => {
-                        const pDef = TRAITS[sk.parentTrait];
-                        const rating = effective[sk.parentTrait];
-                        return (
-                          <div
-                            key={sk.id}
-                            className="p-2.5 border border-[#b5a994] bg-[#fbf6ea] space-y-1"
-                            title={sk.desc}
-                          >
-                            <div className="flex items-center justify-between gap-1">
-                              <span className="text-xs font-bold text-[#191714] truncate">
-                                {sk.name}
-                              </span>
-                              <span
-                                className="font-mono-num text-xs font-bold shrink-0"
-                                style={{ color: pDef.color }}
-                              >
-                                +{rating}
-                              </span>
-                            </div>
-                            <p className="text-[10px] text-[#5e564a] leading-snug line-clamp-2">
-                              {sk.desc}
-                            </p>
-                          </div>
-                        );
-                      })}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
+                      {[leftTraits, rightTraits].map((colTraits, colIdx) => (
+                        <div key={colIdx} className="space-y-3">
+                          {colTraits.map((tid) => {
+                            const pDef = TRAITS[tid];
+                            const rating = effective[tid];
+                            const groupSkills = DERIVED_SKILLS.filter((s) => s.parentTrait === tid);
+                            return (
+                              <div key={tid} className="space-y-1.5">
+                                <div
+                                  className="text-[10px] font-mono-num font-bold tracking-wider uppercase border-b border-dotted border-[#8c7d66] pb-0.5 flex items-center justify-between"
+                                  style={{ color: pDef.color }}
+                                >
+                                  <span>{pDef.name}系 · {pDef.en}</span>
+                                  <span>基础加成 +{rating}</span>
+                                </div>
+                                {groupSkills.map((sk) => (
+                                  <div key={sk.id} title={sk.desc} className="space-y-0.5">
+                                    <div className="flex items-baseline gap-1.5 text-xs">
+                                      <span className="font-bold text-[#191714] shrink-0">
+                                        {sk.name}
+                                      </span>
+                                      <span
+                                        className="flex-1 border-b border-dotted border-[#9e917b] -translate-y-1"
+                                        aria-hidden="true"
+                                      />
+                                      <span
+                                        className="font-mono-num font-bold shrink-0"
+                                        style={{ color: pDef.color }}
+                                      >
+                                        +{rating}
+                                      </span>
+                                    </div>
+                                    <p className="text-[10px] text-[#5e564a] leading-snug">
+                                      {sk.desc}
+                                    </p>
+                                  </div>
+                                ))}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ))}
                     </div>
                   </div>
                 </>
               ) : (
                 <>
-                  {/* Gear Tab: Focused Slot Dressing Table synced with Mannequin */}
-                  <div className="border-2 border-[#191714] bg-[#f4ecda] overflow-hidden shadow-[3px_3px_0_rgba(25,23,20,0.18)]">
-                    {/* 4-Slot Selector Strip */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 bg-[#1a1612] border-b-2 border-[#8c2e26]">
-                      {(Object.keys(GEAR_SLOTS) as GearSlotId[]).map((slotId) => {
-                        const active = selectedSlot === slotId;
-                        const eq = equippedGear[slotId] ? GEAR_MAP[equippedGear[slotId]!] : null;
-                        return (
-                          <button
-                            key={slotId}
-                            type="button"
-                            onClick={() => {
-                              playClick(500);
-                              setSelectedSlot(slotId);
-                            }}
-                            className={`px-3 py-2.5 text-left border-r border-[#332b22] last:border-r-0 transition-colors cursor-pointer ${
-                              active
-                                ? 'bg-[#8c2e26] text-[#faf3e3]'
-                                : 'bg-[#1a1612] text-[#cfc5b2] hover:bg-[#272019]'
-                            }`}
-                          >
-                            <div className="text-[10px] font-mono-num opacity-80">
-                              {GEAR_SLOTS[slotId].label}
-                            </div>
-                            <div className="text-xs font-bold truncate mt-0.5">
-                              {eq ? eq.name : '空槽位'}
-                            </div>
-                          </button>
-                        );
-                      })}
+                  {/* Gear Tab: Hanging Brass Tailor Baggage Tags + Stitched Cloth Swatches */}
+                  <div className="space-y-4">
+                    {/* Hanging Brass Wardrobe Rail */}
+                    <div className="relative pt-2">
+                      <div
+                        className="absolute left-3 right-3 top-2 h-0.5 bg-[#8c723f]"
+                        aria-hidden="true"
+                      />
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2">
+                        {(Object.keys(GEAR_SLOTS) as GearSlotId[]).map((slotId) => {
+                          const active = selectedSlot === slotId;
+                          const eq = equippedGear[slotId] ? GEAR_MAP[equippedGear[slotId]!] : null;
+                          return (
+                            <button
+                              key={slotId}
+                              type="button"
+                              onClick={() => {
+                                playClick(500);
+                                setSelectedSlot(slotId);
+                              }}
+                              className={`relative px-3 py-2.5 text-left border-2 transition-all cursor-pointer ${
+                                active
+                                  ? 'bg-[#8c2e26] text-[#faf3e3] border-[#191714] shadow-[3px_3px_0_#191714]'
+                                  : 'bg-[#f4ead2] text-[#191714] border-[#6e604b] hover:border-[#191714]'
+                              }`}
+                            >
+                              <span
+                                className="absolute -top-2 left-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-[#c59b45] border border-[#191714]"
+                                aria-hidden="true"
+                              />
+                              <div
+                                className={`text-[10px] font-mono-num ${
+                                  active ? 'text-[#f3d48a]' : 'text-[#8c2e26] font-bold'
+                                }`}
+                              >
+                                {GEAR_SLOTS[slotId].label}
+                              </div>
+                              <div className="text-xs font-bold truncate mt-0.5">
+                                {eq ? eq.name : '空槽位'}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
 
-                    {/* Active Slot Showcase & Candidate Wardrobe */}
-                    <div className="p-4 space-y-4">
-                      <div className="flex items-start justify-between gap-3 flex-wrap">
+                    {/* Active Slot Showcase & Candidate Tailor Swatches */}
+                    <div className="border-2 border-[#191714] bg-[#f4ecda] p-4 space-y-4 shadow-[3px_3px_0_rgba(25,23,20,0.18)]">
+                      <div className="flex items-start justify-between gap-3 flex-wrap border-b border-dashed border-[#a69880] pb-3">
                         <div>
                           <div className="text-[10px] font-mono-num text-[#8c2e26] font-bold">
-                            当前检视槽位 · {selectedSlotMeta.label}
+                            TAILOR INSPECTION · {selectedSlotMeta.label}
                           </div>
                           <h4 className="font-display text-lg font-bold text-[#191714]">
                             {selectedEquipped ? selectedEquipped.name : '尚未穿戴任何装备'}
@@ -1434,26 +1665,26 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
                       </div>
 
                       {selectedEquipped && (
-                        <p className="text-xs text-[#3f3a32] bg-[#ebe1cc] border border-[#bfb29b] p-3 leading-relaxed">
-                          {selectedEquipped.desc}
+                        <p className="text-xs text-[#3f3a32] italic leading-relaxed">
+                          “{selectedEquipped.desc}”
                         </p>
                       )}
 
-                      <div className="space-y-2">
+                      <div className="space-y-2.5">
                         <div className="text-xs font-bold text-[#191714] flex items-center gap-1.5">
                           <Briefcase className="w-3.5 h-3.5 text-[#8c2e26]" />
-                          <span>该槽位已持有装备（{selectedCandidates.length} 件）</span>
+                          <span>备选布样与随身物（{selectedCandidates.length} 件）</span>
                         </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           {selectedCandidates.map((item) => {
                             const isWorn = item.id === selectedEquippedId;
                             return (
                               <div
                                 key={item.id}
-                                className={`p-3 border-2 flex flex-col justify-between gap-2 ${
+                                className={`p-3 border-2 border-dashed flex flex-col justify-between gap-2 ${
                                   isWorn
-                                    ? 'bg-[#1a1612] text-[#f5eedc] border-[#8c2e26]'
-                                    : 'bg-[#fbf6ea] text-[#191714] border-[#8c8374]'
+                                    ? 'bg-[#1a1612] text-[#f5eedc] border-[#d9b66c]'
+                                    : 'bg-[#fbf6ea] text-[#191714] border-[#8c7d66]'
                                 }`}
                               >
                                 <div className="space-y-1">
@@ -1499,32 +1730,36 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
                         </div>
                       </div>
                     </div>
-                  </div>
 
-                  {/* Key Story Keepsakes Satchel */}
-                  <div className="border-2 border-[#191714]/80 bg-[#ebe1cc] p-4 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-display text-sm font-bold text-[#191714]">
-                        关键剧情信物与行囊
-                      </span>
-                      <span className="text-[10px] font-mono-num text-[#686257]">
-                        更多高阶装备可在「暗巷情报行」购入
-                      </span>
-                    </div>
-                    {items.length > 0 ? (
-                      <div className="flex flex-wrap gap-2 pt-1">
-                        {items.map((it) => (
-                          <span
-                            key={it}
-                            className="px-2.5 py-1 text-xs font-bold bg-[#fbf6ea] border border-[#7a6f5e] text-[#191714]"
-                          >
-                            {it}
-                          </span>
-                        ))}
+                    {/* Key Story Keepsakes as Brass-Eyelet Pocket Tags */}
+                    <div className="border-t-2 border-dashed border-[#8c7d66] pt-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-display text-sm font-bold text-[#191714]">
+                          随身贴袋信物
+                        </span>
+                        <span className="text-[10px] font-mono-num text-[#686257]">
+                          高阶装备可前往「暗巷情报行」购置
+                        </span>
                       </div>
-                    ) : (
-                      <p className="text-xs text-[#686257]">尚未拾得额外剧情信物。</p>
-                    )}
+                      {items.length > 0 ? (
+                        <div className="flex flex-wrap gap-2.5 pt-1">
+                          {items.map((it) => (
+                            <span
+                              key={it}
+                              className="px-3 py-1 text-xs font-bold bg-[#fbf4e3] border border-[#7a6f5e] text-[#191714] inline-flex items-center gap-1.5 shadow-[2px_2px_0_rgba(25,23,20,0.14)]"
+                            >
+                              <span
+                                className="w-1.5 h-1.5 rounded-full bg-[#8c2e26]"
+                                aria-hidden="true"
+                              />
+                              <span>{it}</span>
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-[#686257] italic">尚未拾得额外剧情信物。</p>
+                      )}
+                    </div>
                   </div>
                 </>
               )}
@@ -1532,75 +1767,62 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
           </div>
         )}
 
-        {/* TAB 3: Heraldic Four-Faction Tug-of-War Balance Scales */}
+        {/* TAB 3: Mechanical Brass Four-Faction Balance Scales */}
         {tab === 'factions' && (
           <div className="space-y-4">
-            <p className="text-xs text-[#4c473e] leading-relaxed">
+            <p className="text-xs text-[#4c473e] leading-relaxed italic border-b border-dashed border-[#a69880] pb-2.5">
               你在「真相图谱」中锁定的每一份裁决、交出的证据与完成的追查，都会直接撬动雾钟镇四方势力的政治天平与对你态度。
             </p>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               {WORLD_FACTIONS.map((fac) => {
                 const score = factions[fac.id];
                 const standing = getStandingLabel(score);
-                const clamped = Math.max(-100, Math.min(100, score));
-                const absHalfPct = Math.abs(clamped) / 2; // 0..50% from center fulcrum
-                const isPos = clamped >= 0;
 
                 return (
                   <article
                     key={fac.id}
-                    className="border-2 border-[#191714] bg-[#f6efe0] shadow-[4px_4px_0_rgba(25,23,20,0.18)] overflow-hidden flex flex-col"
+                    className="border-2 border-[#191714] bg-[#f6efe0] shadow-[4px_4px_0_rgba(25,23,20,0.18)] flex flex-col justify-between p-4 space-y-3"
                   >
-                    <div className="px-4 py-3 bg-[#1a1612] text-[#f5eedc] border-b-2 border-[#8c2e26] flex items-center justify-between gap-2">
+                    <div className="flex items-start justify-between gap-2 border-b border-[#191714]/25 pb-2.5">
                       <div className="flex items-center gap-2.5 min-w-0">
                         <div
-                          className="w-8 h-8 shrink-0 border border-[#c59b45]/60 flex items-center justify-center bg-[#251f19]"
+                          className="w-8 h-8 shrink-0 border border-[#191714] flex items-center justify-center bg-[#191714]"
                           style={{ color: fac.color }}
                         >
                           <Shield className="w-4 h-4" />
                         </div>
                         <div className="min-w-0">
-                          <h4 className="font-display text-sm font-bold truncate">{fac.name}</h4>
-                          <div className="text-[10px] font-mono-num text-[#b8ae99] truncate">
+                          <h4 className="font-display text-base font-bold text-[#191714] truncate">
+                            {fac.name}
+                          </h4>
+                          <div className="text-[10px] font-mono-num text-[#686257] truncate">
                             {fac.en}
                           </div>
                         </div>
                       </div>
                       <div className="text-right shrink-0">
-                        <div className="font-mono-num text-sm font-bold text-[#e5c176]">
+                        <div className="font-mono-num text-base font-bold text-[#8c2e26]">
                           {score > 0 ? `+${score}` : score}
                         </div>
-                        <span className="inline-block px-1.5 py-0.5 text-[10px] font-bold border border-[#c59b45]/70 text-[#f3d48a]">
+                        <span className="inline-block px-1.5 py-0.5 text-[10px] font-bold border border-[#191714] text-[#191714]">
                           {standing.label}
                         </span>
                       </div>
                     </div>
 
-                    <div className="p-4 space-y-3 flex-1 flex flex-col justify-between">
-                      {/* Center-Fulcrum Tug-of-War Scale (-100 .. 0 .. +100) */}
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between text-[10px] font-mono-num text-[#686257]">
-                          <span>敌视 -100</span>
-                          <span>中立支点</span>
-                          <span>结盟 +100</span>
-                        </div>
-                        <div className="relative h-3 bg-[#dfd4be] border border-[#8c8374]">
-                          <div
-                            className="absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-0.5 bg-[#191714] z-20"
-                            aria-hidden="true"
-                          />
-                          <div
-                            className="absolute top-0 bottom-0 transition-all"
-                            style={{
-                              left: isPos ? '50%' : `${50 - absHalfPct}%`,
-                              width: `${absHalfPct}%`,
-                              backgroundColor: isPos ? fac.color : '#8c2e26',
-                            }}
-                          />
-                        </div>
+                    {/* SVG Mechanical Tilting Brass Balance Scale */}
+                    <div className="py-1">
+                      <FactionBalanceScaleSvg score={score} color={fac.color} />
+                      <div className="flex items-center justify-between text-[10px] font-mono-num text-[#686257] px-3">
+                        <span>敌视 -100</span>
+                        <span>中立支点</span>
+                        <span>结盟 +100</span>
                       </div>
-                      <p className="text-xs text-[#433d35] leading-relaxed">{fac.desc}</p>
                     </div>
+
+                    <p className="text-xs text-[#433d35] leading-relaxed border-t border-dotted border-[#bfb298] pt-2">
+                      {fac.desc}
+                    </p>
                   </article>
                 );
               })}
@@ -1612,7 +1834,7 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
   );
 };
 
-// --- 4. Clue & Gear Shop Modal (Candlelit Black-Market Curiosity Counter) ---
+// --- 4. Clue & Gear Shop Modal (Velvet Curio Tray + Wax-Sealed Envelopes) ---
 interface ClueShopModalProps {
   coins: number;
   collectedClues: Set<number>;
@@ -1668,10 +1890,10 @@ export const ClueShopModal: React.FC<ClueShopModalProps> = ({
               </p>
             </div>
 
-            <div className="bg-[#161310]/90 border-2 border-[#c59b45] px-4 py-2.5 text-right shadow-[3px_3px_0_#0d0b09]">
-              <div className="text-[10px] font-mono-num text-[#c2b8a3]">随身钱袋余额</div>
-              <div className="font-mono-num text-xl font-bold text-[#f3d48a] inline-flex items-center gap-1.5 mt-0.5">
-                <CrpgCoinIcon className="w-5 h-5 text-[#d9b66c]" />
+            <div className="bg-[#f4ead2] border-2 border-[#191714] px-4 py-2 text-right shadow-[3px_3px_0_#0d0b09]">
+              <div className="text-[10px] font-mono-num text-[#686257]">钱袋余额</div>
+              <div className="font-mono-num text-xl font-bold text-[#8c2e26] inline-flex items-center gap-1.5 mt-0.5">
+                <CrpgCoinIcon className="w-5 h-5 text-[#9a6b1f]" />
                 <span>{coins} 金币</span>
               </div>
             </div>
@@ -1694,7 +1916,7 @@ export const ClueShopModal: React.FC<ClueShopModalProps> = ({
           >
             <CrpgSatchelIcon className="w-3.5 h-3.5" />
             <span>
-              黑市装备陈列柜 ({shopGear.filter((g) => !ownedGearIds.includes(g.id)).length} 件待售)
+              天鹅绒装备陈列盘 ({shopGear.filter((g) => !ownedGearIds.includes(g.id)).length} 件待售)
             </span>
           </button>
           <button
@@ -1710,12 +1932,13 @@ export const ClueShopModal: React.FC<ClueShopModalProps> = ({
             }`}
           >
             <CrpgClueIcon className="w-3.5 h-3.5" />
-            <span>火漆密函情报 ({availableClues.length} 封可买断)</span>
+            <span>火漆密函匣 ({availableClues.length} 封可买断)</span>
           </button>
         </div>
 
         {tab === 'gear' ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          /* Deep Bottle-Green Velvet Display Tray with Brass Price Tags */
+          <div className="velvet-display border-4 border-[#36291a] p-4 sm:p-5 shadow-[inset_0_0_32px_rgba(0,0,0,0.65),5px_5px_0_rgba(25,23,20,0.25)] grid grid-cols-1 md:grid-cols-2 gap-5">
             {shopGear.map((item) => {
               const owned = ownedGearIds.includes(item.id);
               const canAfford = coins >= item.price;
@@ -1725,55 +1948,54 @@ export const ClueShopModal: React.FC<ClueShopModalProps> = ({
               return (
                 <article
                   key={item.id}
-                  className="border-2 border-[#191714] bg-[#f6efe0] shadow-[4px_4px_0_rgba(25,23,20,0.18)] flex flex-col justify-between overflow-hidden"
+                  className="relative bg-[#131d17]/85 border border-[#c59b45]/45 p-4 pt-5 flex flex-col justify-between gap-3.5 shadow-[0_6px_16px_rgba(0,0,0,0.45)]"
                 >
-                  {/* Dark Velvet Brass Showcase Header */}
-                  <div className="px-4 py-3 bg-[#1a1612] text-[#f5eedc] border-b-2 border-[#c59b45]/60 space-y-1">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <h4 className="font-display text-base font-bold text-[#f5eedc]">
-                        {item.name}
-                      </h4>
-                      <span className="text-[10px] font-mono-num text-[#d9b66c] shrink-0">
-                        {GEAR_SLOTS[item.slot].label}
-                      </span>
+                  {/* Aged-Parchment Hanging Price Tag */}
+                  <div className="absolute -top-2.5 right-3 bg-[#f4ead2] border border-[#191714] px-2.5 py-0.5 shadow-[2px_2px_0_#0b0f0c] inline-flex items-center gap-1 text-xs font-mono-num font-bold text-[#8c2e26]">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#191714]" aria-hidden="true" />
+                    <span>{item.price} 金币</span>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="text-[10px] font-mono-num tracking-widest text-[#d9b66c] uppercase">
+                      {GEAR_SLOTS[item.slot].label}
                     </div>
+                    <h4 className="font-display text-lg font-bold text-[#f5eedc]">
+                      {item.name}
+                    </h4>
                     <div className="text-xs font-mono-num font-bold text-[#98d6b3]">
                       {bonusLabel}
                       {item.tag ? ` · 标签「${item.tag}」` : ''}
                     </div>
+                    <p className="text-xs text-[#cfc8b8] leading-relaxed pt-1">{item.desc}</p>
                   </div>
 
-                  {/* Provenance & Price Tag */}
-                  <div className="p-4 flex-1 flex flex-col justify-between gap-3">
-                    <p className="text-xs text-[#433d35] leading-relaxed">{item.desc}</p>
-                    <div className="flex items-center justify-between pt-2.5 border-t border-dashed border-[#c2b59e]">
-                      <span className="text-sm font-mono-num font-bold text-[#8c2e26] inline-flex items-center gap-1">
-                        <CrpgCoinIcon className="w-4 h-4 text-[#9a6b1f]" />
-                        <span>{item.price} 金币</span>
-                      </span>
-                      <button
-                        type="button"
-                        disabled={owned || !canAfford}
-                        onClick={() => onBuyGear(item.id, item.price)}
-                        className={`px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
-                          owned
-                            ? 'bg-[#2b5941] text-[#f3ead8] cursor-default'
-                            : 'bg-[#161310] text-[#f3ead8] hover:bg-[#8c2e26] disabled:opacity-40 disabled:cursor-not-allowed'
-                        }`}
-                      >
-                        {owned ? (
-                          <>
-                            <Check className="w-3.5 h-3.5" />
-                            <span>已收入行囊</span>
-                          </>
-                        ) : (
-                          <>
-                            <ShoppingBag className="w-3.5 h-3.5 text-[#d9b66c]" />
-                            <span>购入并穿戴</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
+                  <div className="pt-2.5 border-t border-[#c59b45]/25 flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-mono-num text-[#a69d8b]">
+                      {owned ? '已在随身行囊' : canAfford ? '钱袋充足 · 可立即交割' : '金币不足'}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={owned || !canAfford}
+                      onClick={() => onBuyGear(item.id, item.price)}
+                      className={`px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5 border ${
+                        owned
+                          ? 'bg-[#2b5941] border-[#98d6b3]/60 text-[#f3ead8] cursor-default'
+                          : 'bg-[#8c2e26] border-[#f1e7d2]/45 text-[#faf3e3] hover:bg-[#a6372e] disabled:opacity-40 disabled:cursor-not-allowed'
+                      }`}
+                    >
+                      {owned ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" />
+                          <span>已收入行囊</span>
+                        </>
+                      ) : (
+                        <>
+                          <ShoppingBag className="w-3.5 h-3.5 text-[#f3d48a]" />
+                          <span>购入并穿戴</span>
+                        </>
+                      )}
+                    </button>
                   </div>
                 </article>
               );
@@ -1781,36 +2003,45 @@ export const ClueShopModal: React.FC<ClueShopModalProps> = ({
           </div>
         ) : availableClues.length === 0 ? (
           <div className="py-12 text-center border-2 border-dashed border-[#a59b89] bg-[#efe6d2] text-sm text-[#544d42]">
-            全部 {CLUES.length} 条雾钟档案情报已尽数收录，暗巷密函柜已售罄。
+            全部 {CLUES.length} 条雾钟档案情报已尽数收录，暗巷密函匣已售罄。
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          /* Crimson Wax-Sealed Envelopes */
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {availableClues.map((clue) => {
               const canAfford = coins >= clue.price;
               return (
                 <article
                   key={clue.id}
-                  className="border-2 border-[#191714] bg-[#efe3c8] shadow-[4px_4px_0_rgba(25,23,20,0.18)] flex flex-col justify-between overflow-hidden"
+                  className="relative border-2 border-[#191714] bg-[#efe1c2] shadow-[4px_5px_0_rgba(25,23,20,0.22)] flex flex-col justify-between overflow-hidden"
                 >
-                  {/* Crimson Wax-Sealed Envelope Flap Header */}
-                  <div className="px-4 py-2.5 bg-[#e3d3b1] border-b-2 border-[#8c2e26]/55 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="w-6 h-6 shrink-0 rounded-full bg-[#8c2e26] border border-[#191714] text-[#f5eedc] font-mono-num text-[10px] font-bold flex items-center justify-center">
+                  {/* Folded Envelope Triangle Flap SVG */}
+                  <div className="relative bg-[#e3d1a9] pt-3 pb-4 px-4 border-b border-[#b59f75]">
+                    <svg
+                      viewBox="0 0 320 34"
+                      preserveAspectRatio="none"
+                      className="pointer-events-none absolute inset-x-0 bottom-0 w-full h-7 opacity-40"
+                      aria-hidden="true"
+                    >
+                      <polyline points="0,0 160,30 320,0" fill="none" stroke="#8c734b" strokeWidth="1.4" />
+                    </svg>
+                    <div className="relative z-10 flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-mono-num font-bold text-[#6d221c] tracking-wider uppercase">
+                        SECRET DISPATCH · {clue.category}
+                      </span>
+                      <span className="w-7 h-7 rounded-full bg-[#8c2e26] border-2 border-[#191714] text-[#f5eedc] font-mono-num text-[11px] font-bold flex items-center justify-center shadow-[1px_2px_0_#191714]">
                         {clue.chapter + 1}
                       </span>
-                      <h4 className="font-display text-sm font-bold text-[#191714] truncate">
-                        {clue.name}
-                      </h4>
                     </div>
-                    <span className="text-[10px] font-mono-num font-bold text-[#6d221c] shrink-0">
-                      {clue.category}
-                    </span>
+                    <h4 className="relative z-10 font-display text-base font-bold text-[#191714] mt-1">
+                      {clue.name}
+                    </h4>
                   </div>
 
-                  <div className="p-4 flex-1 flex flex-col justify-between gap-3 bg-[#f7f0e0]">
+                  <div className="p-4 flex-1 flex flex-col justify-between gap-3 bg-[#f7efdc]">
                     <p className="text-xs text-[#4a4236] leading-relaxed">
-                      <strong className="text-[#191714]">密函来源：</strong>
-                      {clue.source}（拆封后立即送入真相图谱供拼合推演）
+                      <strong className="text-[#191714]">线人密递：</strong>
+                      {clue.source}（买断拆封后立即送入真相图谱）
                     </p>
                     <div className="flex items-center justify-between pt-2.5 border-t border-dashed border-[#c2b59e]">
                       <span className="text-sm font-mono-num font-bold text-[#8c2e26] inline-flex items-center gap-1">
@@ -1821,7 +2052,7 @@ export const ClueShopModal: React.FC<ClueShopModalProps> = ({
                         type="button"
                         disabled={!canAfford}
                         onClick={() => onBuyClue(clue.id, clue.price)}
-                        className="px-3.5 py-1.5 text-xs font-bold bg-[#8c2e26] text-[#faf3e3] hover:bg-[#a6372e] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                        className="px-3.5 py-1.5 text-xs font-bold bg-[#8c2e26] text-[#faf3e3] hover:bg-[#a6372e] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer inline-flex items-center gap-1.5 shadow-[2px_2px_0_#191714]"
                       >
                         <ShoppingBag className="w-3.5 h-3.5" />
                         <span>买断并拆封</span>
@@ -1838,7 +2069,7 @@ export const ClueShopModal: React.FC<ClueShopModalProps> = ({
   );
 };
 
-// --- 4B. Multi-Slot Save & Load Modal (Physical Archive Filing Cabinet Drawers) ---
+// --- 4B. Multi-Slot Save & Load Modal (2x2 Mahogany Archive Drawers with Brass Pulls & Bookmark Ribbons) ---
 interface SaveLoadModalProps {
   slots: Record<SaveSlotId, SavedCrpgSnapshot | null>;
   canSaveCurrent: boolean;
@@ -1861,9 +2092,9 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
     subtitle="本地多槽位卷宗归档（1 格自动归档 + 3 格手动封存抽屉，离线持久保存）"
     icon={<Save className="w-5 h-5" />}
     onClose={onClose}
-    maxWidthClass="max-w-3xl"
+    maxWidthClass="max-w-4xl"
   >
-    <div className="space-y-3.5">
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-[#1a140f] border-2 border-[#191714] p-4 shadow-[inset_0_0_24px_rgba(0,0,0,0.55)]">
       {SAVE_SLOT_META.map((meta, idx) => {
         const snap = slots[meta.id];
         const isAuto = meta.id === 'auto';
@@ -1876,25 +2107,34 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
           : 0;
 
         return (
-          <div
+          <section
             key={meta.id}
-            className="border-2 border-[#191714] bg-[#211b15] p-2.5 shadow-[4px_4px_0_rgba(25,23,20,0.28)]"
+            className="relative border-2 border-[#3b2c1d] bg-[#2a1f16] p-3.5 shadow-[inset_0_1px_0_rgba(217,182,108,0.18),4px_4px_0_#0d0a08] flex flex-col justify-between gap-3"
           >
-            {/* Brass Drawer Handle Bar */}
-            <div className="flex items-center justify-between gap-2 px-2 pb-2 text-[10px] font-mono-num text-[#d9b66c]">
-              <span className="tracking-widest uppercase">
-                DRAWER 0{idx + 1} · {isAuto ? 'AUTO ARCHIVE' : 'MANUAL SEAL'}
-              </span>
+            {/* Hanging Silk Bookmark Ribbon when Occupied */}
+            {snap && (
               <span
-                className="w-16 h-1.5 border border-[#c59b45]/80 bg-[#3a2f22]"
+                className={`absolute -top-1 right-4 w-3.5 h-7 border-x border-b border-[#191714] shadow-sm ${
+                  isAuto ? 'bg-[#2b5941]' : 'bg-[#8c2e26]'
+                }`}
                 aria-hidden="true"
               />
-              <span>{snap?.savedAt ? formatSavedTimestamp(snap.savedAt) : 'EMPTY'}</span>
+            )}
+
+            {/* Drawer Top Nameplate + Sculpted Brass Handle Pull */}
+            <div className="flex items-center justify-between gap-2 text-[10px] font-mono-num text-[#d9b66c] pr-5">
+              <span className="tracking-widest uppercase font-bold">
+                DRAWER 0{idx + 1} · {isAuto ? 'AUTO' : 'MANUAL'}
+              </span>
+              <span
+                className="w-16 h-2 border-2 border-[#c59b45] bg-[#16110c] shadow-[0_2px_0_#0d0a08]"
+                aria-hidden="true"
+              />
             </div>
 
-            {/* Inner Manila Index Card Face */}
-            <div className="bg-[#f5eddb] border border-[#8c7d66] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
-              <div className="flex items-start gap-3 min-w-0 flex-1">
+            {/* Protruding Cream Manila Folio Face inside the Mahogany Drawer */}
+            <div className="bg-[#f6eedb] border border-[#8c7d66] p-3.5 space-y-3 flex-1 flex flex-col justify-between shadow-[inset_0_0_12px_rgba(120,96,60,0.12)]">
+              <div className="flex items-start gap-3">
                 <div className="w-10 h-10 shrink-0 bg-[#1a1612] border border-[#c59b45]/60 flex items-center justify-center text-[#d9b66c]">
                   {snap ? (
                     <CrpgDistrictIcon mapId={snap.currentMap} className="w-5 h-5" />
@@ -1903,40 +2143,38 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
                   )}
                 </div>
 
-                <div className="space-y-1 min-w-0 flex-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-display text-sm font-bold text-[#191714]">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="font-display text-base font-bold text-[#191714]">
                       {meta.label}
                     </span>
-                    {snap && (
-                      <span className="text-[11px] font-mono-num text-[#8c2e26] font-bold">
-                        {CRPG_MAPS[snap.currentMap]?.name ?? snap.currentMap} · {clockText}
-                      </span>
-                    )}
+                    <span className="text-[10px] font-mono-num text-[#686257] shrink-0">
+                      {snap?.savedAt ? formatSavedTimestamp(snap.savedAt) : '空置'}
+                    </span>
                   </div>
 
                   {snap ? (
                     <div className="space-y-1.5">
-                      <div className="font-mono-num text-[11px] text-[#544d42]">
-                        线索 {snap.collectedClues.length}/{CLUES.length} · 已定真相 {verifiedCount}/
-                        {CORE_TRUTH_NODES.length} · 持有 {snap.coins ?? 0} 金币
+                      <div className="text-[11px] font-mono-num text-[#8c2e26] font-bold">
+                        {CRPG_MAPS[snap.currentMap]?.name ?? snap.currentMap} · {clockText}
                       </div>
-                      <div className="h-1.5 w-full max-w-xs bg-[#dfd3bb] overflow-hidden">
-                        <div
-                          className="h-full bg-[#2b5941]"
-                          style={{ width: `${cluePct}%` }}
-                        />
+                      <div className="font-mono-num text-[11px] text-[#544d42]">
+                        线索 {snap.collectedClues.length}/{CLUES.length} · 真相 {verifiedCount}/
+                        {CORE_TRUTH_NODES.length} · {snap.coins ?? 0} 金币
+                      </div>
+                      <div className="h-1.5 w-full bg-[#dfd3bb] overflow-hidden">
+                        <div className="h-full bg-[#2b5941]" style={{ width: `${cluePct}%` }} />
                       </div>
                     </div>
                   ) : (
-                    <div className="text-xs text-[#7c7467] italic">
-                      空白卷宗抽屉——点击右侧按钮随时封存当前夜色进度
-                    </div>
+                    <p className="text-xs text-[#7c7467] italic leading-relaxed">
+                      抽屉内尚无卷宗，可随时封存当前夜色调查进度。
+                    </p>
                   )}
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+              <div className="flex items-center justify-end gap-1.5 pt-2 border-t border-dashed border-[#c2b59e] flex-wrap">
                 {!isAuto && canSaveCurrent && (
                   <button
                     type="button"
@@ -1972,14 +2210,14 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
                 )}
               </div>
             </div>
-          </div>
+          </section>
         );
       })}
     </div>
   </ModalShell>
 );
 
-// --- 5. Sewer Valve Puzzle Modal ---
+// --- 5. Sewer Valve Puzzle Modal (Cast-Iron Pipe Handwheels) ---
 interface SewerPuzzleModalProps {
   onSolved: () => void;
   onClose: () => void;
@@ -2009,45 +2247,56 @@ export const SewerPuzzleModal: React.FC<SewerPuzzleModalProps> = ({ onSolved, on
   return (
     <ModalShell
       title="下水道检修闸"
-      subtitle="按维修工刻在管壁上的顺序依次扳动三枚阀门，开启通往雾海码头的暗渠"
+      subtitle="按维修工刻在管壁上的顺序依次扳动三枚铸铁手轮，开启通往雾海码头的暗渠"
       icon={<Cog className="w-5 h-5" />}
       onClose={onClose}
       maxWidthClass="max-w-md"
     >
-      <div className="space-y-4 text-center">
-        <p className="text-xs text-[#4c473e]">
-          管壁旧刻痕：<strong>水滴 → 齿轮 → 月亮</strong>
+      <div className="space-y-5 text-center">
+        <p className="text-xs text-[#4c473e] border-b border-dashed border-[#a69880] pb-2.5">
+          管壁旧刻痕：<strong className="text-[#8c2e26]">水滴 → 齿轮 → 月亮</strong>
         </p>
 
-        <div className="flex items-center justify-center gap-3 py-2">
-          {[
-            { name: '齿轮', icon: Cog },
-            { name: '月亮', icon: Moon },
-            { name: '水滴', icon: Droplets },
-          ].map(({ name, icon: Icon }) => (
-            <button
-              key={name}
-              type="button"
-              onClick={() => handlePress(name)}
-              className="w-24 py-4 border-2 border-[#38352f] bg-[#f3ede0] hover:bg-[#d8cfbe] flex flex-col items-center gap-2 cursor-pointer"
-            >
-              <Icon className="w-6 h-6 text-[#7a2e29]" />
-              <span className="text-xs font-bold text-[#24221d]">{name}</span>
-            </button>
-          ))}
+        {/* Horizontal Riveted Cast-Iron Pipe behind 3 Circular Spoke Handwheels */}
+        <div className="relative py-3">
+          <div
+            className="absolute left-6 right-6 top-1/2 -translate-y-1/2 h-3 bg-[#36312a] border-y border-[#191714]"
+            aria-hidden="true"
+          />
+          <div className="relative z-10 flex items-center justify-center gap-4">
+            {[
+              { name: '齿轮', icon: Cog },
+              { name: '月亮', icon: Moon },
+              { name: '水滴', icon: Droplets },
+            ].map(({ name, icon: Icon }) => (
+              <button
+                key={name}
+                type="button"
+                onClick={() => handlePress(name)}
+                className="w-24 h-24 rounded-full border-4 border-[#191714] bg-[#d6c9ae] hover:bg-[#e8dcc2] active:scale-95 transition-transform shadow-[3px_4px_0_#191714] flex flex-col items-center justify-center gap-1 cursor-pointer"
+              >
+                <Icon className="w-6 h-6 text-[#8c2e26]" />
+                <span className="text-xs font-bold text-[#191714]">{name}</span>
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div className="text-xs font-mono-num text-[#5d564b]">
-          当前顺序：{seq.length > 0 ? seq.join(' → ') : '尚未扳动'}
+        <div className="text-xs font-mono-num text-[#3b352d] bg-[#ede2ca] border border-[#a69880] py-2 px-3">
+          手轮顺序：{seq.length > 0 ? seq.join(' → ') : '尚未扳动'}
         </div>
 
-        {error && <p className="text-xs text-[#7a2e29] bg-[#f8ecea] border border-[#d3a7a2] p-2">{error}</p>}
+        {error && (
+          <p className="text-xs text-[#7a2e29] bg-[#f8ecea] border border-[#d3a7a2] p-2">
+            {error}
+          </p>
+        )}
       </div>
     </ModalShell>
   );
 };
 
-// --- 6. Multi-Dimensional Archival Ending Dossier ---
+// --- 6. Multi-Dimensional Archival Ending Broadsheet & Closing Scroll ---
 interface EndingScreenProps {
   ending: SynthesizedEnding;
   truthDrafts: Record<TruthId, TruthDraftState>;
@@ -2098,7 +2347,7 @@ export const EndingScreen: React.FC<EndingScreenProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-[#14120f] text-[#f1e7d2] overflow-y-auto flex items-start justify-center p-5 md:p-8">
-      <div className="w-full max-w-4xl border-2 border-[#8c2e26] bg-[#161310] shadow-[8px_8px_0_#8c2e26] ring-1 ring-[#c59b45]/35 p-6 md:p-10 space-y-6 animate-fade-slide my-auto">
+      <div className="w-full max-w-4xl border-2 border-[#8c2e26] bg-[#161310] shadow-[8px_8px_0_#8c2e26] ring-1 ring-[#c59b45]/35 p-6 md:p-10 space-y-7 animate-fade-slide my-auto">
         {/* Top 1940s Printmaking Masthead with Protagonist Woodblock Portrait */}
         <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6 border-b-2 border-[#8c2e26]/60 pb-6">
           <PortraitFrame
@@ -2116,59 +2365,78 @@ export const EndingScreen: React.FC<EndingScreenProps> = ({
             <p className="text-sm text-[#c7bca7]">{ending.subtitle}</p>
             <div className="text-[11px] font-mono-num text-[#b8ae99] pt-1 flex flex-wrap justify-center sm:justify-start gap-x-3 gap-y-1">
               <span>线索 {collectedCluesCount}/{CLUES.length}</span>
-              <span aria-hidden="true">·</span>
+              <span aria-hidden="true">/</span>
               <span>档案 {collectedDossiersCount}/{DOSSIERS.length}</span>
-              <span aria-hidden="true">·</span>
+              <span aria-hidden="true">/</span>
               <span>稳固联动 {ending.verifiedLinksCount}/{RELATION_LINKS.length}</span>
-              <span aria-hidden="true">·</span>
+              <span aria-hidden="true">/</span>
               <span className="text-[#e2be70]">子真相 {ending.verifiedSubCount}/3</span>
-              <span aria-hidden="true">·</span>
+              <span aria-hidden="true">/</span>
               <span className="text-[#ef8e85]">延申真相 {ending.verifiedExtendedCount}/2</span>
             </div>
           </div>
         </div>
 
-        <p className="text-sm md:text-base leading-8 text-[#e4dac3]">
+        <p className="text-sm md:text-base leading-8 text-[#e4dac3] first-letter:float-left first-letter:font-display first-letter:font-bold first-letter:text-4xl first-letter:leading-none first-letter:mr-2 first-letter:text-[#d9b66c]">
           {ending.epilogue}
         </p>
 
-        {/* Four Core Truths Verdict Recap */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {CORE_TRUTH_NODES.map((node) => {
-            const draft = truthDrafts[node.id];
-            const target = node.targets.find((t) => t.id === draft.verifiedTargetId);
-            return (
-              <div key={node.id} className="border-2 border-[#524a3e] bg-[#24201b] p-3 space-y-1">
-                <div className="text-[11px] font-mono-num text-[#c59b45]">{node.caseCode}</div>
-                <div className="text-xs font-bold text-[#f1e7d2]">{node.title}</div>
-                <div className="text-xs text-[#e2be70] font-bold pt-1">
-                  {target ? target.label : '未定论'}
-                </div>
-                <div className="text-[11px] text-[#c7bca7] leading-snug">
-                  {target?.verdictTitle}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        {/* Aged Newsprint Broadsheet Verdict Proclamation (No 4-box KPI grid) */}
+        <section className="print-paper text-[#191714] border-2 border-[#c59b45]/75 p-5 sm:p-6 space-y-4 shadow-[4px_4px_0_#0c0a08]">
+          <div className="border-y-2 border-[#191714] py-2 flex items-baseline justify-between gap-2">
+            <span className="font-display italic text-lg font-bold">
+              雾钟镇终审定论号外 · 结案公告
+            </span>
+            <span className="text-[10px] font-mono-num text-[#8c2e26] font-bold">
+              CASE VERDICT PROCLAMATION
+            </span>
+          </div>
 
-        {/* Distinct Recap of Discovered Sub-Truths & Extended New Truths */}
+          <div className="md:columns-2 md:gap-7 broadsheet-columns space-y-3.5">
+            {CORE_TRUTH_NODES.map((node) => {
+              const draft = truthDrafts[node.id];
+              const target = node.targets.find((t) => t.id === draft.verifiedTargetId);
+              return (
+                <article
+                  key={node.id}
+                  className="break-inside-avoid pb-2.5 border-b border-dashed border-[#9e917b] space-y-0.5"
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-[10px] font-mono-num font-bold text-[#8c2e26]">
+                      {node.caseCode} · {node.title}
+                    </span>
+                    <span className="text-xs font-bold text-[#2b5941]">
+                      {target ? target.label : '未定论'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#3a352d] leading-relaxed italic">
+                    {target?.verdictTitle ?? '尚待进一步复核。'}
+                  </p>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Discovered Sub-Truths & Extended New Truths */}
         {(verifiedSubNodes.length > 0 || verifiedExtNodes.length > 0) && (
-          <div className="border-2 border-[#8c2e26]/70 bg-[#201c17] p-4 space-y-2.5">
+          <div className="border-t-2 border-b-2 border-[#8c2e26]/65 py-4 space-y-3">
             <div className="text-xs font-bold text-[#f1e7d2] flex items-center gap-2">
               <Sparkles className="w-3.5 h-3.5 text-[#c59b45]" />
               <span>交叉线索扩展卷宗 · 已核验的子真相与新增延申真相</span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="md:columns-2 md:gap-6 space-y-3">
               {verifiedSubNodes.map((node) => {
                 const target = node.targets.find((t) => t.id === truthDrafts[node.id]?.verifiedTargetId);
                 return (
-                  <div key={node.id} className="border-2 border-[#8f6319] bg-[#2a2315] p-3 space-y-1">
+                  <div
+                    key={node.id}
+                    className="break-inside-avoid border-b border-dashed border-[#8f6319]/60 pb-2.5 space-y-0.5"
+                  >
                     <div className="text-[10px] font-mono-num text-[#e2be70] font-bold">
-                      ↳ 子真相 · {node.caseCode}
+                      ↳ 子真相 · {node.caseCode} · {node.title}
                     </div>
-                    <div className="text-xs font-bold text-[#f5eedc]">{node.title}</div>
-                    <div className="text-xs text-[#e2be70] font-semibold">{target?.label}</div>
+                    <div className="text-xs text-[#f5eedc] font-semibold">{target?.label}</div>
                     <div className="text-[11px] text-[#cfc2a8] leading-snug">{target?.verdictTitle}</div>
                   </div>
                 );
@@ -2176,12 +2444,14 @@ export const EndingScreen: React.FC<EndingScreenProps> = ({
               {verifiedExtNodes.map((node) => {
                 const target = node.targets.find((t) => t.id === truthDrafts[node.id]?.verifiedTargetId);
                 return (
-                  <div key={node.id} className="border-2 border-[#8c2e26] bg-[#2d1715] p-3 space-y-1">
+                  <div
+                    key={node.id}
+                    className="break-inside-avoid border-b border-dashed border-[#8c2e26]/70 pb-2.5 space-y-0.5"
+                  >
                     <div className="text-[10px] font-mono-num text-[#ef8e85] font-bold">
-                      ✦ 新增延申真相 · {node.caseCode}
+                      ✦ 新增延申真相 · {node.caseCode} · {node.title}
                     </div>
-                    <div className="text-xs font-bold text-[#f5eedc]">{node.title}</div>
-                    <div className="text-xs text-[#f29d96] font-semibold">{target?.label}</div>
+                    <div className="text-xs text-[#f5eedc] font-semibold">{target?.label}</div>
                     <div className="text-[11px] text-[#e0c7c4] leading-snug">{target?.verdictTitle}</div>
                   </div>
                 );
@@ -2190,29 +2460,26 @@ export const EndingScreen: React.FC<EndingScreenProps> = ({
           </div>
         )}
 
-        {/* Four-Faction Final Balance */}
+        {/* Four-Faction Final Balance (Inline Editorial Divider Strip) */}
         {factions && (
-          <div className="border-2 border-[#524a3e] bg-[#201c17] p-4 space-y-2.5">
+          <div className="space-y-2.5">
             <div className="text-xs font-bold text-[#f1e7d2] flex items-center gap-1.5">
               <Shield className="w-3.5 h-3.5 text-[#c59b45]" />
               <span>雾钟镇四方阵营最终格局</span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 border-y border-[#524a3e] py-3">
               {WORLD_FACTIONS.map((fac) => {
                 const val = factions[fac.id];
                 const standing = getStandingLabel(val);
                 return (
-                  <div
-                    key={fac.id}
-                    className="border border-[#463f35] bg-[#161310] p-2.5 space-y-1"
-                  >
-                    <div className="flex items-center justify-between gap-2 text-xs">
+                  <div key={fac.id} className="space-y-0.5">
+                    <div className="flex items-baseline justify-between gap-2 text-xs">
                       <span className="font-semibold text-[#f3ede0] truncate">{fac.name}</span>
-                      <span className="font-mono-num text-[11px] text-[#d9b66c]">
+                      <span className="font-mono-num text-xs font-bold text-[#d9b66c]">
                         {val > 0 ? `+${val}` : val}
                       </span>
                     </div>
-                    <div className="text-[11px] text-[#b8ae99]">{standing.label}</div>
+                    <div className="text-[11px] text-[#b8ae99] italic">{standing.label}</div>
                   </div>
                 );
               })}
@@ -2220,15 +2487,15 @@ export const EndingScreen: React.FC<EndingScreenProps> = ({
           </div>
         )}
 
-        {/* Irreversible Red Check World Scars & Investigator Build */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-          <div className="border-2 border-[#524a3e] bg-[#201c17] p-4 space-y-2">
+        {/* World Scars & Investigator Build */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 border-b border-[#524a3e] pb-5">
+          <div className="space-y-2">
             <div className="text-xs font-bold text-[#e5b96c] flex items-center gap-1.5">
               <AlertTriangle className="w-3.5 h-3.5" />
               <span>不可逆红检定留痕（{worldScars.length}）</span>
             </div>
             {worldScars.length === 0 ? (
-              <p className="text-xs text-[#a99e8a] leading-relaxed">
+              <p className="text-xs text-[#a99e8a] leading-relaxed italic">
                 你在这一夜始终克制锋芒，未留下不可挽回的红检定冲突疤痕。
               </p>
             ) : (
@@ -2242,7 +2509,7 @@ export const EndingScreen: React.FC<EndingScreenProps> = ({
             )}
           </div>
 
-          <div className="border-2 border-[#524a3e] bg-[#201c17] p-4 space-y-2">
+          <div className="space-y-2">
             <div className="text-xs font-bold text-[#f1e7d2] flex items-center gap-1.5">
               <CrpgSatchelIcon className="w-3.5 h-3.5 text-[#c59b45]" />
               <span>夜行调查员最终配置</span>
@@ -2266,31 +2533,31 @@ export const EndingScreen: React.FC<EndingScreenProps> = ({
           </div>
         </div>
 
-        {/* Maintained Cross-Truth Links Recap */}
-        <div className="border-2 border-[#524a3e] bg-[#201c17] p-4 space-y-2">
+        {/* Maintained Cross-Truth Links Dotted Ledger */}
+        <div className="space-y-2.5">
           <div className="flex items-center justify-between text-xs text-[#b3a895]">
             <span className="font-bold text-[#f1e7d2] inline-flex items-center gap-1.5">
               <CrpgTruthWebIcon className="w-3.5 h-3.5 text-[#c59b45]" />
-              <span>已维护的多真相联动图谱</span>
+              <span>多真相联动闭环</span>
             </span>
             <span className="font-mono-num">
               稳固关系 {ending.verifiedLinksCount}/{RELATION_LINKS.length}
             </span>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2 text-xs">
             {RELATION_LINKS.map((link) => {
               const rel = relationDrafts[link.id];
               const bridgeName = rel.bridgeClueId !== null ? CLUE_MAP[rel.bridgeClueId]?.name : null;
               return (
                 <div
                   key={link.id}
-                  className="flex items-center justify-between gap-2 px-3 py-2 border border-[#463f35] bg-[#161310]"
+                  className="flex items-baseline justify-between gap-2 py-1 border-b border-dotted border-[#463f35]"
                 >
                   <span className="text-[#d9d0bf]">
                     {link.title}
                     {rel.relationType ? `（${RELATION_TYPES[rel.relationType].label}）` : ''}
                   </span>
-                  <span className="text-[11px] font-mono-num text-[#a39886]">
+                  <span className="text-[11px] font-mono-num text-[#a39886] shrink-0">
                     {rel.status === 'consistent' ? (
                       <span className="text-[#7bc29a] inline-flex items-center gap-1">
                         <Check className="w-3 h-3" />
@@ -2328,3 +2595,4 @@ export const EndingScreen: React.FC<EndingScreenProps> = ({
     </div>
   );
 };
+

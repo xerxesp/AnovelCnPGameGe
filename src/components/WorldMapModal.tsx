@@ -46,7 +46,6 @@ interface DistrictPinMeta {
   mapId: MapId;
   code: string;
   shortName: string;
-  /** Exact percentage anchor over the 16:9 illustrated 1940s town overview map */
   leftPct: number;
   topPct: number;
   unlockHint: string;
@@ -106,7 +105,6 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
 
   const clockInfo = useMemo(() => formatNocturnalClock(day, minutes), [day, minutes]);
 
-  // Compute live scheduled NPCs currently inside each district
   const npcsByDistrict = useMemo(() => {
     const grouped: Record<
       MapId,
@@ -134,7 +132,6 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
     return grouped;
   }, [timePhase, unlockedMaps]);
 
-  // Compute unread dossier count & active branch quests per district
   const districtStats = useMemo(() => {
     const stats: Record<
       MapId,
@@ -214,9 +211,9 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
           </button>
         </div>
 
-        {/* Main Split Body: Left Illustrated Cartographic Map + Right District Dossier Inspector */}
+        {/* Main Split Body */}
         <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-y-auto lg:overflow-hidden">
-          {/* Left: 1940s Illustrated Fogbell Town Map with Interactive Pins */}
+          {/* Left: 1940s Illustrated Cartographic Map */}
           <div className="lg:col-span-8 bg-[#1e1b17] p-3 sm:p-4 flex flex-col justify-center relative border-b-2 lg:border-b-0 lg:border-r-2 border-[#191714]">
             <div className="relative w-full aspect-video border-2 border-[#191714] shadow-[4px_4px_0_#0f0d0b] overflow-hidden bg-[#2b2620]">
               {!imgFailed ? (
@@ -236,7 +233,23 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
               {/* Subtle engraved cartographic edge scrim */}
               <div className="pointer-events-none absolute inset-0 shadow-[inset_0_0_48px_rgba(12,10,8,0.45)]" />
 
-              {/* Dashed red ink route lines connecting the 4 districts in narrative progression */}
+              {/* Engraved Compass Rose Watermark (Top Right of Map) */}
+              <svg
+                viewBox="0 0 80 80"
+                className="pointer-events-none absolute top-3 right-3 w-14 h-14 opacity-60"
+                aria-hidden="true"
+              >
+                <circle cx="40" cy="40" r="28" fill="none" stroke="#c59b45" strokeWidth="0.9" strokeDasharray="2 2" />
+                <polygon points="40,6 45,35 40,40 35,35" fill="#8c2e26" stroke="#f1e7d2" strokeWidth="0.7" />
+                <polygon points="40,74 45,45 40,40 35,45" fill="#191714" stroke="#c59b45" strokeWidth="0.7" />
+                <polygon points="6,40 35,35 40,40 35,45" fill="#191714" stroke="#c59b45" strokeWidth="0.7" />
+                <polygon points="74,40 45,35 40,40 45,45" fill="#191714" stroke="#c59b45" strokeWidth="0.7" />
+                <text x="40" y="5" textAnchor="middle" className="fill-[#f1e7d2] text-[6px] font-mono-num font-bold">
+                  N
+                </text>
+              </svg>
+
+              {/* Dashed red ink route lines connecting the 4 districts */}
               <svg
                 viewBox="0 0 100 100"
                 preserveAspectRatio="none"
@@ -274,7 +287,6 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                       isSelected ? 'z-30 scale-105' : 'z-20 hover:scale-105'
                     }`}
                   >
-                    {/* Wax-seal pin head */}
                     <div
                       className={`px-2.5 py-1.5 border-2 shadow-[3px_3px_0_#191714] flex items-center gap-1.5 whitespace-nowrap transition-colors ${
                         isCurrent
@@ -296,12 +308,9 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                       <span className="text-xs font-bold tracking-wide">
                         {pin.shortName.split('与')[0]}
                       </span>
-                      {qCount > 0 && (
-                        <Sparkles className="w-3 h-3 text-[#e0b254] shrink-0" />
-                      )}
+                      {qCount > 0 && <Sparkles className="w-3 h-3 text-[#e0b254] shrink-0" />}
                     </div>
 
-                    {/* Quiet unboxed live NPC count strip underneath pin */}
                     {isUnlocked && npcsHere.length > 0 && (
                       <div className="mt-1 bg-[#191714]/90 border border-[#c59b45]/45 px-1.5 py-0.5 text-[10px] font-mono-num text-[#e8dec9] whitespace-nowrap shadow-sm">
                         {npcsHere.length} 位人物活动中
@@ -312,7 +321,6 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
               })}
             </div>
 
-            {/* Bottom Legend Bar */}
             <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#c2b8a3] font-mono-num">
               <div className="flex items-center gap-3 flex-wrap">
                 <span className="inline-flex items-center gap-1">
@@ -331,10 +339,10 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
             </div>
           </div>
 
-          {/* Right: Selected District Archival Dossier & Live Schedule Intel */}
-          <div className="lg:col-span-4 p-4 sm:p-5 flex flex-col justify-between gap-4 overflow-y-auto bg-[#ece2cc] text-[#191714]">
+          {/* Right: Ruled Cartographer's Field Folio & Pinned Telegram Notes (Zero Table Rows) */}
+          <div className="lg:col-span-4 p-4 sm:p-5 flex flex-col justify-between gap-4 overflow-y-auto notebook-ruled pl-10 sm:pl-11 text-[#191714]">
             <div className="space-y-4">
-              {/* District Heading */}
+              {/* District Masthead */}
               <div className="border-b-2 border-[#191714] pb-3">
                 <div className="flex items-center justify-between text-[11px] font-mono-num text-[#8c2e26] font-bold">
                   <span>{activePin.code}</span>
@@ -346,7 +354,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                       : '尚未开启'}
                   </span>
                 </div>
-                <div className="flex items-center gap-2 mt-1.5">
+                <div className="flex items-center gap-2.5 mt-1.5">
                   <div className="w-8 h-8 shrink-0 bg-[#161310] border border-[#c59b45]/60 text-[#d9b66c] flex items-center justify-center">
                     <CrpgDistrictIcon mapId={selectedMap} className="w-4 h-4" />
                   </div>
@@ -354,33 +362,35 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                     {activeMapDef.name}
                   </h3>
                 </div>
-                <p className="text-xs text-[#595043] mt-1">{activeMapDef.district}</p>
+                <p className="text-xs text-[#595043] mt-1 italic">{activeMapDef.district}</p>
               </div>
 
-              {/* Atmosphere Description */}
-              <p className="text-xs leading-relaxed text-[#2d2720]">
-                {activeMapDef.atmosphere}
-              </p>
+              {/* Flowing Cartographer Prose */}
+              <p className="text-xs leading-[26px] text-[#2d2720]">{activeMapDef.atmosphere}</p>
 
-              {/* Quick District Metrics (Zero-Pill) */}
-              <div className="flex items-center gap-3 text-xs text-[#4c4438] border-y border-[#191714]/20 py-2">
+              {/* Inline Printer's Rule Readout */}
+              <div className="flex items-center gap-3 text-xs text-[#4c4438] border-y border-dashed border-[#8c7d66] py-2">
                 <span className="inline-flex items-center gap-1.5 font-medium">
                   <CrpgDossierIcon className="w-3.5 h-3.5 text-[#8c2e26]" />
-                  待提资料 {selectedStats.unreadDossiers}
+                  待提资料 {selectedStats.unreadDossiers} 份
                 </span>
                 <span aria-hidden="true">·</span>
                 <span className="inline-flex items-center gap-1.5 font-medium">
-                  <CrpgRosterIcon className="w-3.5 h-3.5 text-[#3e5e6d]" />
-                  当前在场人物 {selectedNpcs.length}
+                  <CrpgRosterIcon className="w-3.5 h-3.5 text-[#2b5941]" />
+                  在场 {selectedNpcs.length} 位
                 </span>
               </div>
 
-              {/* Active Branch Quests Here */}
+              {/* Pinned Red-String Dispatch Slip for Branch Quests */}
               {selectedStats.activeQuests.length > 0 && (
-                <div className="bg-[#f6eedb] border border-[#8c2e26]/50 p-3 space-y-1.5">
+                <div className="relative bg-[#fbf2dd] border border-[#8c2e26] p-3 pt-4 shadow-[3px_3px_0_rgba(140,46,38,0.22)] space-y-1.5">
+                  <span
+                    className="collage-tape absolute -top-2 left-6 w-14 h-3.5 rotate-1 pointer-events-none"
+                    aria-hidden="true"
+                  />
                   <div className="text-[11px] font-bold text-[#8c2e26] inline-flex items-center gap-1">
                     <Sparkles className="w-3.5 h-3.5" />
-                    <span>本区活跃分歧线索</span>
+                    <span>红线紧急追查令</span>
                   </div>
                   {selectedStats.activeQuests.map((q) => (
                     <div key={q.id} className="text-xs text-[#2b241d]">
@@ -391,32 +401,38 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                 </div>
               )}
 
-              {/* Live Scheduled NPC Presence */}
-              <div className="space-y-2">
+              {/* Pinned Handwritten Field Memo Slips for Live NPC Presence */}
+              <div className="space-y-2.5">
                 <div className="text-xs font-bold text-[#191714] flex items-center justify-between">
-                  <span>本时段在场人物（{clockInfo.phase.label}）</span>
-                  <span className="font-mono-num text-[10px] text-[#6d6354]">日程实时同步</span>
+                  <span>在场人物眉批（{clockInfo.phase.label}）</span>
+                  <span className="font-mono-num text-[10px] text-[#8c2e26]">实时追踪</span>
                 </div>
                 {selectedNpcs.length === 0 ? (
-                  <p className="text-xs text-[#6d6354] italic">
-                    本时段暂无已知日程人物停驻于此。
+                  <p className="text-xs text-[#6d6354] italic leading-relaxed">
+                    本时段街角空寂，暂无已知日程人物停驻于此。
                   </p>
                 ) : (
-                  <div className="space-y-2">
-                    {selectedNpcs.map((npc) => (
+                  <div className="space-y-2.5">
+                    {selectedNpcs.map((npc, idx) => (
                       <div
                         key={npc.entityId}
-                        className="border border-[#191714]/25 bg-[#f5ecd9] px-2.5 py-2"
+                        className={`relative bg-[#fffaf0] px-3 py-2 shadow-[2px_2px_0_rgba(25,23,20,0.16)] border-b border-r border-[#b5a78e] ${
+                          idx % 2 === 0 ? 'mr-1' : 'ml-1'
+                        }`}
                       >
-                        <div className="flex items-center justify-between gap-2 text-xs font-bold text-[#191714]">
+                        <span
+                          className="absolute -top-1 left-2.5 w-2 h-2 rounded-full bg-[#8c2e26] border border-[#191714]"
+                          aria-hidden="true"
+                        />
+                        <div className="flex items-center justify-between gap-2 text-xs font-bold text-[#191714] pl-1">
                           <span>{npc.npcName}</span>
                           {npc.isVisiting && (
-                            <span className="text-[10px] font-mono-num text-[#3e5e6d]">
+                            <span className="text-[10px] font-mono-num text-[#2b5941] font-bold">
                               跨区现身
                             </span>
                           )}
                         </div>
-                        <p className="text-[11px] text-[#554c3f] mt-0.5 leading-snug">
+                        <p className="text-[11px] text-[#554c3f] mt-0.5 leading-snug pl-1">
                           {npc.note}
                         </p>
                       </div>
