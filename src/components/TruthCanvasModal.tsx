@@ -1,14 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertOctagon,
   AlertTriangle,
   Check,
   CornerDownRight,
   FileJson,
+  FlaskConical,
   GitBranch,
   GripHorizontal,
+  Layers,
   LayoutGrid,
   Link2,
+  Lock,
+  Map as MapIcon,
   Maximize2,
+  Radar,
   RotateCcw,
   Search,
   Sparkles,
@@ -21,11 +27,13 @@ import {
 import {
   CLUES,
   CLUE_MAP,
+  CONSPIRACY_CHAINS,
   CORE_TRUTH_NODES,
   RELATION_LINKS,
   RELATION_TYPES,
   TRUTH_MAP,
   TRUTH_NODES,
+  analyzeTruthGraph,
   getCrossClueHintForCoreTruth,
   type CoreTruthId,
   type RelationDraftState,
@@ -37,7 +45,19 @@ import {
 } from '../data/gameData';
 import { isUsingCustomContentConfig } from '../data/contentConfig';
 import { resolvePortraitByEmblem } from '../data/portraits';
-import { playClick } from '../utils/sound';
+import {
+  FACTION_BOND_BUFFS,
+  FACTION_ORDER,
+  FACTION_VISUALS,
+  TIER_TO_CARD_COUNT,
+  computeOutcomeCardFaction,
+  formatClueFactionLabel,
+  type BondTierIndex,
+  type DebugTierOverrideMap,
+  type TruthBondSummary,
+} from '../data/truthBond';
+import type { FactionId } from '../data/gameData';
+import { playClick, playContradictionAlert, playPinSnap } from '../utils/sound';
 import { CrpgTruthWebIcon } from './CrpgIcons';
 import { TruthEmblem } from './TruthEmblem';
 
@@ -63,6 +83,10 @@ interface TruthCanvasModalProps {
   allTruthsVerified: boolean;
   contentVersion?: number;
   onOpenConfigStudio?: () => void;
+  bondSummary?: TruthBondSummary;
+  debugTierOverrides?: DebugTierOverrideMap;
+  onSetDebugTier?: (faction: FactionId, tier: BondTierIndex | 0 | null) => void;
+  onResetDebugTiers?: () => void;
 }
 
 type ArmedSlot =
@@ -74,6 +98,12 @@ const CORE_CARD_W = 360;
 const SUB_CARD_W = 336;
 const DEFAULT_CORE_H = 440;
 const DEFAULT_SUB_H = 380;
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 1.85;
+
+function clampZoom(z: number): number {
+  return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z));
+}
 
 function getCardWidth(node: TruthNodeDef): number {
   return node.kind === 'sub' ? SUB_CARD_W : CORE_CARD_W;
@@ -101,9 +131,107 @@ interface EdgeGeometry {
   midY: number;
 }
 
+function cubicMidpoint(
+  x0: number,
+  y0: number,
+  cx1: number,
+  cy1: number,
+  cx2: number,
+  cy2: number,
+  x3: number,
+  y3: number
+): { midX: number; midY: number } {
+  return {
+    midX: Math.round(0.125 * x0 + 0.375 * cx1 + 0.375 * cx2 + 0.125 * x3),
+    midY: Math.round(0.125 * y0 + 0.375 * cy1 + 0.375 * cy2 + 0.125 * y3),
+  };
+}
+
+function makeCubic(
+  x1: number,
+  y1: number,
+  cx1: number,
+  cy1: number,
+  cx2: number,
+  cy2: number,
+  x2: number,
+  y2: number
+): EdgeGeometry {
+  const { midX, midY } = cubicMidpoint(x1, y1, cx1, cy1, cx2, cy2, x2, y2);
+  return {
+    path: `M ${x1} ${y1} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${x2} ${y2}`,
+    startX: x1,
+    startY: y1,
+    endX: x2,
+    endY: y2,
+    midX,
+    midY,
+  };
+}
+
+/**
+ * Generates a gentle perpendicularly bowed arc connecting two dossiers for
+ * overlay indicators (shared-clue echoes, suspect resonances, contradictions).
+ */
+function computeOverlayArc(
+  idA: TruthId,
+  idB: TruthId,
+  positions: Record<TruthId, { x: number; y: number }>,
+  heights: Partial<Record<TruthId, number>>,
+  bowOffset = 72
+): EdgeGeometry {
+  const pA = positions[idA] ?? TRUTH_MAP[idA]?.position ?? { x: 0, y: 0 };
+  const pB = positions[idB] ?? TRUTH_MAP[idB]?.position ?? { x: 0, y: 0 };
+  const wA = TRUTH_MAP[idA] ? getCardWidth(TRUTH_MAP[idA]) : CORE_CARD_W;
+  const hA = heights[idA] ?? (TRUTH_MAP[idA] ? getDefaultCardHeight(TRUTH_MAP[idA]) : DEFAULT_CORE_H);
+  const wB = TRUTH_MAP[idB] ? getCardWidth(TRUTH_MAP[idB]) : CORE_CARD_W;
+  const hB = heights[idB] ?? (TRUTH_MAP[idB] ? getDefaultCardHeight(TRUTH_MAP[idB]) : DEFAULT_CORE_H);
+
+  const ax = Math.round(pA.x + wA / 2);
+  const ay = Math.round(pA.y + 42);
+  const bx = Math.round(pB.x + wB / 2);
+  const by = Math.round(pB.y + 42);
+
+  // Anchor slightly inside top header edge so arcs leap cleanly above card text
+  const startX = ax;
+  const startY = ay;
+  const endX = bx;
+  const endY = by;
+
+  const dx = endX - startX;
+  const dy = endY - startY;
+  const dist = Math.max(1, Math.hypot(dx, dy));
+  // Always arch visually upward when mostly horizontal
+  let nx = -dy / dist;
+  let ny = dx / dist;
+  if (ny > 0.2) {
+    nx = -nx;
+    ny = -ny;
+  }
+  const cx = Math.round((startX + endX) / 2 + nx * bowOffset);
+  const cy = Math.round((startY + endY) / 2 + ny * bowOffset);
+  const midX = Math.round(0.25 * startX + 0.5 * cx + 0.25 * endX);
+  const midY = Math.round(0.25 * startY + 0.5 * cy + 0.25 * endY);
+
+  // Suppress unused variable warnings while keeping layout metrics ready
+  void hA;
+  void hB;
+
+  return {
+    path: `M ${startX} ${startY} Q ${cx} ${cy}, ${endX} ${endY}`,
+    startX,
+    startY,
+    endX,
+    endY,
+    midX,
+    midY,
+  };
+}
+
 /**
  * Dynamically calculates clean, non-overlapping edge geometry using each card's
- * live canvas position AND live measured height so connectors never enter a card's interior.
+ * live canvas position AND live measured height so all 12 cross-dossier yarn
+ * threads arch cleanly around card interiors without colliding on midpoints.
  */
 function computeRelationGeometry(
   linkId: string,
@@ -120,32 +248,11 @@ function computeRelationGeometry(
   const t1 = p('TRUTH_1');
   const t2 = p('TRUTH_2');
   const t3 = p('TRUTH_3');
-
-  if (
-    linkId !== 'REL_0_1' &&
-    linkId !== 'REL_1_2' &&
-    linkId !== 'REL_2_3' &&
-    linkId !== 'REL_0_2' &&
-    linkId !== 'REL_1_3' &&
-    linkDef
-  ) {
-    const pf = p(linkDef.from);
-    const pt = p(linkDef.to);
-    const x1 = pf.x + w(linkDef.from);
-    const y1 = pf.y + h(linkDef.from) * 0.5;
-    const x2 = pt.x;
-    const y2 = pt.y + h(linkDef.to) * 0.5;
-    const mx = Math.round((x1 + x2) / 2);
-    return {
-      path: `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`,
-      startX: x1,
-      startY: y1,
-      endX: x2,
-      endY: y2,
-      midX: mx,
-      midY: Math.round((y1 + y2) / 2),
-    };
-  }
+  const sub0 = p('SUB_0_SHADOW');
+  const sub2 = p('SUB_2_CHANNEL');
+  const sub3 = p('SUB_3_MOTIVE');
+  const ext1 = p('EXT_STATUE');
+  const ext2 = p('EXT_FOGBELL');
 
   switch (linkId) {
     case 'REL_0_1': {
@@ -154,15 +261,7 @@ function computeRelationGeometry(
       const x2 = t1.x;
       const y2 = Math.round(t1.y + Math.min(185, h('TRUTH_1') * 0.42));
       const mx = Math.round((x1 + x2) / 2);
-      return {
-        path: `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`,
-        startX: x1,
-        startY: y1,
-        endX: x2,
-        endY: y2,
-        midX: mx,
-        midY: Math.round((y1 + y2) / 2),
-      };
+      return makeCubic(x1, y1, mx, y1, mx, y2, x2, y2);
     }
     case 'REL_1_2': {
       const x1 = Math.round(t1.x + w('TRUTH_1') / 2);
@@ -170,15 +269,7 @@ function computeRelationGeometry(
       const x2 = Math.round(t2.x + w('TRUTH_2') / 2);
       const y2 = t2.y;
       const my = Math.round((y1 + y2) / 2);
-      return {
-        path: `M ${x1} ${y1} C ${x1} ${my}, ${x2} ${my}, ${x2} ${y2}`,
-        startX: x1,
-        startY: y1,
-        endX: x2,
-        endY: y2,
-        midX: Math.round((x1 + x2) / 2),
-        midY: my,
-      };
+      return makeCubic(x1, y1, x1, my, x2, my, x2, y2);
     }
     case 'REL_2_3': {
       const x1 = t2.x + w('TRUTH_2');
@@ -186,15 +277,7 @@ function computeRelationGeometry(
       const x2 = t3.x;
       const y2 = Math.round(t3.y + Math.min(220, h('TRUTH_3') * 0.5));
       const mx = Math.round((x1 + x2) / 2);
-      return {
-        path: `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`,
-        startX: x1,
-        startY: y1,
-        endX: x2,
-        endY: y2,
-        midX: mx,
-        midY: Math.round((y1 + y2) / 2),
-      };
+      return makeCubic(x1, y1, mx, y1, mx, y2, x2, y2);
     }
     case 'REL_0_2': {
       const x1 = t0.x + w('TRUTH_0');
@@ -202,32 +285,89 @@ function computeRelationGeometry(
       const x2 = t2.x;
       const y2 = t2.y + 135;
       const mx = Math.round((x1 + x2) / 2);
-      return {
-        path: `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`,
-        startX: x1,
-        startY: y1,
-        endX: x2,
-        endY: y2,
-        midX: mx,
-        midY: Math.round((y1 + y2) / 2),
-      };
+      return makeCubic(x1, y1, mx, y1, mx, y2, x2, y2);
     }
-    case 'REL_1_3':
-    default: {
+    case 'REL_1_3': {
       const x1 = t1.x + w('TRUTH_1');
       const y1 = t1.y + Math.max(260, h('TRUTH_1') - 80);
       const x2 = t3.x;
       const y2 = t3.y + 115;
       const mx = Math.round((x1 + x2) / 2);
-      return {
-        path: `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`,
-        startX: x1,
-        startY: y1,
-        endX: x2,
-        endY: y2,
-        midX: mx,
-        midY: Math.round((y1 + y2) / 2),
-      };
+      return makeCubic(x1, y1, mx, y1, mx, y2, x2, y2);
+    }
+    case 'REL_0_3': {
+      // Sweeping upper archival ribbon bypassing TRUTH_1 and EXT_STATUE cleanly
+      const x1 = Math.round(t0.x + w('TRUTH_0') * 0.72);
+      const y1 = t0.y;
+      const x2 = t3.x;
+      const y2 = t3.y + 42;
+      const archY = Math.min(t0.y, t1.y, ext1.y) - 165;
+      const corridorX = Math.round((t1.x + w('TRUTH_1') + ext1.x) / 2) - 4;
+      return makeCubic(x1, y1, x1, archY, corridorX + 20, archY, x2, y2);
+    }
+    case 'REL_SUB0_T2': {
+      const x1 = sub0.x + w('SUB_0_SHADOW');
+      const y1 = Math.round(sub0.y + h('SUB_0_SHADOW') * 0.48);
+      const x2 = t2.x;
+      const y2 = Math.round(t2.y + Math.min(315, h('TRUTH_2') - 75));
+      const mx = Math.round((x1 + x2) / 2);
+      return makeCubic(x1, y1, mx, y1, mx, y2, x2, y2);
+    }
+    case 'REL_SUB2_T3': {
+      const x1 = sub2.x + w('SUB_2_CHANNEL');
+      const y1 = Math.round(sub2.y + 115);
+      const x2 = Math.round(t3.x + 88);
+      const y2 = t3.y + h('TRUTH_3');
+      const mx = Math.round((x1 + x2) / 2);
+      return makeCubic(x1, y1, mx, y1, x2, Math.round((y1 + y2) / 2), x2, y2);
+    }
+    case 'REL_EXT1_T3': {
+      const x1 = Math.round(ext1.x + w('EXT_STATUE') / 2);
+      const y1 = ext1.y + h('EXT_STATUE');
+      const x2 = Math.round(t3.x + w('TRUTH_3') / 2);
+      const y2 = t3.y;
+      const my = Math.round((y1 + y2) / 2);
+      return makeCubic(x1, y1, x1, my, x2, my, x2, y2);
+    }
+    case 'REL_EXT1_SUB3': {
+      // Routes down the clear corridor between TRUTH_3 and EXT_FOGBELL
+      const x1 = ext1.x + w('EXT_STATUE');
+      const y1 = Math.round(ext1.y + h('EXT_STATUE') - 75);
+      const x2 = sub3.x + w('SUB_3_MOTIVE');
+      const y2 = Math.round(sub3.y + 135);
+      const laneX = Math.max(t3.x + w('TRUTH_3'), sub3.x + w('SUB_3_MOTIVE')) + 115;
+      return makeCubic(x1, y1, laneX, y1, laneX, y2, x2, y2);
+    }
+    case 'REL_SUB2_EXT2': {
+      // Sweeps beneath TRUTH_3 and up the corridor to EXT_FOGBELL bottom-left
+      const x1 = sub2.x + w('SUB_2_CHANNEL');
+      const y1 = Math.round(sub2.y + Math.min(280, h('SUB_2_CHANNEL') - 65));
+      const x2 = ext2.x;
+      const y2 = Math.round(ext2.y + Math.min(340, h('EXT_FOGBELL') - 55));
+      const laneX = Math.round((t3.x + w('TRUTH_3') + ext2.x) / 2);
+      return makeCubic(x1, y1, laneX + 35, y1 + 110, laneX - 15, y2 + 95, x2, y2);
+    }
+    case 'REL_EXT2_T0': {
+      // Grand overarching harbor-to-yard ribbon above the top edge
+      const x1 = Math.round(ext2.x + w('EXT_FOGBELL') * 0.5);
+      const y1 = ext2.y;
+      const x2 = Math.round(t0.x + w('TRUTH_0') * 0.28);
+      const y2 = t0.y;
+      const archY = Math.min(t0.y, t1.y, ext1.y, ext2.y) - 270;
+      return makeCubic(x1, y1, x1, archY, x2, archY, x2, y2);
+    }
+    default: {
+      if (linkDef) {
+        const pf = p(linkDef.from);
+        const pt = p(linkDef.to);
+        const x1 = pf.x + w(linkDef.from);
+        const y1 = Math.round(pf.y + h(linkDef.from) * 0.5);
+        const x2 = pt.x;
+        const y2 = Math.round(pt.y + h(linkDef.to) * 0.5);
+        const mx = Math.round((x1 + x2) / 2);
+        return makeCubic(x1, y1, mx, y1, mx, y2, x2, y2);
+      }
+      return makeCubic(0, 0, 50, 0, 50, 50, 100, 50);
     }
   }
 }
@@ -336,6 +476,10 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
   allTruthsVerified,
   contentVersion = 0,
   onOpenConfigStudio,
+  bondSummary,
+  debugTierOverrides,
+  onSetDebugTier,
+  onResetDebugTiers,
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const cardRefs = useRef<Partial<Record<TruthId, HTMLElement | null>>>({});
@@ -343,7 +487,19 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
   const [zoom, setZoom] = useState(0.72);
   const [pan, setPan] = useState({ x: 36, y: 24 });
   const [isPanning, setIsPanning] = useState(false);
-  const panStart = useRef({ x: 0, y: 0, px: 0, py: 0 });
+  const [isCameraAnimating, setIsCameraAnimating] = useState(false);
+  const [spaceHeld, setSpaceHeld] = useState(false);
+  const [minimapOpen, setMinimapOpen] = useState(true);
+  const [minimapDragging, setMinimapDragging] = useState(false);
+
+  const camRef = useRef({ zoom: 0.72, x: 36, y: 24 });
+  const targetCamRef = useRef({ zoom: 0.72, x: 36, y: 24 });
+  const camRafRef = useRef<number | null>(null);
+  const lastFrameRef = useRef<number>(0);
+  const inertiaVelRef = useRef({ vx: 0, vy: 0 });
+  const panStart = useRef({ x: 0, y: 0, px: 0, py: 0, lastX: 0, lastY: 0, lastT: 0, pointerId: -1 });
+  const activeTouchesRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchStateRef = useRef<{ dist: number; midX: number; midY: number; zoom: number; worldX: number; worldY: number } | null>(null);
 
   const [nodePositions, setNodePositions] = useState<Record<TruthId, { x: number; y: number }>>(
     buildDefaultPositions
@@ -351,6 +507,183 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
   const [cardHeights, setCardHeights] = useState<Partial<Record<TruthId, number>>>({});
   const [draggingNodeId, setDraggingNodeId] = useState<TruthId | null>(null);
   const nodeDragStart = useRef({ mouseX: 0, mouseY: 0, origX: 0, origY: 0 });
+
+  const stopCameraLoop = useCallback(() => {
+    if (camRafRef.current !== null) {
+      window.cancelAnimationFrame(camRafRef.current);
+      camRafRef.current = null;
+    }
+    setIsCameraAnimating(false);
+  }, []);
+
+  const commitCamera = useCallback((nextZoom: number, nextX: number, nextY: number) => {
+    camRef.current = { zoom: nextZoom, x: nextX, y: nextY };
+    setZoom(nextZoom);
+    setPan({ x: Math.round(nextX), y: Math.round(nextY) });
+  }, []);
+
+  const runCameraLoop = useCallback(() => {
+    if (camRafRef.current !== null) return;
+    setIsCameraAnimating(true);
+    lastFrameRef.current = performance.now();
+
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameRef.current) / 1000));
+      lastFrameRef.current = now;
+
+      const cur = camRef.current;
+      const tgt = targetCamRef.current;
+      const vel = inertiaVelRef.current;
+
+      // Apply kinetic inertia decay to target camera when not actively dragging
+      const speed = Math.hypot(vel.vx, vel.vy);
+      if (speed > 0.03) {
+        const dtMs = dt * 1000;
+        tgt.x += vel.vx * dtMs;
+        tgt.y += vel.vy * dtMs;
+        const decay = Math.exp(-dt * 7.2);
+        vel.vx *= decay;
+        vel.vy *= decay;
+      } else {
+        vel.vx = 0;
+        vel.vy = 0;
+      }
+
+      const factor = 1 - Math.exp(-dt * 15);
+      const nextZoom = cur.zoom + (tgt.zoom - cur.zoom) * factor;
+      const nextX = cur.x + (tgt.x - cur.x) * factor;
+      const nextY = cur.y + (tgt.y - cur.y) * factor;
+
+      const dz = Math.abs(tgt.zoom - nextZoom);
+      const dx = Math.abs(tgt.x - nextX);
+      const dy = Math.abs(tgt.y - nextY);
+      const moving = speed > 0.03 || dz > 0.0008 || dx > 0.35 || dy > 0.35;
+
+      if (moving) {
+        commitCamera(nextZoom, nextX, nextY);
+        camRafRef.current = window.requestAnimationFrame(tick);
+      } else {
+        commitCamera(Number(tgt.zoom.toFixed(3)), tgt.x, tgt.y);
+        camRafRef.current = null;
+        setIsCameraAnimating(false);
+      }
+    };
+
+    camRafRef.current = window.requestAnimationFrame(tick);
+  }, [commitCamera]);
+
+  const animateCameraTo = useCallback(
+    (nextZoom: number, nextPan: { x: number; y: number }, immediate = false) => {
+      const clampedZ = clampZoom(nextZoom);
+      inertiaVelRef.current = { vx: 0, vy: 0 };
+      targetCamRef.current = { zoom: clampedZ, x: nextPan.x, y: nextPan.y };
+      const prefersReduced =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      if (immediate || prefersReduced) {
+        stopCameraLoop();
+        commitCamera(Number(clampedZ.toFixed(3)), nextPan.x, nextPan.y);
+        return;
+      }
+      runCameraLoop();
+    },
+    [commitCamera, runCameraLoop, stopCameraLoop]
+  );
+
+  const zoomAroundScreenPoint = useCallback(
+    (nextZoom: number, screenX: number, screenY: number, immediate = false) => {
+      const tgt = targetCamRef.current;
+      const clampedZ = clampZoom(nextZoom);
+      if (Math.abs(clampedZ - tgt.zoom) < 0.0005) return;
+      const worldX = (screenX - tgt.x) / tgt.zoom;
+      const worldY = (screenY - tgt.y) / tgt.zoom;
+      animateCameraTo(
+        clampedZ,
+        {
+          x: screenX - worldX * clampedZ,
+          y: screenY - worldY * clampedZ,
+        },
+        immediate
+      );
+    },
+    [animateCameraTo]
+  );
+
+  const zoomAroundCenter = useCallback(
+    (nextZoom: number) => {
+      const el = viewportRef.current;
+      const cx = el ? el.clientWidth / 2 : 480;
+      const cy = el ? el.clientHeight / 2 : 320;
+      zoomAroundScreenPoint(nextZoom, cx, cy);
+    },
+    [zoomAroundScreenPoint]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (camRafRef.current !== null) {
+        window.cancelAnimationFrame(camRafRef.current);
+      }
+    };
+  }, []);
+
+  // Hold Spacebar to freely drag-pan over cards & links
+  useEffect(() => {
+    if (!open) {
+      setSpaceHeld(false);
+      return;
+    }
+    const isEditable = (t: EventTarget | null) => {
+      const el = t as HTMLElement | null;
+      if (!el) return false;
+      const tag = el.tagName?.toLowerCase();
+      return tag === 'input' || tag === 'textarea' || el.isContentEditable;
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'Space' && !isEditable(e.target)) {
+        e.preventDefault();
+        setSpaceHeld(true);
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') {
+        setSpaceHeld(false);
+      }
+    };
+    const onBlur = () => setSpaceHeld(false);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [open]);
+
+  // Global pointer tracking for smooth node dragging outside viewport bounds
+  useEffect(() => {
+    if (!draggingNodeId) return;
+    const onMove = (e: PointerEvent) => {
+      const curZoom = camRef.current.zoom;
+      const dx = (e.clientX - nodeDragStart.current.mouseX) / curZoom;
+      const dy = (e.clientY - nodeDragStart.current.mouseY) / curZoom;
+      setNodePositions((prev) => ({
+        ...prev,
+        [draggingNodeId]: {
+          x: Math.round(nodeDragStart.current.origX + dx),
+          y: Math.round(nodeDragStart.current.origY + dy),
+        },
+      }));
+    };
+    const onUp = () => setDraggingNodeId(null);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+  }, [draggingNodeId]);
 
   const [armedSlot, setArmedSlot] = useState<ArmedSlot>(null);
   const [openTargetPicker, setOpenTargetPicker] = useState<TruthId | null>(null);
@@ -361,6 +694,14 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
     x: number;
     y: number;
   } | null>(null);
+
+  const [graphLens, setGraphLens] = useState<'all' | 'echo' | 'tension' | 'chains'>('all');
+  const [hoveredNodeId, setHoveredNodeId] = useState<TruthId | null>(null);
+  const [hoveredClueId, setHoveredClueId] = useState<number | null>(null);
+  const [activeChainId, setActiveChainId] = useState<string | null>(null);
+  const [activeContradictionId, setActiveContradictionId] = useState<string | null>(null);
+  const [activeSuspectEmblem, setActiveSuspectEmblem] = useState<string | null>(null);
+  const [bondPanelOpen, setBondPanelOpen] = useState(false);
 
   const [clueFilterChapter, setClueFilterChapter] = useState<'all' | 0 | 1 | 2 | 3>('all');
   const [clueSearch, setClueSearch] = useState('');
@@ -438,7 +779,7 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
   }, [open, visibleNodes, truthDrafts, unlockedTruths]);
 
   const fitBoard = useCallback(
-    (customPositions?: Record<TruthId, { x: number; y: number }>) => {
+    (customPositions?: Record<TruthId, { x: number; y: number }>, immediate = false) => {
       const el = viewportRef.current;
       if (!el) return;
       const vw = el.clientWidth;
@@ -446,8 +787,7 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
       const posMap = customPositions ?? nodePositions;
 
       if (visibleNodes.length === 0) {
-        setZoom(0.8);
-        setPan({ x: 36, y: 24 });
+        animateCameraTo(0.8, { x: 36, y: 24 }, immediate);
         return;
       }
 
@@ -468,29 +808,71 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
 
       const contentW = Math.max(960, maxX - minX + 140);
       const contentH = Math.max(760, maxY - minY + 140);
-      const scale = Math.max(
-        0.4,
-        Math.min(0.9, Math.min((vw - 48) / contentW, (vh - 48) / contentH))
+      const scale = clampZoom(
+        Math.min(0.95, Math.min((vw - 48) / contentW, (vh - 48) / contentH))
       );
       const cx = (minX + maxX) / 2;
       const cy = (minY + maxY) / 2;
 
-      setZoom(Number(scale.toFixed(2)));
-      setPan({
-        x: Math.round(vw / 2 - cx * scale),
-        y: Math.round(vh / 2 - cy * scale),
-      });
+      animateCameraTo(
+        scale,
+        {
+          x: vw / 2 - cx * scale,
+          y: vh / 2 - cy * scale,
+        },
+        immediate
+      );
     },
-    [visibleNodes, nodePositions, cardHeights]
+    [visibleNodes, nodePositions, cardHeights, animateCameraTo]
   );
 
   useEffect(() => {
     if (open) {
-      const timer = window.setTimeout(() => fitBoard(), 40);
+      const timer = window.setTimeout(() => fitBoard(undefined, true), 40);
       return () => window.clearTimeout(timer);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // Attach non-passive wheel listener for silky smooth cursor-anchored zoom & trackpad pan
+  useEffect(() => {
+    if (!open) return;
+    const el = viewportRef.current;
+    if (!el) return;
+
+    const onWheelNative = (e: WheelEvent) => {
+      if ((e.target as HTMLElement | null)?.closest('[data-scroll-inner="true"]')) return;
+      e.preventDefault();
+      inertiaVelRef.current = { vx: 0, vy: 0 };
+
+      // Normalize deltaMode (lines/pages -> px)
+      const scaleFactor = e.deltaMode === 1 ? 18 : e.deltaMode === 2 ? 400 : 1;
+      const dx = e.deltaX * scaleFactor;
+      const dy = e.deltaY * scaleFactor;
+
+      // Shift+Wheel or predominantly horizontal trackpad gesture => free pan
+      if (!e.ctrlKey && !e.metaKey && (e.shiftKey || (Math.abs(dx) > Math.abs(dy) * 1.15 && Math.abs(dx) > 4))) {
+        const tgt = targetCamRef.current;
+        const panDx = e.shiftKey && Math.abs(dx) < 2 ? -dy : -dx;
+        const panDy = e.shiftKey && Math.abs(dx) < 2 ? 0 : -dy;
+        targetCamRef.current = { zoom: tgt.zoom, x: tgt.x + panDx, y: tgt.y + panDy };
+        runCameraLoop();
+        return;
+      }
+
+      // Exponential smooth zoom anchored at pointer position
+      const rect = el.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const sensitivity = e.ctrlKey || e.metaKey ? 0.0045 : 0.00145;
+      const zoomFactor = Math.exp(-dy * sensitivity);
+      const nextZoom = clampZoom(targetCamRef.current.zoom * zoomFactor);
+      zoomAroundScreenPoint(nextZoom, mx, my);
+    };
+
+    el.addEventListener('wheel', onWheelNative, { passive: false });
+    return () => el.removeEventListener('wheel', onWheelNative);
+  }, [open, runCameraLoop, zoomAroundScreenPoint]);
 
   const handleResetLayout = () => {
     playClick(540);
@@ -507,11 +889,10 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
     const pos = nodePositions[truthId] ?? node.position;
     const w = getCardWidth(node);
     const h = cardHeights[truthId] ?? getDefaultCardHeight(node);
-    const targetZoom = 0.9;
-    setZoom(targetZoom);
-    setPan({
-      x: Math.round(el.clientWidth / 2 - (pos.x + w / 2) * targetZoom),
-      y: Math.round(el.clientHeight / 2 - (pos.y + h / 2) * targetZoom),
+    const targetZoom = 0.92;
+    animateCameraTo(targetZoom, {
+      x: el.clientWidth / 2 - (pos.x + w / 2) * targetZoom,
+      y: el.clientHeight / 2 - (pos.y + h / 2) * targetZoom,
     });
     playClick(540);
   };
@@ -560,11 +941,10 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
     const el = viewportRef.current;
     const geom = computeRelationGeometry(linkId, nodePositions, cardHeights);
     if (el) {
-      const targetZoom = Math.max(zoom, 0.85);
-      setZoom(Number(targetZoom.toFixed(2)));
-      setPan({
-        x: Math.round(el.clientWidth / 2 - geom.midX * targetZoom),
-        y: Math.round(el.clientHeight / 2 - geom.midY * targetZoom),
+      const targetZoom = Math.max(targetCamRef.current.zoom, 0.88);
+      animateCameraTo(targetZoom, {
+        x: el.clientWidth / 2 - geom.midX * targetZoom,
+        y: el.clientHeight / 2 - geom.midY * targetZoom,
       });
     }
     const linkDef = RELATION_LINKS.find((l) => l.id === linkId);
@@ -608,17 +988,259 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
   const consistentRelationCount = consistentLinks.length;
   const staleOrConflictRelationCount = staleLinks.length + conflictLinks.length;
 
+  const graphAnalysis = useMemo(
+    () => analyzeTruthGraph(unlockedTruths, truthDrafts, relationDrafts),
+    [unlockedTruths, truthDrafts, relationDrafts, contentVersion]
+  );
+
+  const completedChainCount = useMemo(
+    () => graphAnalysis.chains.filter((c) => c.status === 'complete').length,
+    [graphAnalysis.chains]
+  );
+
+  const totalEchoCount =
+    graphAnalysis.sharedClueEchoes.length + graphAnalysis.suspectResonances.length;
+  const totalTensionCount =
+    graphAnalysis.contradictions.length + staleLinks.length + conflictLinks.length;
+
+  const activeChainState = useMemo(
+    () =>
+      activeChainId
+        ? graphAnalysis.chains.find((c) => c.def.id === activeChainId) ?? null
+        : null,
+    [activeChainId, graphAnalysis.chains]
+  );
+
+  const activeContradiction = useMemo(
+    () =>
+      activeContradictionId
+        ? graphAnalysis.contradictions.find((c) => c.id === activeContradictionId) ?? null
+        : null,
+    [activeContradictionId, graphAnalysis.contradictions]
+  );
+
+  const activeSuspectGroup = useMemo(
+    () =>
+      activeSuspectEmblem
+        ? graphAnalysis.suspectResonances.find((g) => g.emblem === activeSuspectEmblem) ?? null
+        : null,
+    [activeSuspectEmblem, graphAnalysis.suspectResonances]
+  );
+
+  // Derived highlight sets for crisp cascade visual feedback
+  const focusSets = useMemo(() => {
+    const highlightedNodes = new Set<TruthId>();
+    const highlightedLinks = new Set<string>();
+    let hasActiveFocus = false;
+
+    if (activeChainState) {
+      hasActiveFocus = true;
+      activeChainState.unlockedNodes.forEach((id) => highlightedNodes.add(id));
+      activeChainState.visibleLinks.forEach((lid) => highlightedLinks.add(lid));
+    } else if (activeContradiction) {
+      hasActiveFocus = true;
+      highlightedNodes.add(activeContradiction.nodeA);
+      highlightedNodes.add(activeContradiction.nodeB);
+      visibleRelationLinks.forEach((l) => {
+        if (
+          (l.from === activeContradiction.nodeA && l.to === activeContradiction.nodeB) ||
+          (l.from === activeContradiction.nodeB && l.to === activeContradiction.nodeA)
+        ) {
+          highlightedLinks.add(l.id);
+        }
+      });
+    } else if (activeSuspectGroup) {
+      hasActiveFocus = true;
+      activeSuspectGroup.nodeIds.forEach((id) => highlightedNodes.add(id));
+      visibleRelationLinks.forEach((l) => {
+        if (
+          activeSuspectGroup.nodeIds.includes(l.from) &&
+          activeSuspectGroup.nodeIds.includes(l.to)
+        ) {
+          highlightedLinks.add(l.id);
+        }
+      });
+    } else if (hoveredClueId !== null) {
+      hasActiveFocus = true;
+      visibleNodes.forEach((n) => {
+        if (truthDrafts[n.id]?.clueSlots.includes(hoveredClueId)) {
+          highlightedNodes.add(n.id);
+        }
+      });
+      visibleRelationLinks.forEach((l) => {
+        if (relationDrafts[l.id]?.bridgeClueId === hoveredClueId) {
+          highlightedLinks.add(l.id);
+          highlightedNodes.add(l.from);
+          highlightedNodes.add(l.to);
+        }
+      });
+      // If clue isn't pinned anywhere yet, don't dim the board
+      if (highlightedNodes.size === 0 && highlightedLinks.size === 0) {
+        hasActiveFocus = false;
+      }
+    } else if (hoveredNodeId) {
+      hasActiveFocus = true;
+      highlightedNodes.add(hoveredNodeId);
+      visibleRelationLinks.forEach((l) => {
+        if (l.from === hoveredNodeId || l.to === hoveredNodeId) {
+          highlightedLinks.add(l.id);
+          highlightedNodes.add(l.from);
+          highlightedNodes.add(l.to);
+        }
+      });
+      // Include parent/child expansion lineage as 1-hop neighbors
+      TRUTH_NODES.forEach((n) => {
+        const src = expansionMetaByNode[n.id]?.sourceTruthId ?? n.parentTruthId;
+        if (src === hoveredNodeId && unlockedTruths.has(n.id)) {
+          highlightedNodes.add(n.id);
+        }
+        if (n.id === hoveredNodeId && src && unlockedTruths.has(src)) {
+          highlightedNodes.add(src);
+        }
+      });
+    }
+
+    return { hasActiveFocus, highlightedNodes, highlightedLinks };
+  }, [
+    activeChainState,
+    activeContradiction,
+    activeSuspectGroup,
+    hoveredClueId,
+    hoveredNodeId,
+    visibleNodes,
+    visibleRelationLinks,
+    truthDrafts,
+    relationDrafts,
+    expansionMetaByNode,
+    unlockedTruths,
+  ]);
+
+  const focusNodePair = (nodeA: TruthId, nodeB: TruthId) => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const pA = nodePositions[nodeA] ?? TRUTH_MAP[nodeA]?.position ?? { x: 0, y: 0 };
+    const pB = nodePositions[nodeB] ?? TRUTH_MAP[nodeB]?.position ?? { x: 0, y: 0 };
+    const wA = TRUTH_MAP[nodeA] ? getCardWidth(TRUTH_MAP[nodeA]) : CORE_CARD_W;
+    const wB = TRUTH_MAP[nodeB] ? getCardWidth(TRUTH_MAP[nodeB]) : CORE_CARD_W;
+    const hA = cardHeights[nodeA] ?? DEFAULT_CORE_H;
+    const hB = cardHeights[nodeB] ?? DEFAULT_CORE_H;
+    const minX = Math.min(pA.x, pB.x);
+    const maxX = Math.max(pA.x + wA, pB.x + wB);
+    const minY = Math.min(pA.y, pB.y);
+    const maxY = Math.max(pA.y + hA, pB.y + hB);
+    const spanW = Math.max(600, maxX - minX + 200);
+    const spanH = Math.max(480, maxY - minY + 200);
+    const targetZoom = clampZoom(
+      Math.min(0.92, Math.min(el.clientWidth / spanW, el.clientHeight / spanH))
+    );
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    animateCameraTo(targetZoom, {
+      x: el.clientWidth / 2 - cx * targetZoom,
+      y: el.clientHeight / 2 - cy * targetZoom,
+    });
+    playClick(520);
+  };
+
+  const focusChain = (chainId: string) => {
+    const chain = graphAnalysis.chains.find((c) => c.def.id === chainId);
+    if (!chain) return;
+    if (activeChainId === chainId) {
+      setActiveChainId(null);
+      return;
+    }
+    setActiveChainId(chainId);
+    setActiveContradictionId(null);
+    setActiveSuspectEmblem(null);
+    const el = viewportRef.current;
+    if (el && chain.unlockedNodes.length > 0) {
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      chain.unlockedNodes.forEach((id) => {
+        const p = nodePositions[id] ?? TRUTH_MAP[id].position;
+        const w = getCardWidth(TRUTH_MAP[id]);
+        const h = cardHeights[id] ?? getDefaultCardHeight(TRUTH_MAP[id]);
+        minX = Math.min(minX, p.x);
+        maxX = Math.max(maxX, p.x + w);
+        minY = Math.min(minY, p.y);
+        maxY = Math.max(maxY, p.y + h);
+      });
+      const targetZoom = clampZoom(
+        Math.min(
+          0.9,
+          Math.min((el.clientWidth - 96) / (maxX - minX + 180), (el.clientHeight - 140) / (maxY - minY + 180))
+        )
+      );
+      animateCameraTo(targetZoom, {
+        x: el.clientWidth / 2 - ((minX + maxX) / 2) * targetZoom,
+        y: el.clientHeight / 2 - ((minY + maxY) / 2) * targetZoom,
+      });
+    }
+    playClick(580);
+  };
+
   if (!open) return null;
 
-  const handleBoardMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('[data-interactive="true"]')) return;
+  const handleBoardPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const isForcePan = spaceHeld || e.button === 1;
+    if (!isForcePan && (e.target as HTMLElement).closest('[data-interactive="true"]')) return;
+    if (e.button !== 0 && e.button !== 1) return;
+
+    if (isForcePan) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+
+    // Track touch points for smooth two-finger pinch-to-zoom
+    if (e.pointerType === 'touch') {
+      activeTouchesRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activeTouchesRef.current.size === 2) {
+        const pts = [...activeTouchesRef.current.values()];
+        const rect = viewportRef.current?.getBoundingClientRect();
+        const midX = (pts[0].x + pts[1].x) / 2 - (rect?.left ?? 0);
+        const midY = (pts[0].y + pts[1].y) / 2 - (rect?.top ?? 0);
+        const dist = Math.max(12, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+        pinchStateRef.current = {
+          dist,
+          midX,
+          midY,
+          zoom: camRef.current.zoom,
+          worldX: (midX - camRef.current.x) / camRef.current.zoom,
+          worldY: (midY - camRef.current.y) / camRef.current.zoom,
+        };
+        setIsPanning(true);
+        return;
+      }
+    }
+
+    stopCameraLoop();
+    inertiaVelRef.current = { vx: 0, vy: 0 };
     setOpenTargetPicker(null);
     setIsPanning(true);
-    panStart.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y };
+    panStart.current = {
+      x: e.clientX,
+      y: e.clientY,
+      px: camRef.current.x,
+      py: camRef.current.y,
+      lastX: e.clientX,
+      lastY: e.clientY,
+      lastT: performance.now(),
+      pointerId: e.pointerId,
+    };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore capture failure on synthetic events
+    }
   };
 
   const handleStartDragNode = (truthId: TruthId, e: React.MouseEvent) => {
+    if (spaceHeld || e.button === 1) return; // Allow Space+drag / Middle-drag panning directly over card headers
     e.stopPropagation();
+    stopCameraLoop();
+    inertiaVelRef.current = { vx: 0, vy: 0 };
     setOpenTargetPicker(null);
     setDraggingNodeId(truthId);
     const cur = nodePositions[truthId];
@@ -630,50 +1252,96 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
     };
   };
 
-  const handleBoardMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (draggingNodeId) {
-      const dx = (e.clientX - nodeDragStart.current.mouseX) / zoom;
-      const dy = (e.clientY - nodeDragStart.current.mouseY) / zoom;
-      setNodePositions((prev) => ({
-        ...prev,
-        [draggingNodeId]: {
-          x: Math.round(nodeDragStart.current.origX + dx),
-          y: Math.round(nodeDragStart.current.origY + dy),
-        },
-      }));
+  const handleBoardPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (draggingNodeId) return;
+
+    if (e.pointerType === 'touch' && activeTouchesRef.current.has(e.pointerId)) {
+      activeTouchesRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activeTouchesRef.current.size === 2 && pinchStateRef.current) {
+        const pts = [...activeTouchesRef.current.values()];
+        const rect = viewportRef.current?.getBoundingClientRect();
+        const midX = (pts[0].x + pts[1].x) / 2 - (rect?.left ?? 0);
+        const midY = (pts[0].y + pts[1].y) / 2 - (rect?.top ?? 0);
+        const dist = Math.max(12, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+        const ps = pinchStateRef.current;
+        const nextZ = clampZoom(ps.zoom * (dist / ps.dist));
+        const nextX = midX - ps.worldX * nextZ;
+        const nextY = midY - ps.worldY * nextZ;
+        targetCamRef.current = { zoom: nextZ, x: nextX, y: nextY };
+        commitCamera(nextZ, nextX, nextY);
+        return;
+      }
+    }
+
+    if (!isPanning || (panStart.current.pointerId !== -1 && e.pointerId !== panStart.current.pointerId)) {
       return;
     }
-    if (!isPanning) return;
-    setPan({
-      x: Math.round(panStart.current.px + (e.clientX - panStart.current.x)),
-      y: Math.round(panStart.current.py + (e.clientY - panStart.current.y)),
-    });
+
+    const now = performance.now();
+    const dtMs = Math.max(1, now - panStart.current.lastT);
+    const instVx = (e.clientX - panStart.current.lastX) / dtMs;
+    const instVy = (e.clientY - panStart.current.lastY) / dtMs;
+    inertiaVelRef.current = {
+      vx: inertiaVelRef.current.vx * 0.45 + instVx * 0.55,
+      vy: inertiaVelRef.current.vy * 0.45 + instVy * 0.55,
+    };
+    panStart.current.lastX = e.clientX;
+    panStart.current.lastY = e.clientY;
+    panStart.current.lastT = now;
+
+    const nextX = panStart.current.px + (e.clientX - panStart.current.x);
+    const nextY = panStart.current.py + (e.clientY - panStart.current.y);
+    targetCamRef.current = { zoom: camRef.current.zoom, x: nextX, y: nextY };
+    commitCamera(camRef.current.zoom, nextX, nextY);
   };
 
-  const handleBoardMouseUp = () => {
-    setIsPanning(false);
+  const handleBoardPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'touch') {
+      activeTouchesRef.current.delete(e.pointerId);
+      if (activeTouchesRef.current.size < 2) {
+        pinchStateRef.current = null;
+      }
+    }
+    if (isPanning) {
+      const staleMs = performance.now() - panStart.current.lastT;
+      if (staleMs > 65) {
+        inertiaVelRef.current = { vx: 0, vy: 0 };
+      } else {
+        // Clamp fling velocity for calm, controllable glide
+        inertiaVelRef.current = {
+          vx: Math.max(-1.6, Math.min(1.6, inertiaVelRef.current.vx)),
+          vy: Math.max(-1.6, Math.min(1.6, inertiaVelRef.current.vy)),
+        };
+      }
+      setIsPanning(false);
+      panStart.current.pointerId = -1;
+      try {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore
+      }
+      if (Math.hypot(inertiaVelRef.current.vx, inertiaVelRef.current.vy) > 0.06) {
+        runCameraLoop();
+      }
+    }
     setDraggingNodeId(null);
   };
 
-  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('[data-scroll-inner="true"]')) return;
-    e.preventDefault();
-    const rect = viewportRef.current?.getBoundingClientRect();
-    const delta = e.deltaY > 0 ? -0.05 : 0.05;
-    const nextZoom = Number(Math.max(0.4, Math.min(1.25, zoom + delta)).toFixed(2));
-    if (rect && nextZoom !== zoom) {
-      const mx = e.clientX - rect.left;
-      const my = e.clientY - rect.top;
-      const worldX = (mx - pan.x) / zoom;
-      const worldY = (my - pan.y) / zoom;
-      setZoom(nextZoom);
-      setPan({
-        x: Math.round(mx - worldX * nextZoom),
-        y: Math.round(my - worldY * nextZoom),
-      });
-    } else {
-      setZoom(nextZoom);
+  const handleBoardDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('[data-interactive="true"]')) return;
+    if (e.shiftKey) {
+      fitBoard();
+      return;
     }
+    const rect = viewportRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    const cur = targetCamRef.current.zoom;
+    const nextZ = cur > 1.2 ? 0.72 : Math.min(MAX_ZOOM, cur * 1.38);
+    zoomAroundScreenPoint(nextZ, mx, my);
   };
 
   const handleCluePickFromDrawer = (clueId: number) => {
@@ -687,6 +1355,7 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
       const canEdit =
         draft.status !== 'verified' || (nodeDef.kind === 'core' && armedSlot.slotIndex === 2);
       if (!canEdit) return;
+      playPinSnap();
       onAssignClueSlot(armedSlot.truthId, armedSlot.slotIndex, clueId);
       const nextEmpty = ([0, 1] as const).find(
         (idx) => idx !== armedSlot.slotIndex && draft.clueSlots[idx] === null
@@ -715,7 +1384,14 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
   const activeRelationDef = activeRelationId
     ? visibleRelationLinks.find((l) => l.id === activeRelationId) || null
     : null;
-  const activeRelationDraft = activeRelationDef ? relationDrafts[activeRelationDef.id] : null;
+  const activeRelationDraft: RelationDraftState | null = activeRelationDef
+    ? relationDrafts[activeRelationDef.id] ?? {
+        relationType: null,
+        bridgeClueId: null,
+        status: 'unlinked',
+        feedback: '',
+      }
+    : null;
 
   const gridMinor = Math.max(12, Math.round(28 * zoom));
   const gridMajor = Math.max(60, Math.round(140 * zoom));
@@ -857,10 +1533,10 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
               <div className="flex items-center border border-[#c59b45]/45 bg-[#15110d]">
                 <button
                   type="button"
-                  onClick={() => setZoom((z) => Number(Math.max(0.4, z - 0.1).toFixed(2)))}
+                  onClick={() => zoomAroundCenter(targetCamRef.current.zoom / 1.18)}
                   className="p-1.5 text-[#e4dac3] hover:bg-[#2c241b] hover:text-[#e2be70] cursor-pointer"
                   aria-label="缩小画布"
-                  title="缩小"
+                  title="平滑缩小（最小 25%）"
                 >
                   <ZoomOut className="w-4 h-4" />
                 </button>
@@ -868,19 +1544,19 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                   type="button"
                   onClick={() => {
                     playClick(540);
-                    setZoom(1);
+                    zoomAroundCenter(1);
                   }}
-                  title="点击复位至 100% 原始清晰字号"
-                  className="px-2 text-xs font-mono-num text-[#e2be70] hover:bg-[#2c241b] border-x border-[#4a3e31] cursor-pointer"
+                  title="平滑复位至 100% 原始清晰字号"
+                  className="px-2 min-w-[46px] text-center text-xs font-mono-num text-[#e2be70] hover:bg-[#2c241b] border-x border-[#4a3e31] cursor-pointer"
                 >
                   {Math.round(zoom * 100)}%
                 </button>
                 <button
                   type="button"
-                  onClick={() => setZoom((z) => Number(Math.min(1.25, z + 0.1).toFixed(2)))}
+                  onClick={() => zoomAroundCenter(targetCamRef.current.zoom * 1.18)}
                   className="p-1.5 text-[#e4dac3] hover:bg-[#2c241b] hover:text-[#e2be70] cursor-pointer"
                   aria-label="放大画布"
-                  title="放大"
+                  title="平滑放大（最大 185%）"
                 >
                   <ZoomIn className="w-4 h-4" />
                 </button>
@@ -889,7 +1565,7 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                   onClick={() => fitBoard()}
                   className="p-1.5 border-l border-[#4a3e31] text-[#e4dac3] hover:bg-[#2c241b] hover:text-[#e2be70] cursor-pointer"
                   aria-label="重置视角并适配全图"
-                  title="全图适配"
+                  title="平滑全图适配"
                 >
                   <Maximize2 className="w-4 h-4" />
                 </button>
@@ -901,6 +1577,22 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                   title="一键整理全部案卷位置并适配全图"
                 >
                   <LayoutGrid className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playClick(500);
+                    setMinimapOpen((v) => !v);
+                  }}
+                  className={`p-1.5 border-l border-[#4a3e31] cursor-pointer transition-colors ${
+                    minimapOpen
+                      ? 'bg-[#2c241b] text-[#f3d48a]'
+                      : 'text-[#b4a790] hover:bg-[#2c241b] hover:text-[#e2be70]'
+                  }`}
+                  aria-label="开关缩略图导航"
+                  title="开关右下角案卷缩略图导航"
+                >
+                  <MapIcon className="w-4 h-4" />
                 </button>
               </div>
 
@@ -951,16 +1643,252 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
             </div>
           </header>
 
+          {/* Integrated Truth Bond Tier Strip (Bond tiers are ONLY shown here inside Truth Web) */}
+          {bondSummary && (
+            <section
+              aria-label="真相羁绊等级与T级调试"
+              className="shrink-0 bg-[#231d16] border-b-2 border-[#8a5d14]/70 text-[#f3ead8]"
+            >
+              <div className="px-4 py-1.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold tracking-wide text-[#e2be70] shrink-0">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>真相羁绊</span>
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {FACTION_ORDER.map((fid) => {
+                      const st = bondSummary.byFaction[fid];
+                      const vis = FACTION_VISUALS[fid];
+                      return (
+                        <button
+                          key={fid}
+                          type="button"
+                          onClick={() => {
+                            playClick(520);
+                            setBondPanelOpen((v) => !v);
+                          }}
+                          title={`${vis.name}阵营：真实结局卡 ${st.realCount} 张${st.isOverridden ? `（当前调试锁定 T${st.highestTier}）` : ''} — 点击展开详情与直接设置 T 级`}
+                          className={`px-2 py-0.5 text-[11px] font-mono-num font-bold border transition-colors cursor-pointer inline-flex items-center gap-1 ${
+                            st.highestTier > 0
+                              ? vis.stampClass
+                              : 'bg-[#1a1510] text-[#9e927f] border-[#4c4234] hover:border-[#c59b45]'
+                          }`}
+                        >
+                          <span>{vis.name}</span>
+                          <span>T{st.highestTier}</span>
+                          {st.isOverridden && (
+                            <FlaskConical className="w-3 h-3 text-[#f8e1a2]" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <span className="hidden xl:inline text-[11px] text-[#b4a790] whitespace-nowrap">
+                    梯度 1/3/5/7/10 张 · 已激活 {bondSummary.allUnlockedBuffs.length} 项 Buff
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  {onResetDebugTiers &&
+                    debugTierOverrides &&
+                    FACTION_ORDER.some((f) => debugTierOverrides[f] !== null) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playClick(430);
+                          onResetDebugTiers();
+                        }}
+                        className="px-2 py-0.5 text-[10px] font-bold bg-[#382b18] border border-[#c59b45] text-[#f3d48a] hover:bg-[#8c2e26] hover:text-[#faf3e3] transition-colors cursor-pointer inline-flex items-center gap-1"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>还原真实</span>
+                      </button>
+                    )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playClick(520);
+                      setBondPanelOpen((v) => !v);
+                    }}
+                    className={`px-2.5 py-1 text-[11px] font-bold border transition-colors cursor-pointer inline-flex items-center gap-1 ${
+                      bondPanelOpen
+                        ? 'bg-[#c59b45] text-[#191714] border-[#f5eedc]'
+                        : 'bg-[#2c2215] text-[#f3dfb6] border-[#c59b45]/75 hover:bg-[#3f301c]'
+                    }`}
+                  >
+                    <FlaskConical className="w-3 h-3" />
+                    <span>{bondPanelOpen ? '收起羁绊 / 调试' : '羁绊详情 / T级调试'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Expandable In-Canvas Bond Details & Direct T0-T5 Debug Controls */}
+              {bondPanelOpen && (
+                <div className="border-t border-[#c59b45]/40 bg-[#efe5cf] text-[#191714] px-4 py-3 space-y-3 max-h-[38vh] overflow-y-auto shadow-[inset_0_4px_12px_rgba(25,20,14,0.16)]">
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-2.5">
+                    {FACTION_ORDER.map((fid) => {
+                      const st = bondSummary.byFaction[fid];
+                      const vis = FACTION_VISUALS[fid];
+                      const override = debugTierOverrides?.[fid] ?? null;
+                      const defs = FACTION_BOND_BUFFS[fid];
+
+                      return (
+                        <div
+                          key={fid}
+                          className="border-2 border-[#191714] bg-[#f8f1e2] p-2.5 space-y-2 shadow-[2px_3px_0_rgba(25,23,20,0.18)]"
+                        >
+                          <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-dashed border-[#b6a78b]">
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                className={`w-6 h-6 rounded-full border flex items-center justify-center text-xs font-bold ${vis.stampClass}`}
+                              >
+                                {vis.glyph}
+                              </span>
+                              <span className="font-bold text-xs">{vis.name}阵营</span>
+                            </div>
+                            <div className="text-right font-mono-num">
+                              <span className={`px-1.5 py-0.5 text-[10px] font-bold border ${st.highestTier > 0 ? vis.stampClass : 'bg-[#e3dac7] text-[#5c5345] border-[#a3967f]'}`}>
+                                T{st.highestTier}
+                              </span>
+                              <span className="ml-1 text-[10px] text-[#5c5345]">
+                                {st.isOverridden ? `调试(${st.effectiveCount}张)` : `${st.realCount}张`}
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Direct T-Tier Debug Buttons */}
+                          {onSetDebugTier && (
+                            <div className="space-y-1">
+                              <div className="flex items-center justify-between text-[10px] text-[#5c5345]">
+                                <span className="font-bold">直接设置 T 级（调试）：</span>
+                                {override !== null && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      playClick(430);
+                                      onSetDebugTier(fid, null);
+                                    }}
+                                    className="text-[#8c2e26] font-bold hover:underline cursor-pointer"
+                                  >
+                                    恢复自动
+                                  </button>
+                                )}
+                              </div>
+                              <div className="grid grid-cols-6 gap-1">
+                                {([0, 1, 2, 3, 4, 5] as const).map((tierVal) => {
+                                  const selected =
+                                    override === tierVal ||
+                                    (override === null && st.highestTier === tierVal);
+                                  const isForced = override === tierVal;
+                                  return (
+                                    <button
+                                      key={tierVal}
+                                      type="button"
+                                      onClick={() => {
+                                        playClick(460 + tierVal * 45);
+                                        onSetDebugTier(fid, tierVal);
+                                      }}
+                                      title={`直接设为 ${vis.name} T${tierVal}（等效 ${TIER_TO_CARD_COUNT[tierVal]} 张结局卡）`}
+                                      className={`py-1 text-[10px] font-mono-num font-bold border transition-colors cursor-pointer ${
+                                        isForced
+                                          ? `${vis.stampClass} ring-1 ring-[#191714]`
+                                          : selected
+                                          ? 'bg-[#d9ccb2] border-[#191714] text-[#191714]'
+                                          : 'bg-[#fffaf0] border-[#9e9078] text-[#52493b] hover:border-[#191714]'
+                                      }`}
+                                    >
+                                      T{tierVal}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Tier Buff List (simultaneous tiers T1..T5) */}
+                          <div className="space-y-1 pt-0.5">
+                            {defs.map((b) => {
+                              const unlocked = st.effectiveCount >= b.threshold;
+                              return (
+                                <div
+                                  key={b.tier}
+                                  className={`px-1.5 py-1 text-[10px] border flex items-start gap-1 ${
+                                    unlocked
+                                      ? vis.badgeClass
+                                      : 'bg-[#efe6d4]/70 border-[#c9bba0] text-[#7c7262]'
+                                  }`}
+                                >
+                                  {unlocked ? (
+                                    <Check className="w-3 h-3 shrink-0 mt-0.5" />
+                                  ) : (
+                                    <Lock className="w-3 h-3 shrink-0 mt-0.5 opacity-60" />
+                                  )}
+                                  <div className="min-w-0 leading-snug">
+                                    <span className="font-bold font-mono-num">T{b.tier}({b.threshold}张)：</span>
+                                    <span>{b.faction === 'economy' ? b.effect : '拥有羁绊 Buff'}</span>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Verified Outcome Cards Inline Summary */}
+                  <div className="pt-2 border-t border-dashed border-[#a6987e] flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="font-bold text-[#3d352a] shrink-0">
+                      已核验结局卡（{bondSummary.totalOutcomeCount} 张，无阵营 {bondSummary.neutralOutcomeCount} 张）：
+                    </span>
+                    {bondSummary.verifiedOutcomes.length === 0 ? (
+                      <span className="text-[#695f4f]">暂未核验结局卡，填入带阵营分数的线索后自动计入。</span>
+                    ) : (
+                      bondSummary.verifiedOutcomes.map((item) => {
+                        const cls = item.classification;
+                        const singleV =
+                          cls.factions.length === 1 ? FACTION_VISUALS[cls.factions[0]] : null;
+                        return (
+                          <span
+                            key={item.truthId}
+                            title={`秩${cls.totals.order} · 创${cls.totals.innovation} · 经${cls.totals.economy} · 疑${cls.totals.doubt}`}
+                            className={`px-2 py-0.5 text-[10px] font-bold border ${
+                              cls.kind === 'none'
+                                ? 'bg-[#e6decb] text-[#5c5345] border-[#a3967f]'
+                                : cls.kind === 'single' && singleV
+                                ? singleV.badgeClass
+                                : 'bg-[#2a231c] text-[#f4d88c] border-[#8a5d14]'
+                            }`}
+                          >
+                            {item.truthTitle}：{cls.shortLabel}
+                          </span>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+
           {/* Main Split Workspace: Warm Cork Evidence Wall + Mahogany Casebook Tray */}
           <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
             {/* Infinite Pannable, Zoomable & Card-Draggable Corkboard */}
             <div
               ref={viewportRef}
-              onMouseDown={handleBoardMouseDown}
-              onMouseMove={handleBoardMouseMove}
-              onMouseUp={handleBoardMouseUp}
-              onMouseLeave={handleBoardMouseUp}
-              onWheel={handleWheel}
+              onPointerDownCapture={(e) => {
+                if (spaceHeld || e.button === 1) {
+                  handleBoardPointerDown(e);
+                }
+              }}
+              onPointerDown={handleBoardPointerDown}
+              onPointerMove={handleBoardPointerMove}
+              onPointerUp={handleBoardPointerUp}
+              onPointerCancel={handleBoardPointerUp}
+              onDoubleClick={handleBoardDoubleClick}
+              onAuxClick={(e) => {
+                if (e.button === 1) e.preventDefault();
+              }}
               style={{
                 backgroundColor: '#cbb48c',
                 backgroundImage:
@@ -970,9 +1898,14 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                   Math.round(35 * zoom)
                 )}px ${Math.max(14, Math.round(35 * zoom))}px, ${gridMajor}px ${gridMajor}px, ${gridMajor}px ${gridMajor}px, 100% 100%`,
                 backgroundPosition: `${pan.x}px ${pan.y}px, ${pan.x + 7}px ${pan.y + 9}px, ${pan.x}px ${pan.y}px, ${pan.x}px ${pan.y}px, 0 0`,
+                touchAction: 'none',
               }}
               className={`relative flex-1 min-h-[360px] overflow-hidden select-none shadow-[inset_0_0_48px_rgba(28,18,8,0.42)] ${
-                draggingNodeId ? 'cursor-grabbing' : isPanning ? 'cursor-grabbing' : 'cursor-grab'
+                draggingNodeId || isPanning
+                  ? 'cursor-grabbing'
+                  : spaceHeld
+                  ? 'cursor-grab'
+                  : 'cursor-grab'
               }`}
             >
               {/* Engraved Brass Corner Brackets & Corkboard Survey Compass */}
@@ -1062,6 +1995,233 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                 </div>
               </div>
 
+              {/* Interactive Top-Right Drafting Lens Bar & Contextual Overlay Strip */}
+              <div
+                data-interactive="true"
+                className="absolute top-3.5 right-4 z-20 flex flex-col items-end gap-2 max-w-[min(620px,calc(100%-2rem))]"
+              >
+                <div className="relative">
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-[#1a140f] rotate-[0.6deg] translate-x-0.5 translate-y-0.5 opacity-60"
+                  />
+                  <div className="relative flex items-center bg-[#231b13] border border-[#c59b45]/75 shadow-[3px_3px_0_rgba(12,9,6,0.65)] divide-x divide-[#4d3f2e]">
+                    {(
+                      [
+                        { id: 'all', label: '全部丝线', icon: GitBranch, count: visibleRelationLinks.length, tone: '' },
+                        { id: 'echo', label: '共证回响', icon: Radar, count: totalEchoCount, tone: totalEchoCount > 0 ? 'text-[#e2be70]' : '' },
+                        { id: 'tension', label: '逻辑抵牾', icon: AlertOctagon, count: totalTensionCount, tone: totalTensionCount > 0 ? 'text-[#f09d97]' : '' },
+                        { id: 'chains', label: '闭环链条', icon: Layers, count: `${completedChainCount}/${CONSPIRACY_CHAINS.length}`, tone: completedChainCount > 0 ? 'text-[#8ad1a8]' : '' },
+                      ] as const
+                    ).map((tab) => {
+                      const Icon = tab.icon;
+                      const active = graphLens === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => {
+                            playClick(540);
+                            setGraphLens(tab.id);
+                            if (tab.id === 'all') {
+                              setActiveChainId(null);
+                              setActiveContradictionId(null);
+                              setActiveSuspectEmblem(null);
+                            }
+                          }}
+                          className={`px-2.5 py-1.5 text-[11px] font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-[#8c2e26] text-[#faf3e3]'
+                              : 'text-[#e4dac3] hover:bg-[#33271c]'
+                          }`}
+                        >
+                          <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-[#faf3e3]' : tab.tone || 'text-[#c59b45]'}`} />
+                          <span>{tab.label}</span>
+                          <span
+                            className={`font-mono-num text-[10px] px-1 py-0.5 ${
+                              active ? 'bg-[#191511]/45 text-[#f6ead0]' : 'bg-[#15110d] text-[#cbbda4]'
+                            }`}
+                          >
+                            {tab.count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Contextual Strip for Conspiracy Chains */}
+                {graphLens === 'chains' && (
+                  <div className="bg-[#fbf4e3] border-2 border-[#271d14] shadow-[4px_4px_0_rgba(25,21,16,0.55)] p-2 flex flex-col gap-1.5 max-w-full">
+                    <div className="flex flex-wrap justify-end gap-1.5">
+                      {graphAnalysis.chains.map((chain) => {
+                        const selected = activeChainId === chain.def.id;
+                        return (
+                          <button
+                            key={chain.def.id}
+                            type="button"
+                            onClick={() => focusChain(chain.def.id)}
+                            className={`px-2.5 py-1 text-[11px] border flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+                              selected
+                                ? 'bg-[#191511] text-[#f5ecd9] border-[#c59b45] font-bold'
+                                : chain.status === 'complete'
+                                ? 'bg-[#e3efe7] text-[#1a3c2a] border-[#2b5941] font-bold hover:bg-[#d3e6da]'
+                                : chain.status === 'broken'
+                                ? 'bg-[#faeae8] text-[#80231c] border-[#8c2e26] font-bold hover:bg-[#f4dad6]'
+                                : 'bg-[#fffdf6] text-[#3a3126] border-[#9c8c72] hover:border-[#191714]'
+                            }`}
+                            title={chain.def.subtitle}
+                          >
+                            <span
+                              className="w-2 h-2 rounded-full shrink-0"
+                              style={{ backgroundColor: chain.status === 'complete' ? '#2b5941' : chain.def.color }}
+                            />
+                            <span>{chain.def.shortTitle}</span>
+                            <span className="font-mono-num opacity-85">
+                              {chain.consistentCount}/{chain.def.links.length}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {activeChainState && (
+                      <div className="text-[11px] text-[#2c251c] border-t border-dashed border-[#a69578] pt-1.5 flex items-start justify-between gap-3">
+                        <div>
+                          <span className="font-bold text-[#8c2e26]">{activeChainState.def.title}：</span>
+                          <span>
+                            {activeChainState.status === 'complete'
+                              ? activeChainState.def.synthesisText
+                              : activeChainState.def.subtitle}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setActiveChainId(null)}
+                          className="text-[10px] underline text-[#5c5345] hover:text-[#191714] shrink-0 cursor-pointer"
+                        >
+                          取消高亮
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Contextual Strip for Shared Clue & Same-Suspect Echoes */}
+                {graphLens === 'echo' && (
+                  <div className="bg-[#fbf4e3] border-2 border-[#8f6319] shadow-[4px_4px_0_rgba(74,48,10,0.45)] p-2 flex flex-col gap-1.5 max-w-full">
+                    {totalEchoCount === 0 ? (
+                      <span className="text-[11px] text-[#5c5345] px-1">
+                        暂未形成跨卷共证：将同一证据钉入两份案卷，或在多卷锁定同一嫌疑人即可触发共证回响。
+                      </span>
+                    ) : (
+                      <>
+                        {graphAnalysis.suspectResonances.length > 0 && (
+                          <div className="flex flex-wrap justify-end items-center gap-1.5">
+                            <span className="text-[10px] font-bold text-[#755013]">同嫌共振：</span>
+                            {graphAnalysis.suspectResonances.map((grp) => {
+                              const selected = activeSuspectEmblem === grp.emblem;
+                              return (
+                                <button
+                                  key={grp.emblem}
+                                  type="button"
+                                  onClick={() => {
+                                    playClick(560);
+                                    setActiveChainId(null);
+                                    setActiveContradictionId(null);
+                                    setActiveSuspectEmblem(selected ? null : grp.emblem);
+                                  }}
+                                  className={`px-2 py-0.5 text-[11px] border cursor-pointer whitespace-nowrap ${
+                                    selected
+                                      ? 'bg-[#8f6319] text-[#faf3e3] border-[#191714] font-bold'
+                                      : 'bg-[#fcf3dc] text-[#5c3e0d] border-[#b58735] hover:bg-[#f6e7bf]'
+                                  }`}
+                                >
+                                  {grp.label} · {grp.nodeIds.length}卷
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                        {graphAnalysis.sharedClueEchoes.length > 0 && (
+                          <div className="flex flex-wrap justify-end items-center gap-1.5">
+                            <span className="text-[10px] font-bold text-[#5c5345]">共证线索：</span>
+                            {graphAnalysis.sharedClueEchoes.slice(0, 8).map((echo) => {
+                              const active = hoveredClueId === echo.clueId;
+                              return (
+                                <button
+                                  key={echo.clueId}
+                                  type="button"
+                                  onMouseEnter={() => setHoveredClueId(echo.clueId)}
+                                  onMouseLeave={() => setHoveredClueId(null)}
+                                  onClick={() => setHoveredClueId(active ? null : echo.clueId)}
+                                  className={`px-2 py-0.5 text-[11px] border cursor-pointer whitespace-nowrap ${
+                                    active
+                                      ? 'bg-[#191511] text-[#e2be70] border-[#c59b45] font-bold'
+                                      : 'bg-[#fffdf6] text-[#2a2219] border-[#a59477] hover:border-[#8f6319]'
+                                  }`}
+                                >
+                                  {echo.clueName} · {echo.nodeIds.length}卷
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
+
+                {/* Contextual Strip for Global Logical Contradictions & Conflicts */}
+                {graphLens === 'tension' && (
+                  <div className="bg-[#faeae8] border-2 border-[#8c2e26] shadow-[4px_4px_0_rgba(128,34,26,0.45)] p-2 flex flex-col gap-1.5 max-w-full">
+                    {totalTensionCount === 0 ? (
+                      <span className="text-[11px] text-[#2b5941] font-semibold px-1">
+                        当前在板案卷之间未检测到逻辑抵牾或失效丝线。
+                      </span>
+                    ) : (
+                      <div className="flex flex-wrap justify-end gap-1.5">
+                        {graphAnalysis.contradictions.map((c) => {
+                          const selected = activeContradictionId === c.id;
+                          return (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() => {
+                                setActiveChainId(null);
+                                setActiveSuspectEmblem(null);
+                                setActiveContradictionId(selected ? null : c.id);
+                                if (!selected) {
+                                  playContradictionAlert();
+                                  focusNodePair(c.nodeA, c.nodeB);
+                                }
+                              }}
+                              className={`px-2 py-0.5 text-[11px] border cursor-pointer whitespace-nowrap inline-flex items-center gap-1 ${
+                                selected
+                                  ? 'bg-[#8c2e26] text-[#faf3e3] border-[#191714] font-bold'
+                                  : 'bg-[#fff7f5] text-[#80231c] border-[#c06a61] hover:bg-[#f5dad6]'
+                              }`}
+                            >
+                              <AlertOctagon className="w-3 h-3 shrink-0" />
+                              <span>{c.title}</span>
+                            </button>
+                          );
+                        })}
+                        {[...conflictLinks, ...staleLinks].map((l) => (
+                          <button
+                            key={l.id}
+                            type="button"
+                            onClick={() => focusRelation(l.id)}
+                            className="px-2 py-0.5 text-[11px] bg-[#fcf4df] border border-[#b58735] text-[#613f0a] hover:bg-[#f4e5bd] cursor-pointer whitespace-nowrap"
+                          >
+                            {l.title} · {relationDrafts[l.id]?.status === 'stale' ? '待重审' : '冲突'}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
               {/* Upright Taped Yarn & Pin Legend at bottom-left */}
               <div className="absolute bottom-3.5 left-4 z-20 pointer-events-none">
                 <div
@@ -1091,15 +2251,165 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                     <span>稳固拉线</span>
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    <span className="inline-block w-3.5 border-t-2 border-dashed border-[#8f6319]" />
-                    <span>派生 · 过期</span>
+                    <span className="inline-block w-3.5 border-t-2 border-dashed border-[#c59b45]" />
+                    <span>共证回响</span>
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    <span className="inline-block w-3.5 border-t-2 border-dashed border-[#8c2e26]" />
-                    <span>延申 · 冲突</span>
+                    <span className="inline-block w-3.5 border-t-2 border-dashed border-[#b02b22]" />
+                    <span>抵牾警示</span>
+                  </span>
+                  <span className="hidden sm:inline text-[#9e8e74]">|</span>
+                  <span className="hidden sm:inline text-[10px] font-mono-num text-[#5b4d3a]">
+                    滚轮/双指缩放 · 拖空白/空格+拖/中键平移 · 双击放大
                   </span>
                 </div>
               </div>
+
+              {/* Interactive Brass Survey Minimap (Bottom-Right) */}
+              {minimapOpen && visibleNodes.length > 0 && (() => {
+                const mapW = 196;
+                const mapH = 124;
+                const pad = 120;
+                let minX = Infinity;
+                let minY = Infinity;
+                let maxX = -Infinity;
+                let maxY = -Infinity;
+                visibleNodes.forEach((n) => {
+                  const p = nodePositions[n.id] ?? n.position;
+                  const w = getCardWidth(n);
+                  const h = cardHeights[n.id] ?? getDefaultCardHeight(n);
+                  minX = Math.min(minX, p.x);
+                  minY = Math.min(minY, p.y);
+                  maxX = Math.max(maxX, p.x + w);
+                  maxY = Math.max(maxY, p.y + h);
+                });
+                const vw = viewportRef.current?.clientWidth ?? 900;
+                const vh = viewportRef.current?.clientHeight ?? 600;
+                const viewLeft = -pan.x / zoom;
+                const viewTop = -pan.y / zoom;
+                const viewRight = viewLeft + vw / zoom;
+                const viewBottom = viewTop + vh / zoom;
+                minX = Math.min(minX, viewLeft) - pad;
+                minY = Math.min(minY, viewTop) - pad;
+                maxX = Math.max(maxX, viewRight) + pad;
+                maxY = Math.max(maxY, viewBottom) + pad;
+                const worldW = Math.max(800, maxX - minX);
+                const worldH = Math.max(520, maxY - minY);
+                const s = Math.min((mapW - 12) / worldW, (mapH - 12) / worldH);
+                const ox = (mapW - worldW * s) / 2;
+                const oy = (mapH - worldH * s) / 2;
+
+                const jumpFromClient = (clientX: number, clientY: number, el: HTMLElement, immediate: boolean) => {
+                  const rect = el.getBoundingClientRect();
+                  const lx = clientX - rect.left;
+                  const ly = clientY - rect.top;
+                  const wx = (lx - ox) / s + minX;
+                  const wy = (ly - oy) / s + minY;
+                  const curZ = targetCamRef.current.zoom;
+                  animateCameraTo(curZ, { x: vw / 2 - wx * curZ, y: vh / 2 - wy * curZ }, immediate);
+                };
+
+                return (
+                  <div
+                    data-interactive="true"
+                    className="hidden md:block absolute bottom-3.5 right-4 z-20 border-2 border-[#c59b45]/80 bg-[#191511]/92 shadow-[4px_5px_0_rgba(12,9,6,0.55)]"
+                  >
+                    <div className="px-2 py-0.5 bg-[#120f0c] border-b border-[#c59b45]/40 flex items-center justify-between text-[10px] font-mono-num text-[#e2be70]">
+                      <span>案卷总览导航</span>
+                      <span>{Math.round(zoom * 100)}%</span>
+                    </div>
+                    <svg
+                      width={mapW}
+                      height={mapH}
+                      className="block cursor-crosshair select-none"
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        setMinimapDragging(true);
+                        try {
+                          e.currentTarget.setPointerCapture(e.pointerId);
+                        } catch {
+                          // ignore
+                        }
+                        jumpFromClient(e.clientX, e.clientY, e.currentTarget as unknown as HTMLElement, false);
+                      }}
+                      onPointerMove={(e) => {
+                        if (!minimapDragging) return;
+                        e.stopPropagation();
+                        jumpFromClient(e.clientX, e.clientY, e.currentTarget as unknown as HTMLElement, true);
+                      }}
+                      onPointerUp={(e) => {
+                        if (!minimapDragging) return;
+                        e.stopPropagation();
+                        setMinimapDragging(false);
+                        try {
+                          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                            e.currentTarget.releasePointerCapture(e.pointerId);
+                          }
+                        } catch {
+                          // ignore
+                        }
+                      }}
+                    >
+                      {/* Link threads */}
+                      {visibleRelationLinks.map((link) => {
+                        const g = computeRelationGeometry(link.id, nodePositions, cardHeights);
+                        const st = relationDrafts[link.id]?.status;
+                        return (
+                          <line
+                            key={link.id}
+                            x1={ox + (g.startX - minX) * s}
+                            y1={oy + (g.startY - minY) * s}
+                            x2={ox + (g.endX - minX) * s}
+                            y2={oy + (g.endY - minY) * s}
+                            stroke={st === 'consistent' ? '#5ba37d' : st === 'conflict' ? '#c94c42' : '#9c8a6c'}
+                            strokeWidth={1.1}
+                            opacity={0.75}
+                          />
+                        );
+                      })}
+                      {/* Truth card rectangles */}
+                      {visibleNodes.map((n) => {
+                        const p = nodePositions[n.id] ?? n.position;
+                        const w = getCardWidth(n);
+                        const h = cardHeights[n.id] ?? getDefaultCardHeight(n);
+                        const st = truthDrafts[n.id]?.status;
+                        const fill =
+                          st === 'verified'
+                            ? '#2b5941'
+                            : st === 'error'
+                            ? '#8c2e26'
+                            : n.kind === 'sub'
+                            ? '#c59b45'
+                            : n.kind === 'extended'
+                            ? '#a34036'
+                            : '#dfd0b2';
+                        return (
+                          <rect
+                            key={n.id}
+                            x={ox + (p.x - minX) * s}
+                            y={oy + (p.y - minY) * s}
+                            width={Math.max(4, w * s)}
+                            height={Math.max(4, h * s)}
+                            fill={fill}
+                            stroke="#120f0c"
+                            strokeWidth={0.7}
+                          />
+                        );
+                      })}
+                      {/* Active camera viewport rectangle */}
+                      <rect
+                        x={ox + (viewLeft - minX) * s}
+                        y={oy + (viewTop - minY) * s}
+                        width={Math.max(8, (vw / zoom) * s)}
+                        height={Math.max(6, (vh / zoom) * s)}
+                        fill="rgba(226, 190, 112, 0.14)"
+                        stroke="#f3d48a"
+                        strokeWidth={1.4}
+                      />
+                    </svg>
+                  </div>
+                );
+              })()}
 
               {/* Empty-State Pinned Manila Folio (Crooked Backing + Crisp Foreground Text) */}
               {visibleNodes.length === 0 && (
@@ -1141,11 +2451,12 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                 </div>
               )}
 
-              {/* Transformed Infinite World Plane (NO will-change-transform so text renders razor sharp!) */}
+              {/* Transformed Infinite World Plane (GPU-assisted only while gliding so idle text stays razor sharp!) */}
               <div
                 style={{
                   transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
                   transformOrigin: '0 0',
+                  willChange: isCameraAnimating || isPanning ? 'transform' : 'auto',
                 }}
                 className="absolute top-0 left-0 w-0 h-0 overflow-visible"
               >
@@ -1215,16 +2526,25 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                     };
                     const isSelected = activeRelationId === link.id;
                     const isHovered = hoveredRelation?.id === link.id;
-                    const emphasized = isSelected || isHovered;
+                    const isInFocus = focusSets.highlightedLinks.has(link.id);
+                    const isChainLink = activeChainState?.visibleLinks.includes(link.id) ?? false;
+                    const dimmed = focusSets.hasActiveFocus && !isInFocus && !isSelected && !isHovered;
+                    const emphasized = isSelected || isHovered || isInFocus;
                     const isConsistent = relState.status === 'consistent';
 
                     let stroke = '#5e5445';
                     let strokeDasharray: string | undefined = '7 6';
-                    let strokeWidth = emphasized ? 3.8 : 2.6;
+                    let strokeWidth = emphasized ? 4.2 : 2.6;
                     let markerEnd = 'url(#arrow-unlinked)';
                     let animClass = '';
 
-                    if (relState.status === 'consistent') {
+                    if (isChainLink && activeChainState) {
+                      stroke = activeChainState.status === 'complete' ? '#2b5941' : activeChainState.def.color;
+                      strokeDasharray = isConsistent ? undefined : '10 6';
+                      strokeWidth = 5;
+                      markerEnd = activeChainState.status === 'complete' ? 'url(#arrow-consistent)' : 'url(#arrow-stale)';
+                      animClass = isConsistent ? '' : 'edge-flow-chain';
+                    } else if (relState.status === 'consistent') {
                       stroke = '#2b5941';
                       strokeDasharray = undefined;
                       strokeWidth = emphasized ? 4.8 : 3.6;
@@ -1243,13 +2563,17 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                       animClass = 'edge-flow-conflict';
                     } else if (emphasized) {
                       stroke = '#191714';
-                      strokeWidth = 3.6;
+                      strokeWidth = 3.8;
                     }
 
                     const nativeTitle = `${link.title}：${relState.feedback || link.subtitle}`;
 
                     return (
-                      <g key={link.id}>
+                      <g
+                        key={link.id}
+                        style={{ opacity: dimmed ? 0.16 : 1 }}
+                        className="transition-opacity duration-150"
+                      >
                         <title>{nativeTitle}</title>
                         <path
                           d={geom.path}
@@ -1260,13 +2584,13 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                           strokeLinecap="round"
                           transform="translate(0, 3)"
                         />
-                        {isConsistent && (
+                        {(isConsistent || isChainLink) && (
                           <path
                             d={geom.path}
                             fill="none"
-                            stroke="#2b5941"
-                            strokeOpacity={emphasized ? 0.3 : 0.18}
-                            strokeWidth={emphasized ? 12 : 8.5}
+                            stroke={isChainLink && activeChainState ? activeChainState.def.color : '#2b5941'}
+                            strokeOpacity={isChainLink ? 0.34 : emphasized ? 0.3 : 0.18}
+                            strokeWidth={isChainLink ? 14 : emphasized ? 12 : 8.5}
                             strokeLinecap="round"
                           />
                         )}
@@ -1280,24 +2604,28 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                           markerEnd={markerEnd}
                           className={`transition-colors duration-150 ${animClass}`}
                         />
-                        {isConsistent && (
+                        {(isConsistent || isChainLink) && (
                           <>
                             <path
                               d={geom.path}
                               fill="none"
-                              stroke="#a2e0bc"
+                              stroke={isChainLink ? '#f6dfb0' : '#a2e0bc'}
                               strokeWidth={emphasized ? 2.4 : 1.8}
                               strokeDasharray="10 18"
                               strokeLinecap="round"
-                              className="edge-flow-consistent"
+                              className={isChainLink ? 'edge-flow-chain' : 'edge-flow-consistent'}
                             />
                             <circle
                               r={emphasized ? 4.5 : 3.5}
                               fill="#e9f7ee"
-                              stroke="#2b5941"
+                              stroke={stroke}
                               strokeWidth="1.5"
                             >
-                              <animateMotion dur="2.6s" repeatCount="indefinite" path={geom.path} />
+                              <animateMotion
+                                dur={isChainLink ? '1.9s' : '2.6s'}
+                                repeatCount="indefinite"
+                                path={geom.path}
+                              />
                             </circle>
                           </>
                         )}
@@ -1417,7 +2745,246 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                       </g>
                     );
                   })}
+                  {/* 3. Shared Clue Echo Arcs (Shown in Echo lens OR live on clue card hover) */}
+                  {(graphLens === 'echo' || hoveredClueId !== null) &&
+                    graphAnalysis.sharedClueEchoes
+                      .filter((echo) => hoveredClueId === null || echo.clueId === hoveredClueId)
+                      .slice(0, hoveredClueId !== null ? 8 : 4)
+                      .map((echo, eIdx) => {
+                        const pairs: [TruthId, TruthId][] = [];
+                        for (let i = 0; i < echo.nodeIds.length; i += 1) {
+                          for (let j = i + 1; j < echo.nodeIds.length; j += 1) {
+                            pairs.push([echo.nodeIds[i], echo.nodeIds[j]]);
+                          }
+                        }
+                        return pairs.map(([a, b], pIdx) => {
+                          const arc = computeOverlayArc(
+                            a,
+                            b,
+                            nodePositions,
+                            cardHeights,
+                            80 + ((eIdx + pIdx) % 3) * 38
+                          );
+                          return (
+                            <g key={`echo-${echo.clueId}-${a}-${b}`}>
+                              <path
+                                d={arc.path}
+                                fill="none"
+                                stroke="#c59b45"
+                                strokeOpacity={hoveredClueId === echo.clueId ? 0.34 : 0.2}
+                                strokeWidth={hoveredClueId === echo.clueId ? 9 : 6}
+                                strokeLinecap="round"
+                              />
+                              <path
+                                d={arc.path}
+                                fill="none"
+                                stroke="#b88424"
+                                strokeWidth={hoveredClueId === echo.clueId ? 3.2 : 2.3}
+                                strokeDasharray="8 6"
+                                strokeLinecap="round"
+                                className="edge-flow-echo"
+                              />
+                              <circle cx={arc.startX} cy={arc.startY} r={4} fill="#e2be70" stroke="#4f3609" strokeWidth={1.3} />
+                              <circle cx={arc.endX} cy={arc.endY} r={4} fill="#e2be70" stroke="#4f3609" strokeWidth={1.3} />
+                            </g>
+                          );
+                        });
+                      })}
+
+                  {/* 4. Same-Suspect Resonance Arcs */}
+                  {(graphLens === 'echo' || activeSuspectEmblem !== null) &&
+                    graphAnalysis.suspectResonances
+                      .filter(
+                        (grp) =>
+                          activeSuspectEmblem === null || grp.emblem === activeSuspectEmblem
+                      )
+                      .map((grp, gIdx) => {
+                        const pairs: [TruthId, TruthId][] = [];
+                        for (let i = 0; i < grp.nodeIds.length - 1; i += 1) {
+                          pairs.push([grp.nodeIds[i], grp.nodeIds[i + 1]]);
+                        }
+                        return pairs.map(([a, b], pIdx) => {
+                          const arc = computeOverlayArc(
+                            a,
+                            b,
+                            nodePositions,
+                            cardHeights,
+                            115 + ((gIdx + pIdx) % 2) * 44
+                          );
+                          return (
+                            <g key={`res-${grp.emblem}-${a}-${b}`}>
+                              <path
+                                d={arc.path}
+                                fill="none"
+                                stroke="#8f6319"
+                                strokeOpacity={0.22}
+                                strokeWidth={10}
+                                strokeLinecap="round"
+                              />
+                              <path
+                                d={arc.path}
+                                fill="none"
+                                stroke="#6e4a10"
+                                strokeWidth={2.8}
+                                strokeDasharray="11 5 3 5"
+                                className="edge-flow-echo"
+                              />
+                            </g>
+                          );
+                        });
+                      })}
+
+                  {/* 5. Global Cross-Dossier Contradiction Warning Arcs */}
+                  {graphAnalysis.contradictions
+                    .filter(
+                      (c) =>
+                        graphLens === 'tension' ||
+                        activeContradictionId === c.id ||
+                        graphLens === 'all'
+                    )
+                    .map((c, cIdx) => {
+                      const selected = activeContradictionId === c.id;
+                      const arc = computeOverlayArc(
+                        c.nodeA,
+                        c.nodeB,
+                        nodePositions,
+                        cardHeights,
+                        92 + (cIdx % 3) * 34
+                      );
+                      return (
+                        <g
+                          key={`contradict-${c.id}`}
+                          style={{
+                            opacity:
+                              activeContradictionId && !selected
+                                ? 0.2
+                                : graphLens === 'tension' || selected
+                                ? 1
+                                : 0.72,
+                          }}
+                        >
+                          <path
+                            d={arc.path}
+                            fill="none"
+                            stroke="#8c2e26"
+                            strokeOpacity={selected ? 0.36 : 0.2}
+                            strokeWidth={selected ? 11 : 7}
+                            strokeLinecap="round"
+                          />
+                          <path
+                            d={arc.path}
+                            fill="none"
+                            stroke="#b32d22"
+                            strokeWidth={selected ? 3.8 : 2.6}
+                            strokeDasharray="8 5"
+                            strokeLinecap="round"
+                            className="edge-flow-contradict"
+                          />
+                          <circle cx={arc.startX} cy={arc.startY} r={5} fill="#b32d22" stroke="#faf3e3" strokeWidth={1.5} />
+                          <circle cx={arc.endX} cy={arc.endY} r={5} fill="#b32d22" stroke="#faf3e3" strokeWidth={1.5} />
+                        </g>
+                      );
+                    })}
                 </svg>
+
+                {/* Upright Engraved Suspect Resonance Monogram Medallions */}
+                {(graphLens === 'echo' || activeSuspectEmblem !== null) &&
+                  graphAnalysis.suspectResonances
+                    .filter(
+                      (grp) =>
+                        activeSuspectEmblem === null || grp.emblem === activeSuspectEmblem
+                    )
+                    .map((grp, gIdx) => {
+                      const pairs: [TruthId, TruthId][] = [];
+                      for (let i = 0; i < grp.nodeIds.length - 1; i += 1) {
+                        pairs.push([grp.nodeIds[i], grp.nodeIds[i + 1]]);
+                      }
+                      return pairs.map(([a, b], pIdx) => {
+                        const arc = computeOverlayArc(
+                          a,
+                          b,
+                          nodePositions,
+                          cardHeights,
+                          115 + ((gIdx + pIdx) % 2) * 44
+                        );
+                        return (
+                          <button
+                            key={`res-badge-${grp.emblem}-${a}-${b}`}
+                            type="button"
+                            data-interactive="true"
+                            onClick={() => {
+                              playClick(560);
+                              setActiveChainId(null);
+                              setActiveContradictionId(null);
+                              setActiveSuspectEmblem(
+                                activeSuspectEmblem === grp.emblem ? null : grp.emblem
+                              );
+                            }}
+                            style={{
+                              left: arc.midX,
+                              top: arc.midY,
+                              transform: 'translate(-50%, -50%)',
+                            }}
+                            className="absolute z-20 flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 bg-[#fcf3dc] border border-[#8f6319] text-[#5c3e0d] shadow-[2px_2px_0_rgba(74,48,10,0.45)] text-[11px] font-bold whitespace-nowrap cursor-pointer hover:scale-105 transition-transform"
+                            title={`同嫌共振：${grp.label} 同时出现在 ${grp.nodeIds.length} 份已核验案卷中`}
+                          >
+                            <span className="w-4 h-4 rounded-full bg-[#8f6319] text-[#faf3e3] inline-flex items-center justify-center text-[10px]">
+                              {grp.label.slice(0, 1)}
+                            </span>
+                            <span>{grp.label}</span>
+                          </button>
+                        );
+                      });
+                    })}
+
+                {/* Upright Clickable Contradiction Warning Tags */}
+                {graphAnalysis.contradictions
+                  .filter(
+                    (c) =>
+                      graphLens === 'tension' ||
+                      activeContradictionId === c.id ||
+                      graphLens === 'all'
+                  )
+                  .map((c, cIdx) => {
+                    const selected = activeContradictionId === c.id;
+                    const arc = computeOverlayArc(
+                      c.nodeA,
+                      c.nodeB,
+                      nodePositions,
+                      cardHeights,
+                      92 + (cIdx % 3) * 34
+                    );
+                    return (
+                      <button
+                        key={`contradict-tag-${c.id}`}
+                        type="button"
+                        data-interactive="true"
+                        onClick={() => {
+                          setActiveChainId(null);
+                          setActiveSuspectEmblem(null);
+                          setActiveContradictionId(selected ? null : c.id);
+                          if (!selected) {
+                            playContradictionAlert();
+                            focusNodePair(c.nodeA, c.nodeB);
+                          }
+                        }}
+                        style={{
+                          left: arc.midX,
+                          top: arc.midY,
+                          transform: 'translate(-50%, -50%)',
+                        }}
+                        className={`absolute z-20 px-2.5 py-0.5 border text-[11px] font-bold whitespace-nowrap inline-flex items-center gap-1 cursor-pointer transition-transform hover:scale-105 ${
+                          selected
+                            ? 'bg-[#8c2e26] text-[#faf3e3] border-[#191714] shadow-[3px_3px_0_#191714]'
+                            : 'bg-[#fff2ef] text-[#8c2e26] border-[#b32d22] shadow-[2px_2px_0_rgba(128,34,26,0.5)]'
+                        }`}
+                        title={`${c.title}：${c.detail}`}
+                      >
+                        <AlertOctagon className="w-3 h-3 shrink-0" />
+                        <span>抵牾 · {c.title}</span>
+                      </button>
+                    );
+                  })}
 
                 {/* Expansion Lineage Pinned Ribbon Slips (Upright crisp text) */}
                 {[...unlockedSubNodes, ...unlockedExtendedNodes].map((childNode) => {
@@ -1474,6 +3041,12 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                     feedback: '',
                   };
                   const isSelected = activeRelationId === link.id;
+                  const isInFocus = focusSets.highlightedLinks.has(link.id);
+                  const isClueMatch =
+                    hoveredClueId !== null && relState.bridgeClueId === hoveredClueId;
+                  const isChainLink = activeChainState?.visibleLinks.includes(link.id) ?? false;
+                  const tagDimmed =
+                    focusSets.hasActiveFocus && !isInFocus && !isSelected && !isClueMatch;
 
                   const statusLabel =
                     relState.status === 'consistent' && relState.relationType
@@ -1506,8 +3079,9 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                         left: geom.midX,
                         top: geom.midY,
                         transform: 'translate(-50%, -50%)',
+                        opacity: tagDimmed ? 0.22 : 1,
                       }}
-                      className={`string-tag-clip absolute z-10 pl-6 pr-3 py-1.5 border text-left transition-transform cursor-pointer max-w-[232px] ${
+                      className={`string-tag-clip absolute z-10 pl-6 pr-3 py-1.5 border text-left transition-all cursor-pointer max-w-[232px] ${
                         relState.status === 'consistent'
                           ? 'bg-[#ebf3ed] border-[#2b5941] text-[#1a3c2a] hover:scale-105'
                           : relState.status === 'stale'
@@ -1515,7 +3089,9 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                           : relState.status === 'conflict'
                           ? 'bg-[#faeae8] border-[#8c2e26] text-[#80231c] hover:scale-105'
                           : 'bg-[#faf2df] border-[#5e5240] text-[#191714] hover:scale-105'
-                      } ${isSelected ? 'ring-2 ring-[#8c2e26] scale-105' : ''}`}
+                      } ${isSelected ? 'ring-2 ring-[#8c2e26] scale-105' : ''} ${
+                        isChainLink ? 'ring-2 ring-[#c59b45] scale-105 z-20' : ''
+                      } ${isClueMatch ? 'slot-spotlight z-20 scale-105' : ''}`}
                     >
                       {/* Brass Eyelet Ring on Notched Left Tip */}
                       <span
@@ -1606,6 +3182,12 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                       }`;
 
                   const underlayTilt = nodeIdx % 2 === 0 ? '-rotate-[1.3deg]' : 'rotate-[1.2deg]';
+                  const isNodeHighlighted = focusSets.highlightedNodes.has(node.id);
+                  const isNodeDimmed = focusSets.hasActiveFocus && !isNodeHighlighted && !isBeingDragged && !pickerOpen;
+                  const isChainNode = activeChainState?.unlockedNodes.includes(node.id) ?? false;
+                  const isContradictionNode =
+                    activeContradiction !== null &&
+                    (activeContradiction.nodeA === node.id || activeContradiction.nodeB === node.id);
 
                   return (
                     <article
@@ -1614,13 +3196,22 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                         cardRefs.current[node.id] = el;
                       }}
                       data-interactive="true"
+                      onMouseEnter={() => {
+                        if (!draggingNodeId) setHoveredNodeId(node.id);
+                      }}
+                      onMouseLeave={() => {
+                        setHoveredNodeId((prev) => (prev === node.id ? null : prev));
+                      }}
                       style={{
                         left: pos.x,
                         top: pos.y,
                         width,
+                        opacity: isNodeDimmed ? 0.45 : 1,
                       }}
-                      className={`absolute flex flex-col ${
-                        pickerOpen || isBeingDragged ? 'z-30' : 'z-10'
+                      className={`absolute flex flex-col transition-opacity duration-150 ${
+                        pickerOpen || isBeingDragged || isChainNode || isContradictionNode
+                          ? 'z-30'
+                          : 'z-10'
                       }`}
                     >
                       {/* Tilted Manila Backing Sheet Underneath (Gives Hand-Pinned Collage Silhouette Without Blurring Text!) */}
@@ -1636,7 +3227,11 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                       />
 
                       {/* Foreground Crisp Folio Sheet (Strictly 0deg so every character is razor sharp!) */}
-                      <div className={`relative flex flex-col ${cardShellClass}`}>
+                      <div
+                        className={`relative flex flex-col ${cardShellClass} ${
+                          isChainNode ? 'node-chain-highlight' : ''
+                        } ${isContradictionNode ? 'ring-3 ring-[#b32d22]' : ''}`}
+                      >
                         {/* Pushpin + Paperclip / Masking Tape */}
                         <span
                           aria-hidden="true"
@@ -1699,6 +3294,39 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
 
                         {/* Folio Body on Ruled Notebook Paper */}
                         <div className="pl-10 pr-3.5 py-3 flex-1 flex flex-col gap-3 relative">
+                          {/* Outcome Card Computed Faction Classification Stamp */}
+                          {(() => {
+                            const outcomeFaction = computeOutcomeCardFaction(draft.clueSlots);
+                            const singleVis =
+                              outcomeFaction.factions.length === 1
+                                ? FACTION_VISUALS[outcomeFaction.factions[0]]
+                                : null;
+                            return (
+                              <div
+                                className="flex flex-wrap items-center justify-between gap-1.5 pb-1.5 border-b border-dashed border-[#b6a78b]"
+                                title={outcomeFaction.reason}
+                              >
+                                <span
+                                  className={`px-1.5 py-0.5 text-[10px] font-bold border inline-flex items-center gap-1 ${
+                                    outcomeFaction.kind === 'none'
+                                      ? 'bg-[#e6decb] text-[#5c5345] border-[#a3967f]'
+                                      : outcomeFaction.kind === 'single' && singleVis
+                                      ? singleVis.badgeClass
+                                      : 'bg-[#2a231c] text-[#f4d88c] border-[#8a5d14]'
+                                  }`}
+                                >
+                                  <span>
+                                    {isVerified ? '结局卡归属：' : '当前阵营倾向：'}
+                                    {outcomeFaction.label}
+                                  </span>
+                                </span>
+                                <span className="text-[10px] font-mono-num text-[#5c5345]">
+                                  秩{outcomeFaction.totals.order} · 创{outcomeFaction.totals.innovation} · 经{outcomeFaction.totals.economy} · 疑{outcomeFaction.totals.doubt}
+                                </span>
+                              </div>
+                            );
+                          })()}
+
                           {/* Target / Identity Row: Silver-Gelatin Portrait with Corner Mounts + Ledger Line */}
                           <div className="relative">
                             <div className="text-[11px] text-[#5c5345] mb-1 flex items-baseline justify-between gap-2">
@@ -1829,13 +3457,16 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                                     e.preventDefault();
                                     const cid = Number(e.dataTransfer.getData('text/clue-id'));
                                     if (!Number.isNaN(cid) && collectedClues.has(cid)) {
+                                      playPinSnap();
                                       onAssignClueSlot(node.id, slotIdx, cid);
                                       setDraggingClueId(null);
                                       setArmedSlot(null);
                                     }
                                   }}
                                   className={`flex items-center justify-between gap-2 px-2 py-1.5 border-b text-xs transition-colors ${
-                                    isArmed
+                                    hoveredClueId !== null && assignedId === hoveredClueId
+                                      ? 'slot-spotlight border-b-2 text-[#191714]'
+                                      : isArmed
                                       ? 'bg-[#fae6e3] border-b-2 border-[#8c2e26]'
                                       : isCrossExpansionSlot && isVerified
                                       ? 'bg-[#fbf1d9]/90 border-b-2 border-dashed border-[#8f6319] text-[#4c340b]'
@@ -1881,11 +3512,23 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                                     </div>
                                     <div className="truncate font-medium">
                                       {clue ? (
-                                        <span className="text-[#191714]">
-                                          {clue.name}{' '}
-                                          <span className="text-[11px] text-[#5c5345] font-normal">
-                                            · {clue.category}
-                                          </span>
+                                        <span className="text-[#191714] inline-flex items-center gap-1.5 max-w-full">
+                                          <span className="truncate">{clue.name}</span>
+                                          {(() => {
+                                            const fi = formatClueFactionLabel(clue);
+                                            const fv = fi.primaryFaction ? FACTION_VISUALS[fi.primaryFaction] : null;
+                                            return (
+                                              <span
+                                                className={`px-1 py-0 text-[9px] font-mono-num font-bold border shrink-0 leading-tight ${
+                                                  fv
+                                                    ? fv.badgeClass
+                                                    : 'bg-[#e3dac7] text-[#615748] border-[#9e927c]'
+                                                }`}
+                                              >
+                                                {fi.label}
+                                              </span>
+                                            );
+                                          })()}
                                         </span>
                                       ) : isArmed ? (
                                         <span className="text-[#8c2e26] font-bold">
@@ -2024,7 +3667,12 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
               {hoveredRelation && (() => {
                 const link = visibleRelationLinks.find((l) => l.id === hoveredRelation.id);
                 if (!link) return null;
-                const relState = relationDrafts[link.id];
+                const relState: RelationDraftState = relationDrafts[link.id] ?? {
+                  relationType: null,
+                  bridgeClueId: null,
+                  status: 'unlinked',
+                  feedback: '',
+                };
                 const fromDef = TRUTH_MAP[link.from];
                 const toDef = TRUTH_MAP[link.to];
                 const bridgeName =
@@ -2090,6 +3738,50 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
 
             {/* Right Panel: Ruled Case-Link Slip + Staggered 3x5 Clue Index Drawer */}
             <aside className="w-full lg:w-[375px] xl:w-[400px] shrink-0 bg-[#dfd2b7] border-t-2 lg:border-t-0 lg:border-l-2 border-[#271d14] flex flex-col min-h-0">
+              {/* Active Contradiction Memo Sheet */}
+              {activeContradiction && (
+                <section className="shrink-0 border-b-2 border-[#8c2e26] bg-[#faeae8] px-3.5 py-3 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="text-[11px] font-mono-num text-[#8c2e26] font-bold flex items-center gap-1">
+                        <AlertOctagon className="w-3.5 h-3.5 shrink-0" />
+                        <span>跨卷逻辑抵牾备忘</span>
+                      </div>
+                      <h3 className="text-sm font-display font-bold text-[#611812] mt-0.5">
+                        {activeContradiction.title}
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveContradictionId(null)}
+                      className="p-1 text-[#8c2e26] hover:text-[#191714] cursor-pointer"
+                      aria-label="关闭抵牾备忘"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-[#4f1d19]">
+                    {activeContradiction.detail}
+                  </p>
+                  <p className="text-[11px] leading-relaxed text-[#6b4610] bg-[#fcf4df] border border-[#c59b45] px-2 py-1">
+                    <strong>排查建议：</strong>
+                    {activeContradiction.suggestion}
+                  </p>
+                  <div className="flex items-center gap-1.5">
+                    {[activeContradiction.nodeA, activeContradiction.nodeB].map((tid) => (
+                      <button
+                        key={tid}
+                        type="button"
+                        onClick={() => focusTruth(tid)}
+                        className="flex-1 min-w-0 px-2 py-1 text-[11px] font-bold bg-[#fff7f5] border border-[#b32d22] text-[#7a1e17] hover:bg-[#f4dad6] truncate cursor-pointer"
+                      >
+                        定位：{TRUTH_MAP[tid].caseCode}
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
+
               {/* Active Relationship Liaison Sheet (Ruled Memo Pad + Brass Paperclip) */}
               {activeRelationDef && activeRelationDraft && (
                 <section className="shrink-0 border-b-2 border-[#271d14] notebook-ruled pl-10 pr-3.5 py-3 space-y-2.5 relative shadow-[inset_0_-3px_8px_rgba(40,28,12,0.08)]">
@@ -2104,6 +3796,34 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                         {activeRelationDef.title}
                       </h3>
                       <p className="text-[11px] text-[#5c5345]">{activeRelationDef.subtitle}</p>
+                      {/* Belonging Conspiracy Chain Jump Chips */}
+                      {(() => {
+                        const memberChains = graphAnalysis.chains.filter((c) =>
+                          c.def.links.includes(activeRelationDef.id)
+                        );
+                        if (memberChains.length === 0) return null;
+                        return (
+                          <div className="flex flex-wrap items-center gap-1 mt-1">
+                            {memberChains.map((mc) => (
+                              <button
+                                key={mc.def.id}
+                                type="button"
+                                onClick={() => {
+                                  setGraphLens('chains');
+                                  focusChain(mc.def.id);
+                                }}
+                                className="px-1.5 py-0.5 text-[10px] font-bold border border-[#b59c72] bg-[#f6ecd2] text-[#543c14] hover:border-[#8c2e26] cursor-pointer whitespace-nowrap inline-flex items-center gap-1"
+                              >
+                                <span
+                                  className="w-1.5 h-1.5 rounded-full"
+                                  style={{ backgroundColor: mc.def.color }}
+                                />
+                                <span>{mc.def.shortTitle}链 {mc.consistentCount}/{mc.def.links.length}</span>
+                              </button>
+                            ))}
+                          </div>
+                        );
+                      })()}
                     </div>
                     <button
                       type="button"
@@ -2257,6 +3977,43 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                         </button>
                       )}
                     </div>
+                    {/* Quick One-Click Collected Recommended Bridge Clue Chips */}
+                    {(() => {
+                      const recOwned = activeRelationDef.recommendedBridges.filter((cid) =>
+                        collectedClues.has(cid)
+                      );
+                      if (recOwned.length === 0) return null;
+                      return (
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                          <span className="text-[10px] text-[#6a5c46] shrink-0">快捷挂接：</span>
+                          {recOwned.slice(0, 6).map((cid) => {
+                            const clue = CLUE_MAP[cid];
+                            if (!clue) return null;
+                            const chosen = activeRelationDraft.bridgeClueId === cid;
+                            return (
+                              <button
+                                key={cid}
+                                type="button"
+                                onMouseEnter={() => setHoveredClueId(cid)}
+                                onMouseLeave={() => setHoveredClueId(null)}
+                                onClick={() => {
+                                  playClick(540);
+                                  onUpdateRelation(activeRelationDef.id, { bridgeClueId: cid });
+                                  setArmedSlot(null);
+                                }}
+                                className={`px-1.5 py-0.5 text-[10px] border cursor-pointer whitespace-nowrap transition-colors ${
+                                  chosen
+                                    ? 'bg-[#2b5941] text-[#ecfaf1] border-[#173626] font-bold'
+                                    : 'bg-[#fffdf6] text-[#2a2219] border-[#a69578] hover:border-[#8c2e26] hover:bg-[#f4e9cf]'
+                                }`}
+                              >
+                                {clue.name}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {activeRelationDraft.feedback && (
@@ -2360,6 +4117,8 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                         />
                         <div
                           draggable
+                          onMouseEnter={() => setHoveredClueId(clue.id)}
+                          onMouseLeave={() => setHoveredClueId((prev) => (prev === clue.id ? null : prev))}
                           onDragStart={(e) => {
                             e.dataTransfer.setData('text/clue-id', String(clue.id));
                             setDraggingClueId(clue.id);
@@ -2367,7 +4126,9 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                           onDragEnd={() => setDraggingClueId(null)}
                           onClick={() => handleCluePickFromDrawer(clue.id)}
                           className={`relative evidence-index-card px-3 pt-1.5 pb-2.5 border transition-transform ${
-                            armedSlot
+                            hoveredClueId === clue.id
+                              ? 'border-[#8f6319] shadow-[3px_3px_0_#8f6319] -translate-y-0.5'
+                              : armedSlot
                               ? 'border-[#8c2e26] shadow-[3px_3px_0_#8c2e26] cursor-pointer hover:-translate-y-0.5'
                               : 'border-[#8d7d63] shadow-[2px_3px_0_rgba(40,30,16,0.28)] hover:border-[#191714] cursor-grab active:cursor-grabbing'
                           }`}
@@ -2376,13 +4137,30 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                             aria-hidden="true"
                             className="pushpin-head w-2 h-2 rounded-full absolute -top-1 right-2"
                           />
-                          <div className="flex items-baseline justify-between gap-2 pb-1">
+                          <div className="flex items-center justify-between gap-2 pb-1">
                             <span className="text-xs font-bold text-[#191714] truncate">
                               {clue.name}
                             </span>
-                            <span className="text-[11px] text-[#6d5d48] shrink-0">
-                              {clue.category} · {clue.source}
-                            </span>
+                            <div className="flex items-center gap-1 shrink-0">
+                              {(() => {
+                                const fi = formatClueFactionLabel(clue);
+                                const fv = fi.primaryFaction ? FACTION_VISUALS[fi.primaryFaction] : null;
+                                return (
+                                  <span
+                                    className={`px-1 py-0 text-[9px] font-mono-num font-bold border leading-tight ${
+                                      fv
+                                        ? fv.badgeClass
+                                        : 'bg-[#dfd6c3] text-[#595042] border-[#998d76]'
+                                    }`}
+                                  >
+                                    {fi.label}
+                                  </span>
+                                );
+                              })()}
+                              <span className="text-[10px] text-[#6d5d48]">
+                                {clue.category}
+                              </span>
+                            </div>
                           </div>
                           <p className="text-[11px] text-[#362f26] leading-[22px] mt-1">
                             {clue.summary}
@@ -2440,16 +4218,27 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                 {conflictLinks.length > 0 && (
                   <span className="text-[#ef8e85] font-bold">/ 冲突 {conflictLinks.length}</span>
                 )}
+                <span aria-hidden="true">/</span>
+                <span className="text-[#e2be70]">共证 {totalEchoCount}</span>
+                {graphAnalysis.contradictions.length > 0 && (
+                  <span className="text-[#f09d97] font-bold">
+                    / 抵牾 {graphAnalysis.contradictions.length}
+                  </span>
+                )}
+                <span aria-hidden="true">/</span>
+                <span className="text-[#95d6af]">
+                  闭环链 {completedChainCount}/{CONSPIRACY_CHAINS.length}
+                </span>
               </div>
             </div>
 
             <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center lg:justify-end gap-x-4 gap-y-1">
-              <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+              <div className="flex items-center gap-1.5 overflow-x-auto max-w-full pb-0.5 min-w-0">
                 <span className="text-[11px] font-bold text-[#95d6af] whitespace-nowrap shrink-0">
                   已稳固：
                 </span>
                 {consistentLinks.length === 0 ? (
-                  <span className="text-[11px] text-[#9b8d77]">尚无闭环红线</span>
+                  <span className="text-[11px] text-[#9b8d77] whitespace-nowrap">尚无闭环红线</span>
                 ) : (
                   consistentLinks.map((link) => {
                     const relType = relationDrafts[link.id]?.relationType;

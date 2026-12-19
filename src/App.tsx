@@ -9,6 +9,7 @@ import {
 import {
   CLUES,
   CLUE_MAP,
+  CONSPIRACY_CHAINS,
   CORE_TRUTH_NODES,
   RELATION_LINKS,
   TRUTH_MAP,
@@ -37,6 +38,10 @@ import {
   type MapId,
   type TraitId,
 } from './data/crpgWorld';
+import {
+  AcquisitionAlertBanner,
+  type AcquisitionAlertItem,
+} from './components/AcquisitionAlertBanner';
 import { AudioSettingsModal } from './components/AudioSettingsModal';
 import { CanvasIsoWorld } from './components/CanvasIsoWorld';
 import { ChroniclePanel, type ChronicleEntry } from './components/ChroniclePanel';
@@ -99,7 +104,6 @@ import {
 } from './engine/worldEchoEngine';
 import {
   CharacterModal,
-  ClueShopModal,
   DictionaryModal,
   EndingScreen,
   SaveLoadModal,
@@ -107,18 +111,42 @@ import {
   TasksModal,
 } from './components/Modals';
 import {
+  ClueMerchantModal,
+  type GambleHistoryEntry,
+  type InvestmentLogEntry,
+} from './components/ClueMerchantModal';
+import {
+  EMPTY_DEBUG_TIER_OVERRIDES,
+  INVESTMENT_MAP,
+  evaluateTruthBonds,
+  rollInvestmentDividend,
+  type BondTierIndex,
+  type DebugTierOverride,
+  type DebugTierOverrideMap,
+} from './data/truthBond';
+import type { FactionId } from './data/gameData';
+import {
   getAudioSettings,
+  playBranchSpawned,
+  playChainComplete,
   playClick,
+  playClueAcquired,
+  playCoinChink,
   playDiceRoll,
+  playDistrictGate,
   playErrorTone,
   playFogbellChime,
   playPaperRustle,
+  playSealEnding,
   playStampVerify,
+  playTruthUnlocked,
   resetAudioSettings,
   setAmbienceEnabled,
+  setSceneMusicContext,
   updateAmbienceWeather,
   updateAudioSettings,
   type AudioSettings,
+  type BgmTrackId,
 } from './utils/sound';
 
 // Hydrate any saved custom JSON content config before initial drafts/state are created
@@ -137,6 +165,60 @@ type ActiveWindow =
   | 'sewer-puzzle'
   | 'config-studio'
   | 'audio-settings';
+
+const BOND_ECONOMY_STORAGE_KEY = 'fogbell_bond_economy_v2';
+
+function normalizeTierOverride(val: unknown): DebugTierOverride {
+  if (val === 0 || val === 1 || val === 2 || val === 3 || val === 4 || val === 5) return val;
+  return null;
+}
+
+interface PersistedBondEconomy {
+  debugTierOverrides: DebugTierOverrideMap;
+  merchantBuyCount: number;
+  investments: { bar: boolean; store: boolean };
+  gambleHistory: GambleHistoryEntry[];
+  investmentLogs: InvestmentLogEntry[];
+}
+
+function readPersistedBondEconomy(): PersistedBondEconomy {
+  try {
+    const raw = window.localStorage.getItem(BOND_ECONOMY_STORAGE_KEY);
+    if (!raw) {
+      return {
+        debugTierOverrides: { ...EMPTY_DEBUG_TIER_OVERRIDES },
+        merchantBuyCount: 0,
+        investments: { bar: false, store: false },
+        gambleHistory: [],
+        investmentLogs: [],
+      };
+    }
+    const parsed = JSON.parse(raw) as Partial<PersistedBondEconomy>;
+    return {
+      debugTierOverrides: {
+        order: normalizeTierOverride(parsed.debugTierOverrides?.order),
+        innovation: normalizeTierOverride(parsed.debugTierOverrides?.innovation),
+        economy: normalizeTierOverride(parsed.debugTierOverrides?.economy),
+        doubt: normalizeTierOverride(parsed.debugTierOverrides?.doubt),
+      },
+      merchantBuyCount: Math.max(0, Number(parsed.merchantBuyCount ?? 0) || 0),
+      investments: {
+        bar: Boolean(parsed.investments?.bar),
+        store: Boolean(parsed.investments?.store),
+      },
+      gambleHistory: Array.isArray(parsed.gambleHistory) ? parsed.gambleHistory.slice(0, 12) : [],
+      investmentLogs: Array.isArray(parsed.investmentLogs) ? parsed.investmentLogs.slice(0, 12) : [],
+    };
+  } catch {
+    return {
+      debugTierOverrides: { ...EMPTY_DEBUG_TIER_OVERRIDES },
+      merchantBuyCount: 0,
+      investments: { bar: false, store: false },
+      gambleHistory: [],
+      investmentLogs: [],
+    };
+  }
+}
 
 function createInitialTruthDrafts(): Record<TruthId, TruthDraftState> {
   const rec = {} as Record<TruthId, TruthDraftState>;
@@ -236,6 +318,7 @@ export default function App() {
   const [activeWindow, setActiveWindow] = useState<ActiveWindow>(null);
   const [inspectDossierId, setInspectDossierId] = useState<string | null>(null);
   const [noticeText, setNoticeText] = useState('');
+  const [acquisitionAlerts, setAcquisitionAlerts] = useState<AcquisitionAlertItem[]>([]);
   const [sealedEnding, setSealedEnding] = useState<SynthesizedEnding | null>(null);
   const [audioSettings, setAudioSettings] = useState<AudioSettings>(() => getAudioSettings());
   const audioMuted = audioSettings.muted;
@@ -243,7 +326,105 @@ export default function App() {
     readAllSaveSlots()
   );
   const [contentVersion, setContentVersion] = useState(0);
+  const [bondEconomyInit] = useState<PersistedBondEconomy>(() => readPersistedBondEconomy());
+  const [debugTierOverrides, setDebugTierOverrides] = useState<DebugTierOverrideMap>(
+    bondEconomyInit.debugTierOverrides
+  );
+  const [merchantBuyCount, setMerchantBuyCount] = useState<number>(bondEconomyInit.merchantBuyCount);
+  const [investments, setInvestments] = useState<{ bar: boolean; store: boolean }>(
+    bondEconomyInit.investments
+  );
+  const [gambleHistory, setGambleHistory] = useState<GambleHistoryEntry[]>(
+    bondEconomyInit.gambleHistory
+  );
+  const [investmentLogs, setInvestmentLogs] = useState<InvestmentLogEntry[]>(
+    bondEconomyInit.investmentLogs
+  );
   const noticeTimerRef = useRef<number | null>(null);
+  const alertSeqRef = useRef(0);
+  const alertTimersRef = useRef<Record<string, number>>({});
+
+  useEffect(() => {
+    try {
+      const payload: PersistedBondEconomy = {
+        debugTierOverrides,
+        merchantBuyCount,
+        investments,
+        gambleHistory: gambleHistory.slice(0, 12),
+        investmentLogs: investmentLogs.slice(0, 12),
+      };
+      window.localStorage.setItem(BOND_ECONOMY_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [debugTierOverrides, merchantBuyCount, investments, gambleHistory, investmentLogs]);
+
+  const dismissAcquisitionAlert = useCallback((id: string) => {
+    const t = alertTimersRef.current[id];
+    if (t) {
+      window.clearTimeout(t);
+      delete alertTimersRef.current[id];
+    }
+    setAcquisitionAlerts((prev) => prev.filter((a) => a.id !== id));
+  }, []);
+
+  const pushAcquisitionAlert = useCallback(
+    (item: Omit<AcquisitionAlertItem, 'id'>) => {
+      alertSeqRef.current += 1;
+      const id = `acq_${Date.now()}_${alertSeqRef.current}`;
+      const full: AcquisitionAlertItem = { ...item, id };
+      setAcquisitionAlerts((prev) => {
+        const next = [...prev.slice(-2), full];
+        return next;
+      });
+      const timer = window.setTimeout(() => {
+        dismissAcquisitionAlert(id);
+      }, item.durationMs);
+      alertTimersRef.current[id] = timer;
+    },
+    [dismissAcquisitionAlert]
+  );
+
+  // Automatic 1940s noir BGM context switching based on Title / Truth Board / District / Ending
+  useEffect(() => {
+    if (sealedEnding) {
+      setSceneMusicContext('ending_seal');
+      return;
+    }
+    if (!started) {
+      setSceneMusicContext('rainy_title');
+      return;
+    }
+    if (activeWindow === 'canvas') {
+      setSceneMusicContext('truth_web');
+      return;
+    }
+    const mapTrack: Record<MapId, BgmTrackId> = {
+      yard: 'yard_dusk',
+      cellar: 'cellar_debate',
+      park: 'park_mist',
+      harbor: 'harbor_smuggler',
+    };
+    setSceneMusicContext(mapTrack[currentMap] ?? 'yard_dusk');
+  }, [started, sealedEnding, activeWindow, currentMap]);
+
+  const bondSummary = useMemo(
+    () => evaluateTruthBonds(truthDrafts, unlockedTruths, debugTierOverrides),
+    [truthDrafts, unlockedTruths, debugTierOverrides]
+  );
+
+  const pinnedClueIds = useMemo(() => {
+    const ids = new Set<number>();
+    Object.values(truthDrafts).forEach((d) => {
+      d.clueSlots.forEach((cid) => {
+        if (cid !== null) ids.add(cid);
+      });
+    });
+    Object.values(relationDrafts).forEach((r) => {
+      if (r.bridgeClueId !== null) ids.add(r.bridgeClueId);
+    });
+    return ids;
+  }, [truthDrafts, relationDrafts]);
 
   const traitSummary = useMemo(
     () => computeEffectiveTraits(traits, equippedGear, activeThoughts),
@@ -262,12 +443,61 @@ export default function App() {
   const showNotice = useCallback((msg: string) => {
     setNoticeText(msg);
     if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
-    noticeTimerRef.current = window.setTimeout(() => setNoticeText(''), 3000);
+    noticeTimerRef.current = window.setTimeout(() => setNoticeText(''), 3200);
   }, []);
 
   const appendChronicle = useCallback((...entries: Omit<ChronicleEntry, 'id'>[]) => {
     setChronicle((prev) => [...prev.slice(-48), ...entries.map(makeEntry)]);
   }, []);
+
+  const settleInvestmentCycle = useCallback(
+    (sourceLabel = '周期分红结算') => {
+      if (!bondSummary.hasEconomyT5) return;
+      if (!investments.bar && !investments.store) return;
+
+      const barDelta = investments.bar ? rollInvestmentDividend(INVESTMENT_MAP.bar) : undefined;
+      const storeDelta = investments.store ? rollInvestmentDividend(INVESTMENT_MAP.store) : undefined;
+      const totalDelta = (barDelta ?? 0) + (storeDelta ?? 0);
+
+      setCoins((c) => Math.max(0, c + totalDelta));
+      const parts: string[] = [];
+      if (barDelta !== undefined) parts.push(`酒吧 ${barDelta >= 0 ? `+${barDelta}` : barDelta}`);
+      if (storeDelta !== undefined) parts.push(`便利店 ${storeDelta >= 0 ? `+${storeDelta}` : storeDelta}`);
+      const detail = `${sourceLabel}（${parts.join(' / ')}）`;
+
+      setInvestmentLogs((prev) => [
+        {
+          id: `inv_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          label: detail,
+          barDelta,
+          storeDelta,
+          totalDelta,
+        },
+        ...prev.slice(0, 11),
+      ]);
+
+      if (totalDelta >= 0) {
+        playCoinChink();
+      } else {
+        playErrorTone();
+      }
+
+      pushAcquisitionAlert({
+        kind: totalDelta >= 0 ? 'clue' : 'truth_verified',
+        eyebrow: '经济 T5 · 产业周期结算',
+        title: totalDelta >= 0 ? `本周期盈利 +${totalDelta} 金币` : `本周期亏损 ${totalDelta} 金币`,
+        detail: parts.join(' · '),
+        rewardText: totalDelta >= 0 ? '已入账' : '已扣减',
+        durationMs: 4200,
+      });
+      appendChronicle({
+        kind: 'reward',
+        speaker: '经济 T5 · 产业分红',
+        text: `${detail}，合计 ${totalDelta >= 0 ? `+${totalDelta}` : totalDelta} 金币。`,
+      });
+    },
+    [bondSummary.hasEconomyT5, investments, pushAcquisitionAlert, appendChronicle]
+  );
 
   const advanceTime = useCallback(
     (step = 18) => {
@@ -284,9 +514,12 @@ export default function App() {
           text: `${res.nextPhase.dispatch} ${movementNote}`,
         });
         setChronicleOpen(true);
+        if (bondSummary.hasEconomyT5 && (investments.bar || investments.store)) {
+          settleInvestmentCycle(`第 ${res.day} 夜 ${res.nextPhase.label}`);
+        }
       }
     },
-    [day, minutes, unlockedMaps, appendChronicle]
+    [day, minutes, unlockedMaps, appendChronicle, bondSummary.hasEconomyT5, investments, settleInvestmentCycle]
   );
 
   const handleWaitNextPhase = useCallback(
@@ -305,8 +538,20 @@ export default function App() {
         text: `${res.nextPhase.dispatch} ${movementNote}`,
       });
       setChronicleOpen(true);
+      if (bondSummary.hasEconomyT5 && (investments.bar || investments.store)) {
+        settleInvestmentCycle(`${sourceLabel} · ${formatted.fullLabel}`);
+      }
     },
-    [day, minutes, unlockedMaps, showNotice, appendChronicle]
+    [
+      day,
+      minutes,
+      unlockedMaps,
+      showNotice,
+      appendChronicle,
+      bondSummary.hasEconomyT5,
+      investments,
+      settleInvestmentCycle,
+    ]
   );
 
   const handleJumpToPhase = useCallback(
@@ -324,8 +569,20 @@ export default function App() {
         speaker: `日程蹲守 · ${formatted.fullLabel}`,
         text: `${res.nextPhase.dispatch} ${movementNote}`,
       });
+      if (bondSummary.hasEconomyT5 && (investments.bar || investments.store)) {
+        settleInvestmentCycle(`日程蹲守 · ${formatted.fullLabel}`);
+      }
     },
-    [day, minutes, unlockedMaps, showNotice, appendChronicle]
+    [
+      day,
+      minutes,
+      unlockedMaps,
+      showNotice,
+      appendChronicle,
+      bondSummary.hasEconomyT5,
+      investments,
+      settleInvestmentCycle,
+    ]
   );
 
   const handleUpdateAudioSettings = useCallback(
@@ -478,7 +735,19 @@ export default function App() {
         const next = new Set(prev);
         next.add(tid);
         const tDef = TRUTH_MAP[tid];
-        showNotice(`核心案卷已记入真相图谱：${tDef.caseCode} · ${tDef.title}`);
+        playTruthUnlocked();
+        pushAcquisitionAlert({
+          kind: 'truth_unlock',
+          eyebrow: `雾钟特刊 · ${tDef.caseCode} 已挂入真相壁板`,
+          title: tDef.title,
+          detail: `${tDef.subtitle}。前往「真相图谱」填入嫌疑对象与两条证据即可自动核验。`,
+          actionLabel: '打开图谱',
+          onAction: () => {
+            setChronicleOpen(false);
+            setActiveWindow('canvas');
+          },
+          durationMs: 5600,
+        });
         appendChronicle({
           kind: 'branch',
           text: `核心案卷已记入真相图谱：${tDef.caseCode}「${tDef.title}」`,
@@ -487,26 +756,40 @@ export default function App() {
         return next;
       });
     },
-    [showNotice, appendChronicle]
+    [pushAcquisitionAlert, appendChronicle]
   );
 
   const grantClues = useCallback(
     (ids: number[], silentLog = false) => {
       setCollectedClues((prev) => {
-        const added: string[] = [];
+        const added: { id: number; name: string; summary: string; source: string }[] = [];
         const next = new Set(prev);
         ids.forEach((id) => {
-          if (!next.has(id) && CLUE_MAP[id]) {
+          const def = CLUE_MAP[id];
+          if (!next.has(id) && def) {
             next.add(id);
-            added.push(CLUE_MAP[id].name);
+            added.push({ id: def.id, name: def.name, summary: def.summary, source: def.source });
           }
         });
         if (added.length > 0) {
-          showNotice(`获得线索：${added.join('、')}`);
+          playClueAcquired();
+          pushAcquisitionAlert({
+            kind: 'clue',
+            eyebrow: added.length === 1 ? `新物证入册 · ${added[0].source}` : `新物证入册 · 共收录 ${added.length} 条线索`,
+            title: added.map((a) => `「${a.name}」`).join(' · '),
+            detail: added.length === 1 ? added[0].summary : '已归入「真相图谱」右侧物证索引盒，可用于推理核验与桥梁挂接。',
+            rewardText: `在册线索 ${next.size}/${CLUES.length}`,
+            actionLabel: '查阅图谱',
+            onAction: () => {
+              setChronicleOpen(false);
+              setActiveWindow('canvas');
+            },
+            durationMs: 4600,
+          });
           if (!silentLog) {
             appendChronicle({
               kind: 'reward',
-              text: `收录线索：${added.join(' · ')}`,
+              text: `收录线索：${added.map((a) => a.name).join(' · ')}`,
               detail: '已归入「真相图谱」右侧线索档案库，可用于推理与维护跨案关联。',
             });
           }
@@ -514,7 +797,7 @@ export default function App() {
         return next;
       });
     },
-    [showNotice, appendChronicle]
+    [pushAcquisitionAlert, appendChronicle]
   );
 
   const completeBranchQuestKey = useCallback(
@@ -548,6 +831,7 @@ export default function App() {
       advanceTime(10);
 
       const mDef = CRPG_MAPS[nextMap];
+      playDistrictGate();
       showNotice(`步入街区 · ${mDef.name}`);
       appendChronicle({
         kind: 'narration',
@@ -1058,6 +1342,14 @@ export default function App() {
         return;
       }
 
+      if (choice.openModal === 'clue-shop') {
+        setActiveDialogueId(null);
+        setActiveEntityId(null);
+        setChronicleOpen(false);
+        setActiveWindow('clue-shop');
+        return;
+      }
+
       if (choice.nextNodeId) {
         enterDialogueNode(choice.nextNodeId);
         return;
@@ -1107,7 +1399,7 @@ export default function App() {
       const next = { ...prev };
       let changed = false;
       RELATION_LINKS.forEach((link) => {
-        if ((link.from === truthId || link.to === truthId) && next[link.id].status === 'consistent') {
+        if ((link.from === truthId || link.to === truthId) && next[link.id]?.status === 'consistent') {
           next[link.id] = {
             ...next[link.id],
             status: 'stale',
@@ -1132,15 +1424,29 @@ export default function App() {
         return next;
       });
 
-      playStampVerify();
+      playBranchSpawned();
       const first = newlyUnlocked[0];
       const firstDef = TRUTH_MAP[first.nodeId];
-      const kindPrefix = first.kind === 'sub' ? '派生子真相' : '新增延申真相';
-      showNotice(
-        newlyUnlocked.length === 1
-          ? `${kindPrefix}：${firstDef.caseCode} · ${firstDef.title}`
-          : `交叉线索触发 ${newlyUnlocked.length} 项图谱扩展！`
-      );
+      pushAcquisitionAlert({
+        kind: first.kind === 'sub' ? 'truth_spawn_sub' : 'truth_spawn_ext',
+        eyebrow:
+          newlyUnlocked.length === 1
+            ? first.kind === 'sub'
+              ? `交叉线索 · 派生附卷 ${firstDef.caseCode}`
+              : `号外延申 · 解锁新真相 ${firstDef.caseCode}`
+            : `交叉线索触发 ${newlyUnlocked.length} 项图谱扩展`,
+        title:
+          newlyUnlocked.length === 1
+            ? firstDef.title
+            : newlyUnlocked.map((e) => TRUTH_MAP[e.nodeId].title).join(' / '),
+        detail: first.reason,
+        actionLabel: '前往图谱',
+        onAction: () => {
+          setChronicleOpen(false);
+          setActiveWindow('canvas');
+        },
+        durationMs: 6200,
+      });
 
       newlyUnlocked.forEach((exp) => {
         const expDef = TRUTH_MAP[exp.nodeId];
@@ -1151,7 +1457,7 @@ export default function App() {
         });
       });
     },
-    [unlockedTruths, showNotice, appendChronicle]
+    [unlockedTruths, pushAcquisitionAlert, appendChronicle]
   );
 
   const applyVerificationSideEffects = useCallback(
@@ -1163,12 +1469,16 @@ export default function App() {
         setUnlockedMaps((prev) => new Set(prev).add('park'));
       }
 
+      let rewardText = '';
       if (!rewardedTruths.has(truthId)) {
         setRewardedTruths((prev) => new Set(prev).add(truthId));
         const coinReward = nodeDef.kind === 'extended' ? 4 : nodeDef.kind === 'sub' ? 2 : 3;
         setCoins((c) => c + coinReward);
         if (nodeDef.kind === 'core' || nodeDef.kind === 'extended') {
           setTraitPoints((p) => p + 1);
+          rewardText = `奖励：+${coinReward} 金币 · +1 特质点`;
+        } else {
+          rewardText = `奖励：+${coinReward} 金币`;
         }
       }
 
@@ -1179,21 +1489,34 @@ export default function App() {
 
       const branchQuest = BRANCH_QUESTS.find((q) => q.triggerTargetId === target.id);
       if (branchQuest) {
-        showNotice(`自动核验通过！分歧已锁定，触发任务：《${branchQuest.title}》`);
+        pushAcquisitionAlert({
+          kind: 'truth_verified',
+          eyebrow: `${nodeDef.caseCode} 火漆核验通过 · 触发分歧任务`,
+          title: `${nodeDef.title} → ${target.label}`,
+          detail: `已锁定分支任务《${branchQuest.title}》：${branchQuest.objective}`,
+          rewardText: rewardText || undefined,
+          durationMs: 5800,
+        });
         appendChronicle({
           kind: 'branch',
           text: `真相自动核验（${nodeDef.caseCode} → ${target.label}）`,
           detail: `触发专属后续任务《${branchQuest.title}》：${branchQuest.objective}。`,
         });
-      } else if (nodeDef.kind === 'sub') {
-        showNotice(`子真相「${nodeDef.title}」自动核验通过！`);
-      } else if (nodeDef.kind === 'extended') {
-        showNotice(`延申真相「${nodeDef.title}」自动核验通过！（+4 金币，+1 特质点）`);
       } else {
-        showNotice(`${nodeDef.caseCode} 自动核验通过！可在补充交叉线索槽尝试扩展子真相或新真相。`);
+        pushAcquisitionAlert({
+          kind: 'truth_verified',
+          eyebrow: `${nodeDef.caseCode} · ${nodeDef.kind === 'extended' ? '延申新真相' : nodeDef.kind === 'sub' ? '子真相附卷' : '核心案卷'}核验通过`,
+          title: `${nodeDef.title} → ${target.label}`,
+          detail:
+            nodeDef.kind === 'core'
+              ? '可在第 3 条「补充交叉线索」槽尝试派生子真相或延申新真相。'
+              : '结论已牢牢钉入雾钟档案壁板。',
+          rewardText: rewardText || undefined,
+          durationMs: 5000,
+        });
       }
     },
-    [rewardedTruths, applyFactionShifts, showNotice, appendChronicle]
+    [rewardedTruths, applyFactionShifts, pushAcquisitionAlert, appendChronicle]
   );
 
   const commitDraftWithAutoVerify = useCallback(
@@ -1248,7 +1571,7 @@ export default function App() {
       setTruthDrafts(nextAllDrafts);
 
       if (!wasAlreadyVerified) {
-        playStampVerify();
+        playStampVerify(TRUTH_MAP[truthId].kind);
         applyVerificationSideEffects(truthId, target);
       } else {
         // Core Truth was already verified and player just updated Slot 2 (补充交叉线索)
@@ -1388,43 +1711,82 @@ export default function App() {
     linkId: string,
     patch: Partial<Pick<RelationDraftState, 'relationType' | 'bridgeClueId'>>
   ) => {
-    setRelationDrafts((prev) => ({
-      ...prev,
-      [linkId]: {
-        ...prev[linkId],
-        ...patch,
-        status: prev[linkId].status === 'consistent' ? 'stale' : 'unlinked',
-      },
-    }));
+    setRelationDrafts((prev) => {
+      const existing: RelationDraftState = prev[linkId] ?? {
+        relationType: null,
+        bridgeClueId: null,
+        status: 'unlinked',
+        feedback: '',
+      };
+      return {
+        ...prev,
+        [linkId]: {
+          ...existing,
+          ...patch,
+          status: existing.status === 'consistent' ? 'stale' : 'unlinked',
+        },
+      };
+    });
   };
 
   const handleVerifyRelation = (linkId: string) => {
     const linkDef = RELATION_LINKS.find((l) => l.id === linkId);
     if (!linkDef) return;
+    const currentRel: RelationDraftState = relationDrafts[linkId] ?? {
+      relationType: null,
+      bridgeClueId: null,
+      status: 'unlinked',
+      feedback: '',
+    };
     const res = evaluateRelationLink(
       linkId,
       truthDrafts[linkDef.from],
       truthDrafts[linkDef.to],
-      relationDrafts[linkId]
+      currentRel
     );
 
+    const nextRelations = {
+      ...relationDrafts,
+      [linkId]: { ...currentRel, status: res.status, feedback: res.feedback },
+    };
+
     if (res.status === 'consistent') {
-      playStampVerify();
+      const completedChain = CONSPIRACY_CHAINS.find((ch) => {
+        if (!ch.links.includes(linkId)) return false;
+        const wasComplete = ch.links.every((lid) => relationDrafts[lid]?.status === 'consistent');
+        const nowComplete = ch.links.every((lid) => nextRelations[lid]?.status === 'consistent');
+        return !wasComplete && nowComplete;
+      });
+
+      if (completedChain) {
+        playChainComplete();
+        pushAcquisitionAlert({
+          kind: 'chain_complete',
+          eyebrow: '跨卷织网 · 闭环推演链达成',
+          title: completedChain.title,
+          detail: completedChain.synthesisText,
+          rewardText: !rewardedRelations.has(linkId) ? '关联稳固奖励：+2 金币' : undefined,
+          durationMs: 6000,
+        });
+      } else {
+        playStampVerify('sub');
+        if (!rewardedRelations.has(linkId)) {
+          playCoinChink();
+          showNotice(`关联「${linkDef.title}」已闭环稳固（+2 金币）！`);
+        } else {
+          showNotice(`关联「${linkDef.title}」校验通过！`);
+        }
+      }
+
       if (!rewardedRelations.has(linkId)) {
         setRewardedRelations((prev) => new Set(prev).add(linkId));
         setCoins((c) => c + 2);
-        showNotice(`关联「${linkDef.title}」已闭环稳固（+2 金币）！`);
-      } else {
-        showNotice(`关联「${linkDef.title}」校验通过！`);
       }
     } else {
       playErrorTone();
     }
 
-    setRelationDrafts((prev) => ({
-      ...prev,
-      [linkId]: { ...prev[linkId], status: res.status, feedback: res.feedback },
-    }));
+    setRelationDrafts(nextRelations);
   };
 
   const handleSealFinalCase = () => {
@@ -1433,7 +1795,7 @@ export default function App() {
       showNotice('请先核验全部四份核心真相。');
       return;
     }
-    playStampVerify();
+    playSealEnding();
     const ending = synthesizeFinalEnding(truthDrafts, relationDrafts);
     setActiveWindow(null);
     setSealedEnding(ending);
@@ -1716,12 +2078,18 @@ export default function App() {
           />
         )}
 
-        {/* Floating Printmaking Newsprint Toast */}
+        {/* Floating Printmaking Newsprint Toast (Elevated above modals) */}
         {noticeText && (
-          <div className="absolute left-1/2 top-4 -translate-x-1/2 z-30 print-paper border-2 border-[#191714] shadow-[4px_4px_0_#8c2e26] px-4 py-2 text-xs sm:text-sm font-bold text-[#191714] max-w-lg text-center animate-fade-slide">
+          <div className="fixed left-1/2 bottom-20 -translate-x-1/2 z-[55] print-paper border-2 border-[#191714] shadow-[4px_4px_0_#8c2e26] px-4 py-2 text-xs sm:text-sm font-bold text-[#191714] max-w-lg text-center animate-fade-slide pointer-events-none">
             {noticeText}
           </div>
         )}
+
+        {/* Prominent 1940s Extra-Edition Acquisition Alerts for Clues & Truths */}
+        <AcquisitionAlertBanner
+          alerts={acquisitionAlerts}
+          onDismiss={dismissAcquisitionAlert}
+        />
 
         {/* Contextual Travelling-At-Night Pop-Up Dialogue / Narration Panel */}
         <ChroniclePanel
@@ -1929,6 +2297,18 @@ export default function App() {
           playClick(540);
           setActiveWindow('config-studio');
         }}
+        bondSummary={bondSummary}
+        debugTierOverrides={debugTierOverrides}
+        onSetDebugTier={(faction: FactionId, tier: BondTierIndex | 0 | null) => {
+          setDebugTierOverrides((prev) => ({
+            ...prev,
+            [faction]: tier,
+          }));
+        }}
+        onResetDebugTiers={() => {
+          setDebugTierOverrides({ ...EMPTY_DEBUG_TIER_OVERRIDES });
+          showNotice('已还原全部阵营为真实结局卡羁绊等级');
+        }}
       />
 
       {/* Interactive 1940s Illustrated Fogbell Town Overview Map */}
@@ -2032,19 +2412,101 @@ export default function App() {
       )}
 
       {activeWindow === 'clue-shop' && (
-        <ClueShopModal
+        <ClueMerchantModal
           coins={coins}
           collectedClues={collectedClues}
+          pinnedClueIds={pinnedClueIds}
           ownedGearIds={ownedGearIds}
+          merchantBuyCount={merchantBuyCount}
+          bondSummary={bondSummary}
+          investments={investments}
+          gambleHistory={gambleHistory}
+          investmentLogs={investmentLogs}
           onBuyClue={(clueId, cost) => {
             if (coins < cost) {
               playErrorTone();
               showNotice('金币不足');
               return;
             }
-            playStampVerify();
-            setCoins((c) => c - cost);
-            grantClues([clueId]);
+            const nextBuyCount = merchantBuyCount + 1;
+            const cashback = bondSummary.hasEconomyT1 && nextBuyCount % 5 === 0 ? 1 : 0;
+            playCoinChink();
+            setCoins((c) => c - cost + cashback);
+            setMerchantBuyCount(nextBuyCount);
+
+            const toGrant: number[] = [clueId];
+            let bonusClueName: string | null = null;
+            if (bondSummary.hasEconomyT3 && Math.random() < 0.2) {
+              const pool = CLUES.filter((c) => c.id !== clueId && !collectedClues.has(c.id));
+              if (pool.length > 0) {
+                const picked = pool[Math.floor(Math.random() * pool.length)];
+                toGrant.push(picked.id);
+                bonusClueName = picked.name;
+              }
+            }
+            grantClues(toGrant);
+
+            const notes: string[] = [];
+            if (cashback > 0) notes.push('经济T1返现 +1 金币');
+            if (bonusClueName) notes.push(`经济T3免费获赠线索「${bonusClueName}」`);
+            if (notes.length > 0) {
+              showNotice(notes.join(' · '));
+              pushAcquisitionAlert({
+                kind: 'clue',
+                eyebrow: '经济羁绊触发',
+                title: notes.join(' · '),
+                detail: '来自线索商人黑市交易的额外回馈已即时到账。',
+                rewardText: cashback > 0 ? '+1 金币' : '免费线索',
+                durationMs: 4200,
+              });
+            }
+          }}
+          onSellClue={(clueId, payout) => {
+            const def = CLUE_MAP[clueId];
+            if (!def || !collectedClues.has(clueId)) return;
+            playCoinChink();
+            setCoins((c) => c + payout);
+            setCollectedClues((prev) => {
+              const next = new Set(prev);
+              next.delete(clueId);
+              return next;
+            });
+            // Detach sold clue from any truth slots or bridge links
+            setTruthDrafts((prev) => {
+              const next = { ...prev };
+              let changed = false;
+              (Object.keys(next) as TruthId[]).forEach((tid) => {
+                const d = next[tid];
+                if (d.clueSlots.includes(clueId)) {
+                  changed = true;
+                  next[tid] = {
+                    ...d,
+                    clueSlots: d.clueSlots.map((id) => (id === clueId ? null : id)) as [
+                      number | null,
+                      number | null,
+                      number | null,
+                    ],
+                    status: d.status === 'verified' ? 'unverified' : d.status,
+                    verifiedTargetId: d.status === 'verified' ? null : d.verifiedTargetId,
+                  };
+                }
+              });
+              return changed ? next : prev;
+            });
+            setRelationDrafts((prev) => {
+              const next = { ...prev };
+              let changed = false;
+              Object.keys(next).forEach((lid) => {
+                if (next[lid].bridgeClueId === clueId) {
+                  changed = true;
+                  next[lid] = { ...next[lid], bridgeClueId: null, status: 'unlinked' };
+                }
+              });
+              return changed ? next : prev;
+            });
+            showNotice(
+              `已典当线索「${def.name}」，获得 ${payout} 金币${bondSummary.hasEconomyT2 ? '（含经济T2 +1）' : ''}`
+            );
           }}
           onBuyGear={(gearId, cost) => {
             if (coins < cost || ownedGearIds.includes(gearId)) {
@@ -2054,12 +2516,73 @@ export default function App() {
             }
             const item = GEAR_MAP[gearId];
             if (!item) return;
-            playStampVerify();
-            setCoins((c) => c - cost);
+            const nextBuyCount = merchantBuyCount + 1;
+            const cashback = bondSummary.hasEconomyT1 && nextBuyCount % 5 === 0 ? 1 : 0;
+            playCoinChink();
+            setCoins((c) => c - cost + cashback);
+            setMerchantBuyCount(nextBuyCount);
             setOwnedGearIds((prev) => [...prev, gearId]);
             setEquippedGear((prev) => ({ ...prev, [item.slot]: gearId }));
-            showNotice(`已购入并装备：《${item.name}》`);
+
+            let bonusClueName: string | null = null;
+            if (bondSummary.hasEconomyT3 && Math.random() < 0.2) {
+              const pool = CLUES.filter((c) => !collectedClues.has(c.id));
+              if (pool.length > 0) {
+                const picked = pool[Math.floor(Math.random() * pool.length)];
+                bonusClueName = picked.name;
+                grantClues([picked.id]);
+              }
+            }
+            const extras = [
+              cashback > 0 ? 'T1返现+1金' : '',
+              bonusClueName ? `T3免费赠「${bonusClueName}」` : '',
+            ].filter(Boolean);
+            showNotice(
+              `已购入并装备：《${item.name}》${extras.length ? `（${extras.join(' · ')}）` : ''}`
+            );
           }}
+          onGamble={(bet) => {
+            if (!bondSummary.hasEconomyT4) return;
+            if (coins < bet) {
+              playErrorTone();
+              showNotice('金币不足，无法下注');
+              return;
+            }
+            const won = Math.random() < 0.3;
+            const delta = won ? bet : -bet;
+            setCoins((c) => c + delta);
+            setGambleHistory((prev) => [
+              {
+                id: `g_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                bet,
+                won,
+                delta,
+              },
+              ...prev.slice(0, 11),
+            ]);
+            if (won) {
+              playCoinChink();
+              showNotice(`暗市骰盅大胜！返还 ${bet * 2} 金币（净赚 +${bet}）`);
+            } else {
+              playErrorTone();
+              showNotice(`暗市骰盅落空，损失 ${bet} 金币`);
+            }
+          }}
+          onInvest={(bizId) => {
+            if (!bondSummary.hasEconomyT5 || investments[bizId]) return;
+            const def = INVESTMENT_MAP[bizId];
+            if (coins < def.cost) {
+              playErrorTone();
+              showNotice('金币不足，无法入股');
+              return;
+            }
+            playCoinChink();
+            setCoins((c) => c - def.cost);
+            setInvestments((prev) => ({ ...prev, [bizId]: true }));
+            showNotice(`已入股「${def.name}」（耗资 ${def.cost} 金币），每周期将自动结算分红或亏损`);
+          }}
+          onSettleInvestmentCycle={() => settleInvestmentCycle('手动周期结算')}
+          onOpenTruthWeb={() => setActiveWindow('canvas')}
           onClose={() => setActiveWindow(null)}
         />
       )}
@@ -2069,7 +2592,7 @@ export default function App() {
           slots={saveSlots}
           canSaveCurrent={started && !sealedEnding}
           onSaveToSlot={(slotId: SaveSlotId) => {
-            playStampVerify();
+            playStampVerify('core');
             writeSaveSlot(slotId, buildCurrentSnapshot());
             setSaveSlots(readAllSaveSlots());
             showNotice('已将当前夜行进度写入案卷存档槽');
@@ -2092,6 +2615,7 @@ export default function App() {
       {activeWindow === 'sewer-puzzle' && (
         <SewerPuzzleModal
           onSolved={() => {
+            playDistrictGate();
             setActiveWindow(null);
             setItems((prev) => (prev.includes('检修闸钥匙') ? prev : [...prev, '检修闸钥匙']));
             setUnlockedMaps((prev) => new Set(prev).add('harbor'));

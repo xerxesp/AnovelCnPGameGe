@@ -883,12 +883,12 @@ function drawWorldEntity(
 
       const absFace = Math.max(0.35, Math.abs(facingBlend));
 
-      // Captain's glowing storm lantern & Streamer's glowing camera screen accents
-      if (ent.def.id === 'ent_harbor_captain') {
+      // Captain's glowing storm lantern, Merchant's brass lantern & Streamer's glowing camera screen accents
+      if (ent.def.id === 'ent_harbor_captain' || ent.def.id === 'ent_yard_clue_merchant') {
         const lx = p.x + facingSign * 14 * absFace;
         const ly = p.y - 24 - bobPx;
         const g = ctx.createRadialGradient(lx, ly, 1, lx, ly, 18);
-        g.addColorStop(0, 'rgba(252, 212, 126, 0.55)');
+        g.addColorStop(0, ent.def.id === 'ent_yard_clue_merchant' ? 'rgba(240, 198, 94, 0.65)' : 'rgba(252, 212, 126, 0.55)');
         g.addColorStop(1, 'rgba(252, 212, 126, 0)');
         ctx.fillStyle = g;
         ctx.beginPath();
@@ -906,8 +906,14 @@ function drawWorldEntity(
         ctx.fill();
       }
 
-      // Crisp archival wax-seal monogram badge above head when hovered, active, visiting, or carrying a branch quest
-      if (isHovered || isActive || ent.hasBranchBeacon || ent.isVisiting) {
+      // Crisp archival wax-seal monogram badge above head when hovered, active, visiting, merchant, or carrying a branch quest
+      if (
+        isHovered ||
+        isActive ||
+        ent.hasBranchBeacon ||
+        ent.isVisiting ||
+        ent.def.id === 'ent_yard_clue_merchant'
+      ) {
         const badgeY = p.y - targetH - 8 - bobPx;
         ctx.fillStyle = ent.hasBranchBeacon ? '#c88c32' : accent;
         ctx.beginPath();

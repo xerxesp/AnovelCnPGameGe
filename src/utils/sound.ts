@@ -1,31 +1,119 @@
 /**
- * Phase 4+: Procedural Web Audio Nocturnal Soundscape Engine
- * Pure client-side Web Audio API synthesis (zero external audio files, GitHub Pages compatible):
+ * Phase 5+: 1940s European Noir Procedural Music & Foley Engine
+ * Pure client-side Web Audio API synthesis (zero external audio files, offline/Pages compatible):
  * - Independent volume channels persisted in localStorage:
- *   1. ambientRain: Continuous filtered rain ambience, harbor mist drone, and Fogbell chimes
- *   2. footsteps: Wet cobblestone / wooden deck footsteps during 2.5D movement
- *   3. uiClicks: Button clicks, 2d6 dice rattle, archival parchment rustle, wax seal stamps, and error tones
+ *   1. ambientRain: Continuous rain ambience, harbor mist drone, and bronze Fogbell chimes
+ *   2. music: 7 atmospheric 1940s noir procedural BGM tracks (felt piano, cello drone, muted brass, vinyl warmth)
+ *   3. footsteps: Wet cobblestone / wooden deck footsteps with subtle gravel/creak texture
+ *   4. uiClicks: Typewriter clicks, ivory dice rattle, paper rustle, coin chink, ink stamp, alerts & stingers
  */
+
+export type BgmTrackId =
+  | 'rainy_title'
+  | 'yard_dusk'
+  | 'cellar_debate'
+  | 'park_mist'
+  | 'harbor_smuggler'
+  | 'truth_web'
+  | 'ending_seal';
+
+export interface BgmTrackMeta {
+  id: BgmTrackId;
+  code: string;
+  title: string;
+  mood: string;
+  keyLabel: string;
+  bpm: number;
+}
+
+export const BGM_TRACKS: readonly BgmTrackMeta[] = [
+  {
+    id: 'rainy_title',
+    code: 'I',
+    title: '雾钟序曲 · 留声机残响',
+    mood: '序幕 / 孤独雨夜',
+    keyLabel: 'Dm',
+    bpm: 64,
+  },
+  {
+    id: 'yard_dusk',
+    code: 'II',
+    title: '残轮与孤灯',
+    mood: '院落 / 哀愁圆舞',
+    keyLabel: 'Am',
+    bpm: 72,
+  },
+  {
+    id: 'cellar_debate',
+    code: 'III',
+    title: '地库暗涌',
+    mood: '地下室 / 悬疑低音',
+    keyLabel: 'Cm',
+    bpm: 84,
+  },
+  {
+    id: 'park_mist',
+    code: 'IV',
+    title: '钟影回廊',
+    mood: '公园 / 八音盒迷雾',
+    keyLabel: 'Em',
+    bpm: 66,
+  },
+  {
+    id: 'harbor_smuggler',
+    code: 'V',
+    title: '雾海货笛',
+    mood: '港口 / 暗潮蓝调',
+    keyLabel: 'Bbm',
+    bpm: 60,
+  },
+  {
+    id: 'truth_web',
+    code: 'VI',
+    title: '红线织网',
+    mood: '图谱 / 怀表推演',
+    keyLabel: 'F#m',
+    bpm: 78,
+  },
+  {
+    id: 'ending_seal',
+    code: 'VII',
+    title: '黎明封缄',
+    mood: '终局 / 释然终章',
+    keyLabel: 'G',
+    bpm: 58,
+  },
+] as const;
 
 export interface AudioSettings {
   muted: boolean;
   ambientRain: number; // 0..1
+  music: number; // 0..1
   footsteps: number; // 0..1
   uiClicks: number; // 0..1
+  bgmAutoSwitch: boolean;
+  manualBgmTrack: BgmTrackId;
 }
 
 export const AUDIO_SETTINGS_STORAGE_KEY = 'fogbell_audio_settings_v1';
 
 export const DEFAULT_AUDIO_SETTINGS: Readonly<AudioSettings> = {
   muted: false,
-  ambientRain: 0.8,
-  footsteps: 0.8,
-  uiClicks: 0.8,
+  ambientRain: 0.72,
+  music: 0.68,
+  footsteps: 0.78,
+  uiClicks: 0.82,
+  bgmAutoSwitch: true,
+  manualBgmTrack: 'rainy_title',
 };
 
 function clampUnit(value: unknown, fallback: number): number {
   if (typeof value !== 'number' || Number.isNaN(value)) return fallback;
   return Math.max(0, Math.min(1, Math.round(value * 100) / 100));
+}
+
+function isValidTrackId(v: unknown): v is BgmTrackId {
+  return typeof v === 'string' && BGM_TRACKS.some((t) => t.id === v);
 }
 
 function loadPersistedSettings(): AudioSettings {
@@ -37,8 +125,16 @@ function loadPersistedSettings(): AudioSettings {
     return {
       muted: typeof parsed.muted === 'boolean' ? parsed.muted : DEFAULT_AUDIO_SETTINGS.muted,
       ambientRain: clampUnit(parsed.ambientRain, DEFAULT_AUDIO_SETTINGS.ambientRain),
+      music: clampUnit(parsed.music, DEFAULT_AUDIO_SETTINGS.music),
       footsteps: clampUnit(parsed.footsteps, DEFAULT_AUDIO_SETTINGS.footsteps),
       uiClicks: clampUnit(parsed.uiClicks, DEFAULT_AUDIO_SETTINGS.uiClicks),
+      bgmAutoSwitch:
+        typeof parsed.bgmAutoSwitch === 'boolean'
+          ? parsed.bgmAutoSwitch
+          : DEFAULT_AUDIO_SETTINGS.bgmAutoSwitch,
+      manualBgmTrack: isValidTrackId(parsed.manualBgmTrack)
+        ? parsed.manualBgmTrack
+        : DEFAULT_AUDIO_SETTINGS.manualBgmTrack,
     };
   } catch {
     return { ...DEFAULT_AUDIO_SETTINGS };
@@ -59,12 +155,27 @@ let audioCtx: AudioContext | null = null;
 let ambienceActive = false;
 let currentRainIntensity = 0.45;
 
+// Ambience bus
 let rainGainNode: GainNode | null = null;
 let rainFilterNode: BiquadFilterNode | null = null;
 let droneGainNode: GainNode | null = null;
 let rainSourceNode: AudioBufferSourceNode | null = null;
 let droneOscNode: OscillatorNode | null = null;
+
+// Music bus & procedural sequencer
+let musicMasterGain: GainNode | null = null;
+let musicReverbFilter: BiquadFilterNode | null = null;
+let vinylSourceNode: AudioBufferSourceNode | null = null;
+let vinylGainNode: GainNode | null = null;
+let activeBgmTrack: BgmTrackId = settings.manualBgmTrack;
+let desiredAutoTrack: BgmTrackId = 'rainy_title';
+let bgmSchedulerTimer: number | null = null;
+let bgmStep = 0;
+let bgmNextBeatAt = 0;
 let lastFootstepAt = 0;
+
+// Shared small noise buffer cache for foley synthesis
+let sharedNoiseBuffer: AudioBuffer | null = null;
 
 function getCtx(allowWhenMuted = false): AudioContext | null {
   if (settings.muted && !allowWhenMuted) return null;
@@ -73,7 +184,7 @@ function getCtx(allowWhenMuted = false): AudioContext | null {
       audioCtx = new AudioContext();
     }
     if (audioCtx.state === 'suspended') {
-      audioCtx.resume();
+      void audioCtx.resume();
     }
     return audioCtx;
   } catch {
@@ -81,12 +192,82 @@ function getCtx(allowWhenMuted = false): AudioContext | null {
   }
 }
 
+function getNoiseBuffer(ctx: AudioContext): AudioBuffer {
+  if (sharedNoiseBuffer && sharedNoiseBuffer.sampleRate === ctx.sampleRate) {
+    return sharedNoiseBuffer;
+  }
+  const len = ctx.sampleRate * 2;
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    data[i] = Math.random() * 2 - 1;
+  }
+  sharedNoiseBuffer = buf;
+  return buf;
+}
+
+function midiToFreq(midi: number): number {
+  return 440 * Math.pow(2, (midi - 69) / 12);
+}
+
+function ensureMusicBus(ctx: AudioContext): GainNode {
+  if (!musicMasterGain || !musicReverbFilter) {
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 2150;
+    filter.Q.value = 0.7;
+
+    const gain = ctx.createGain();
+    gain.gain.value = settings.muted ? 0 : settings.music * 0.42;
+
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+
+    musicReverbFilter = filter;
+    musicMasterGain = gain;
+  }
+  if (!vinylSourceNode) {
+    // Subtle warm gramophone crackle loop
+    const len = ctx.sampleRate * 4;
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      const r = Math.random();
+      if (r < 0.0012) {
+        data[i] = (Math.random() * 2 - 1) * 0.55;
+      } else {
+        data[i] = (Math.random() * 2 - 1) * 0.015;
+      }
+    }
+    const vSrc = ctx.createBufferSource();
+    vSrc.buffer = buf;
+    vSrc.loop = true;
+
+    const vFilter = ctx.createBiquadFilter();
+    vFilter.type = 'bandpass';
+    vFilter.frequency.value = 2600;
+    vFilter.Q.value = 0.9;
+
+    const vGain = ctx.createGain();
+    vGain.gain.value = 0;
+
+    vSrc.connect(vFilter);
+    vFilter.connect(vGain);
+    vGain.connect(ctx.destination);
+    vSrc.start();
+
+    vinylSourceNode = vSrc;
+    vinylGainNode = vGain;
+  }
+  return musicReverbFilter;
+}
+
 function applyLiveAmbienceGain(timeConstant = 0.14): void {
   if (!audioCtx) return;
   const now = audioCtx.currentTime;
-  const activeFactor = settings.muted || !ambienceActive ? 0 : settings.ambientRain;
-  const targetRain = activeFactor > 0 ? (0.02 + currentRainIntensity * 0.045) * activeFactor : 0;
-  const targetDrone = activeFactor > 0 ? 0.011 * activeFactor : 0;
+  const rainFactor = settings.muted || !ambienceActive ? 0 : settings.ambientRain;
+  const targetRain = rainFactor > 0 ? (0.022 + currentRainIntensity * 0.044) * rainFactor : 0;
+  const targetDrone = rainFactor > 0 ? 0.011 * rainFactor : 0;
 
   if (rainGainNode) {
     rainGainNode.gain.setTargetAtTime(targetRain, now, timeConstant);
@@ -94,19 +275,34 @@ function applyLiveAmbienceGain(timeConstant = 0.14): void {
   if (droneGainNode) {
     droneGainNode.gain.setTargetAtTime(targetDrone, now, timeConstant + 0.04);
   }
+
+  const musicActive = !settings.muted && settings.music > 0.001 && bgmSchedulerTimer !== null;
+  if (musicMasterGain) {
+    musicMasterGain.gain.setTargetAtTime(musicActive ? settings.music * 0.42 : 0, now, timeConstant);
+  }
+  if (vinylGainNode) {
+    vinylGainNode.gain.setTargetAtTime(musicActive ? settings.music * 0.032 : 0, now, timeConstant);
+  }
 }
 
 export function getAudioSettings(): AudioSettings {
   return { ...settings };
 }
 
+export function getActiveBgmTrack(): BgmTrackId {
+  return activeBgmTrack;
+}
+
 export function updateAudioSettings(patch: Partial<AudioSettings>): AudioSettings {
+  const prevTrack = activeBgmTrack;
   settings = {
     muted: typeof patch.muted === 'boolean' ? patch.muted : settings.muted,
     ambientRain:
       patch.ambientRain !== undefined
         ? clampUnit(patch.ambientRain, settings.ambientRain)
         : settings.ambientRain,
+    music:
+      patch.music !== undefined ? clampUnit(patch.music, settings.music) : settings.music,
     footsteps:
       patch.footsteps !== undefined
         ? clampUnit(patch.footsteps, settings.footsteps)
@@ -115,12 +311,28 @@ export function updateAudioSettings(patch: Partial<AudioSettings>): AudioSetting
       patch.uiClicks !== undefined
         ? clampUnit(patch.uiClicks, settings.uiClicks)
         : settings.uiClicks,
+    bgmAutoSwitch:
+      typeof patch.bgmAutoSwitch === 'boolean' ? patch.bgmAutoSwitch : settings.bgmAutoSwitch,
+    manualBgmTrack:
+      patch.manualBgmTrack !== undefined && isValidTrackId(patch.manualBgmTrack)
+        ? patch.manualBgmTrack
+        : settings.manualBgmTrack,
   };
   persistSettings(settings);
 
-  // If user unmuted or raised rain volume while ambience is already active, ensure nodes exist
+  const nextTrack = settings.bgmAutoSwitch ? desiredAutoTrack : settings.manualBgmTrack;
+  if (nextTrack !== prevTrack) {
+    switchBgmTrack(nextTrack);
+  }
+
   if (!settings.muted && ambienceActive && settings.ambientRain > 0 && !rainSourceNode) {
     setAmbienceEnabled(true, currentRainIntensity);
+  }
+
+  if (!settings.muted && settings.music > 0.001 && bgmSchedulerTimer === null) {
+    startBgmSequencer(nextTrack);
+  } else if (settings.muted || settings.music <= 0.001) {
+    applyLiveAmbienceGain(0.12);
   } else {
     applyLiveAmbienceGain(0.1);
   }
@@ -144,9 +356,511 @@ export function setAudioMuted(nextMuted: boolean): void {
   updateAudioSettings({ muted: nextMuted });
 }
 
+// =====================================================================
+// PROCEDURAL 1940s NOIR MUSIC INSTRUMENTS & 7 COMPOSITIONS
+// =====================================================================
+
+function playFeltPianoNote(
+  ctx: AudioContext,
+  dest: AudioNode,
+  midi: number,
+  when: number,
+  duration: number,
+  velocity = 0.14
+): void {
+  const freq = midiToFreq(midi);
+  const osc1 = ctx.createOscillator();
+  const osc2 = ctx.createOscillator();
+  const sub = ctx.createOscillator();
+  const env = ctx.createGain();
+  const filter = ctx.createBiquadFilter();
+
+  osc1.type = 'triangle';
+  osc1.frequency.setValueAtTime(freq, when);
+  osc2.type = 'sine';
+  osc2.frequency.setValueAtTime(freq * 1.003, when);
+  sub.type = 'sine';
+  sub.frequency.setValueAtTime(freq * 2, when);
+
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(Math.min(1800, freq * 3.8), when);
+  filter.frequency.exponentialRampToValueAtTime(Math.max(260, freq * 1.15), when + duration);
+
+  const subGain = ctx.createGain();
+  subGain.gain.setValueAtTime(0.18, when);
+
+  env.gain.setValueAtTime(0.0004, when);
+  env.gain.linearRampToValueAtTime(velocity, when + 0.018);
+  env.gain.exponentialRampToValueAtTime(velocity * 0.42, when + Math.min(0.28, duration * 0.35));
+  env.gain.exponentialRampToValueAtTime(0.0004, when + duration);
+
+  osc1.connect(filter);
+  osc2.connect(filter);
+  sub.connect(subGain);
+  subGain.connect(filter);
+  filter.connect(env);
+  env.connect(dest);
+
+  osc1.start(when);
+  osc2.start(when);
+  sub.start(when);
+  osc1.stop(when + duration + 0.04);
+  osc2.stop(when + duration + 0.04);
+  sub.stop(when + duration + 0.04);
+}
+
+function playCelloPadNote(
+  ctx: AudioContext,
+  dest: AudioNode,
+  midi: number,
+  when: number,
+  duration: number,
+  velocity = 0.085
+): void {
+  const freq = midiToFreq(midi);
+  const osc1 = ctx.createOscillator();
+  const osc2 = ctx.createOscillator();
+  const filter = ctx.createBiquadFilter();
+  const env = ctx.createGain();
+
+  osc1.type = 'sawtooth';
+  osc1.frequency.setValueAtTime(freq, when);
+  osc2.type = 'sawtooth';
+  osc2.frequency.setValueAtTime(freq * 0.996, when);
+
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(340, when);
+  filter.frequency.linearRampToValueAtTime(520, when + duration * 0.45);
+  filter.frequency.linearRampToValueAtTime(280, when + duration);
+
+  env.gain.setValueAtTime(0.0004, when);
+  env.gain.linearRampToValueAtTime(velocity, when + Math.min(0.45, duration * 0.25));
+  env.gain.setValueAtTime(velocity * 0.85, when + duration * 0.72);
+  env.gain.exponentialRampToValueAtTime(0.0004, when + duration);
+
+  osc1.connect(filter);
+  osc2.connect(filter);
+  filter.connect(env);
+  env.connect(dest);
+
+  osc1.start(when);
+  osc2.start(when);
+  osc1.stop(when + duration + 0.06);
+  osc2.stop(when + duration + 0.06);
+}
+
+function playUprightBass(
+  ctx: AudioContext,
+  dest: AudioNode,
+  midi: number,
+  when: number,
+  duration: number,
+  velocity = 0.22
+): void {
+  const freq = midiToFreq(midi);
+  const osc = ctx.createOscillator();
+  const filter = ctx.createBiquadFilter();
+  const env = ctx.createGain();
+
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(freq * 1.01, when);
+  osc.frequency.exponentialRampToValueAtTime(freq, when + 0.035);
+
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(420, when);
+  filter.frequency.exponentialRampToValueAtTime(140, when + duration);
+
+  env.gain.setValueAtTime(0.0004, when);
+  env.gain.linearRampToValueAtTime(velocity, when + 0.015);
+  env.gain.exponentialRampToValueAtTime(0.0004, when + duration);
+
+  osc.connect(filter);
+  filter.connect(env);
+  env.connect(dest);
+  osc.start(when);
+  osc.stop(when + duration + 0.04);
+}
+
+function playCelestaNote(
+  ctx: AudioContext,
+  dest: AudioNode,
+  midi: number,
+  when: number,
+  duration: number,
+  velocity = 0.09
+): void {
+  const freq = midiToFreq(midi);
+  const osc = ctx.createOscillator();
+  const overtone = ctx.createOscillator();
+  const env = ctx.createGain();
+
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(freq, when);
+  overtone.type = 'sine';
+  overtone.frequency.setValueAtTime(freq * 3, when);
+
+  const ovGain = ctx.createGain();
+  ovGain.gain.setValueAtTime(0.16, when);
+  ovGain.gain.exponentialRampToValueAtTime(0.01, when + duration * 0.4);
+
+  env.gain.setValueAtTime(0.0004, when);
+  env.gain.linearRampToValueAtTime(velocity, when + 0.008);
+  env.gain.exponentialRampToValueAtTime(0.0004, when + duration);
+
+  osc.connect(env);
+  overtone.connect(ovGain);
+  ovGain.connect(env);
+  env.connect(dest);
+
+  osc.start(when);
+  overtone.start(when);
+  osc.stop(when + duration + 0.03);
+  overtone.stop(when + duration + 0.03);
+}
+
+function playMutedBrassSwell(
+  ctx: AudioContext,
+  dest: AudioNode,
+  midi: number,
+  when: number,
+  duration: number,
+  velocity = 0.065
+): void {
+  const freq = midiToFreq(midi);
+  const osc = ctx.createOscillator();
+  const filter = ctx.createBiquadFilter();
+  const env = ctx.createGain();
+
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(freq, when);
+
+  filter.type = 'bandpass';
+  filter.frequency.setValueAtTime(freq * 1.4, when);
+  filter.frequency.linearRampToValueAtTime(freq * 2.2, when + duration * 0.4);
+  filter.frequency.linearRampToValueAtTime(freq * 1.1, when + duration);
+  filter.Q.value = 2.4;
+
+  env.gain.setValueAtTime(0.0004, when);
+  env.gain.linearRampToValueAtTime(velocity, when + duration * 0.35);
+  env.gain.exponentialRampToValueAtTime(0.0004, when + duration);
+
+  osc.connect(filter);
+  filter.connect(env);
+  env.connect(dest);
+
+  osc.start(when);
+  osc.stop(when + duration + 0.05);
+}
+
+function playBrushTick(
+  ctx: AudioContext,
+  dest: AudioNode,
+  when: number,
+  velocity = 0.04,
+  freq = 4200
+): void {
+  const src = ctx.createBufferSource();
+  src.buffer = getNoiseBuffer(ctx);
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.value = freq;
+  filter.Q.value = 1.6;
+  const env = ctx.createGain();
+  env.gain.setValueAtTime(0.0003, when);
+  env.gain.linearRampToValueAtTime(velocity, when + 0.006);
+  env.gain.exponentialRampToValueAtTime(0.0003, when + 0.075);
+
+  src.connect(filter);
+  filter.connect(env);
+  env.connect(dest);
+  src.start(when);
+  src.stop(when + 0.09);
+}
+
+function scheduleTrackStep(
+  trackId: BgmTrackId,
+  step: number,
+  when: number,
+  ctx: AudioContext,
+  dest: AudioNode
+): number {
+  const s = step % 32;
+  const bar = Math.floor(s / 4);
+  const beatInBar = s % 4;
+
+  switch (trackId) {
+    case 'rainy_title': {
+      // 64 BPM D minor melancholic gramophone nocturne
+      const dur = 60 / 64;
+      const chords: number[][] = [
+        [50, 53, 57, 60], // Dm7
+        [50, 53, 57, 60],
+        [46, 50, 53, 57], // BbMaj7
+        [46, 50, 53, 57],
+        [48, 52, 55, 58], // C7sus / C
+        [45, 48, 52, 55], // Am7
+        [43, 46, 50, 53], // Gm7
+        [45, 49, 52, 55], // A7
+      ];
+      const melody: (number | null)[] = [
+        69, null, 67, 65, 64, null, 62, null,
+        65, null, 64, 62, 60, null, 57, null,
+        67, null, 65, 64, 62, null, 60, 62,
+        64, null, 61, null, 57, null, null, null,
+      ];
+      if (beatInBar === 0) {
+        const ch = chords[bar];
+        playCelloPadNote(ctx, dest, ch[0] - 12, when, dur * 4.2, 0.09);
+        playFeltPianoNote(ctx, dest, ch[0], when, dur * 3.6, 0.08);
+        playFeltPianoNote(ctx, dest, ch[2], when + 0.06, dur * 3.4, 0.065);
+        playFeltPianoNote(ctx, dest, ch[3], when + 0.12, dur * 3.2, 0.055);
+      }
+      const note = melody[s];
+      if (note !== null) {
+        playFeltPianoNote(ctx, dest, note, when, dur * 2.1, 0.12);
+      }
+      if (bar === 6 && beatInBar === 0) {
+        playMutedBrassSwell(ctx, dest, 62, when, dur * 3.6, 0.05);
+      }
+      return dur;
+    }
+
+    case 'yard_dusk': {
+      // 72 BPM A minor gentle waltz-feel noir piano
+      const dur = 60 / 72;
+      const chords: number[][] = [
+        [45, 52, 55, 60], // Am7
+        [41, 48, 52, 57], // FMaj7
+        [43, 50, 53, 59], // G6
+        [40, 47, 52, 56], // E7
+      ];
+      const ch = chords[Math.floor((s % 16) / 4)];
+      const melody: (number | null)[] = [
+        64, null, 60, 62, 60, null, 57, null,
+        59, null, 62, 64, 60, null, 55, null,
+        64, 67, 65, null, 64, null, 60, null,
+        62, null, 59, 56, 57, null, null, null,
+      ];
+      if (beatInBar === 0) {
+        playUprightBass(ctx, dest, ch[0], when, dur * 2.2, 0.16);
+      } else if (beatInBar === 2) {
+        playFeltPianoNote(ctx, dest, ch[2], when, dur * 1.4, 0.065);
+        playFeltPianoNote(ctx, dest, ch[3], when + 0.03, dur * 1.3, 0.055);
+      }
+      if (melody[s] !== null) {
+        playFeltPianoNote(ctx, dest, melody[s] as number, when, dur * 1.8, 0.115);
+      }
+      if (s % 4 === 1 || s % 4 === 3) {
+        playBrushTick(ctx, dest, when, 0.018, 3600);
+      }
+      return dur;
+    }
+
+    case 'cellar_debate': {
+      // 84 BPM C minor tense walking noir bass + muted brass
+      const dur = 60 / 84;
+      const bassWalk = [
+        36, 39, 41, 42, 43, 41, 39, 38,
+        36, 43, 44, 43, 41, 39, 43, 47,
+      ];
+      const bNote = bassWalk[s % 16];
+      playUprightBass(ctx, dest, bNote, when, dur * 0.92, 0.21);
+      playBrushTick(ctx, dest, when, s % 2 === 0 ? 0.032 : 0.018, s % 4 === 2 ? 2200 : 4800);
+
+      if (s % 8 === 0) {
+        const chordRoots = [48, 51, 53, 55];
+        const r = chordRoots[Math.floor((s % 32) / 8)];
+        playCelloPadNote(ctx, dest, r - 12, when, dur * 7.2, 0.075);
+        playMutedBrassSwell(ctx, dest, r + 7, when + dur * 1.5, dur * 3.8, 0.055);
+      }
+      const stabs: (number | null)[] = [
+        63, null, null, 62, null, 60, null, null,
+        65, null, null, 63, null, null, 62, 59,
+      ];
+      if (stabs[s % 16] !== null) {
+        playFeltPianoNote(ctx, dest, stabs[s % 16] as number, when, dur * 1.2, 0.09);
+      }
+      return dur;
+    }
+
+    case 'park_mist': {
+      // 66 BPM E minor ethereal celesta / music box & cello
+      const dur = 60 / 66;
+      const drones = [40, 40, 43, 43, 45, 45, 47, 47];
+      if (beatInBar === 0) {
+        playCelloPadNote(ctx, dest, drones[bar], when, dur * 4.4, 0.075);
+      }
+      const box: (number | null)[] = [
+        76, null, 79, 78, 76, null, 71, null,
+        74, null, 76, 74, 71, null, 67, null,
+        72, null, 76, 74, 71, null, 69, null,
+        71, null, 66, 69, 67, null, 64, null,
+      ];
+      if (box[s] !== null) {
+        playCelestaNote(ctx, dest, box[s] as number, when, dur * 2.4, 0.08);
+      }
+      if (s % 8 === 4) {
+        playFeltPianoNote(ctx, dest, 55 + (bar % 2) * 4, when, dur * 3.0, 0.065);
+      }
+      return dur;
+    }
+
+    case 'harbor_smuggler': {
+      // 60 BPM Bb minor brooding slow blues & distant horn
+      const dur = 60 / 60;
+      const bass = [34, null, 34, 37, 39, null, 38, 37, 34, null, 39, 41, 41, null, 37, 34];
+      const bn = bass[s % 16];
+      if (bn !== null) {
+        playUprightBass(ctx, dest, bn, when, dur * 1.6, 0.2);
+      }
+      if (s % 16 === 0) {
+        playMutedBrassSwell(ctx, dest, 46, when, dur * 5.2, 0.07);
+        playMutedBrassSwell(ctx, dest, 53, when + 0.15, dur * 4.6, 0.045);
+      }
+      if (s % 16 === 8) {
+        playMutedBrassSwell(ctx, dest, 49, when, dur * 4.0, 0.05);
+      }
+      const blues: (number | null)[] = [
+        null, 65, null, 61, 64, null, 61, null,
+        null, 58, 61, 65, 64, null, 58, null,
+      ];
+      if (blues[s % 16] !== null) {
+        playFeltPianoNote(ctx, dest, blues[s % 16] as number, when, dur * 1.9, 0.1);
+      }
+      return dur;
+    }
+
+    case 'truth_web': {
+      // 78 BPM F# minor focused pocket-watch tick & deduction pizzicato motif
+      const dur = 60 / 78;
+      // Subtle clockwork tick-tock
+      playBrushTick(ctx, dest, when, s % 2 === 0 ? 0.028 : 0.016, s % 2 === 0 ? 5200 : 3900);
+      const arp = [54, 57, 61, 64, 54, 59, 62, 66, 52, 56, 59, 64, 53, 57, 61, 65];
+      playCelestaNote(ctx, dest, arp[s % 16], when, dur * 1.15, 0.055);
+      if (s % 4 === 0) {
+        const bass = [42, 42, 38, 40, 42, 45, 44, 41];
+        playUprightBass(ctx, dest, bass[bar], when, dur * 2.4, 0.15);
+      }
+      if (s % 8 === 0) {
+        playCelloPadNote(ctx, dest, 42 + (bar % 2) * 3, when, dur * 7.6, 0.065);
+      }
+      if (s % 16 === 6 || s % 16 === 14) {
+        playFeltPianoNote(ctx, dest, s % 16 === 6 ? 73 : 69, when, dur * 2.2, 0.085);
+      }
+      return dur;
+    }
+
+    case 'ending_seal': {
+      // 58 BPM G major / Em bittersweet warm epilogue
+      const dur = 60 / 58;
+      const chords: number[][] = [
+        [43, 50, 55, 59], // G
+        [40, 47, 52, 55], // Em
+        [48, 52, 55, 59], // CMaj7
+        [45, 50, 54, 57], // Dadd9
+      ];
+      const ch = chords[Math.floor((s % 16) / 4)];
+      if (beatInBar === 0) {
+        playCelloPadNote(ctx, dest, ch[0], when, dur * 4.2, 0.09);
+        playFeltPianoNote(ctx, dest, ch[1], when + 0.04, dur * 3.8, 0.08);
+        playFeltPianoNote(ctx, dest, ch[2], when + 0.1, dur * 3.6, 0.075);
+        playFeltPianoNote(ctx, dest, ch[3], when + 0.16, dur * 3.4, 0.065);
+      }
+      const mel: (number | null)[] = [
+        71, null, 67, null, 64, null, 67, 69,
+        71, null, 74, null, 69, null, null, null,
+      ];
+      if (mel[s % 16] !== null) {
+        playFeltPianoNote(ctx, dest, mel[s % 16] as number, when, dur * 2.5, 0.115);
+      }
+      return dur;
+    }
+  }
+}
+
+function tickBgmScheduler(): void {
+  if (settings.muted || settings.music <= 0.001) return;
+  const ctx = getCtx();
+  if (!ctx || ctx.state !== 'running') return;
+  const dest = ensureMusicBus(ctx);
+
+  const lookahead = 0.25;
+  if (bgmNextBeatAt < ctx.currentTime) {
+    bgmNextBeatAt = ctx.currentTime + 0.04;
+  }
+  while (bgmNextBeatAt < ctx.currentTime + lookahead) {
+    const stepDur = scheduleTrackStep(activeBgmTrack, bgmStep, bgmNextBeatAt, ctx, dest);
+    bgmNextBeatAt += stepDur;
+    bgmStep = (bgmStep + 1) % 32;
+  }
+}
+
+export function startBgmSequencer(trackId?: BgmTrackId): void {
+  if (trackId && isValidTrackId(trackId)) {
+    activeBgmTrack = trackId;
+  }
+  if (settings.muted || settings.music <= 0.001) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  ensureMusicBus(ctx);
+  if (bgmSchedulerTimer === null) {
+    bgmStep = 0;
+    bgmNextBeatAt = ctx.currentTime + 0.06;
+    bgmSchedulerTimer = window.setInterval(tickBgmScheduler, 110);
+  }
+  applyLiveAmbienceGain(0.18);
+}
+
+export function stopBgmSequencer(): void {
+  if (bgmSchedulerTimer !== null) {
+    window.clearInterval(bgmSchedulerTimer);
+    bgmSchedulerTimer = null;
+  }
+  applyLiveAmbienceGain(0.24);
+}
+
+export function switchBgmTrack(trackId: BgmTrackId): void {
+  if (!isValidTrackId(trackId)) return;
+  if (activeBgmTrack === trackId && bgmSchedulerTimer !== null) return;
+  activeBgmTrack = trackId;
+  bgmStep = 0;
+  if (audioCtx) {
+    bgmNextBeatAt = audioCtx.currentTime + 0.08;
+  }
+  if (!settings.muted && settings.music > 0.001 && bgmSchedulerTimer === null) {
+    startBgmSequencer(trackId);
+  }
+}
+
 /**
- * Start or stop the continuous procedural rain & nocturnal harbor drone ambience.
+ * Sets the scene/context-appropriate background music track.
+ * Respects `bgmAutoSwitch`: if user locked a manual track, keeps their choice.
  */
+export function setSceneMusicContext(trackId: BgmTrackId): void {
+  desiredAutoTrack = trackId;
+  if (settings.bgmAutoSwitch) {
+    switchBgmTrack(trackId);
+  }
+}
+
+export function previewBgmTrack(trackId: BgmTrackId): void {
+  if (settings.muted || settings.music <= 0.001) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  activeBgmTrack = trackId;
+  bgmStep = 0;
+  bgmNextBeatAt = ctx.currentTime + 0.05;
+  if (bgmSchedulerTimer === null) {
+    startBgmSequencer(trackId);
+  } else {
+    applyLiveAmbienceGain(0.12);
+  }
+}
+
+// =====================================================================
+// AMBIENCE (Rain + Harbor Fog Drone)
+// =====================================================================
+
 export function setAmbienceEnabled(enabled: boolean, rainIntensity = currentRainIntensity): void {
   currentRainIntensity = rainIntensity;
   ambienceActive = enabled;
@@ -161,7 +875,6 @@ export function setAmbienceEnabled(enabled: boolean, rainIntensity = currentRain
 
   try {
     if (!rainSourceNode) {
-      // 3-second seamless pink/brown rain noise buffer
       const bufferSize = ctx.sampleRate * 3;
       const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
       const data = buffer.getChannelData(0);
@@ -219,6 +932,10 @@ export function setAmbienceEnabled(enabled: boolean, rainIntensity = currentRain
       droneGainNode = dGain;
     }
 
+    if (!settings.muted && settings.music > 0.001 && bgmSchedulerTimer === null) {
+      startBgmSequencer(settings.bgmAutoSwitch ? desiredAutoTrack : settings.manualBgmTrack);
+    }
+
     updateAmbienceWeather(rainIntensity);
   } catch {
     // ignore Web Audio restrictions
@@ -235,9 +952,6 @@ export function updateAmbienceWeather(rainIntensity: number): void {
   applyLiveAmbienceGain(0.45);
 }
 
-/**
- * Play a brief 1.1s rain burst sample so players can preview ambient rain volume even on the Title Screen.
- */
 export function previewAmbientRain(): void {
   if (settings.muted || settings.ambientRain <= 0.001) return;
   const ctx = getCtx();
@@ -285,22 +999,33 @@ export function previewAmbientRain(): void {
   }
 }
 
+// =====================================================================
+// 1940s DETECTIVE FOLEY & SOUND EFFECTS LIBRARY (15+ SFX)
+// =====================================================================
+
+/** Tactile Bakelite / brass switch click */
 export function playClick(freq = 480) {
   if (settings.muted || settings.uiClicks <= 0.001) return;
   const ctx = getCtx();
   if (!ctx) return;
   try {
     const vol = settings.uiClicks;
+    const now = ctx.currentTime;
+    // Crisp wood/bakelite transient
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(freq, ctx.currentTime);
-    gain.gain.setValueAtTime(0.034 * vol, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.0005, ctx.currentTime + 0.1);
+    osc.frequency.setValueAtTime(freq * 1.15, now);
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.48, now + 0.045);
+    gain.gain.setValueAtTime(0.036 * vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.06);
     osc.connect(gain);
     gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.11);
+    osc.start(now);
+    osc.stop(now + 0.07);
+
+    // Subtle mechanical click snap
+    playBrushTick(ctx, ctx.destination, now, 0.015 * vol, 1900);
   } catch {
     // ignore
   }
@@ -308,6 +1033,117 @@ export function playClick(freq = 480) {
 
 export function previewUiClick(): void {
   playClick(560);
+}
+
+/** Subtle vintage typewriter key tap */
+export function playTypewriterTick(): void {
+  if (settings.muted || settings.uiClicks <= 0.001) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const vol = settings.uiClicks;
+    playBrushTick(ctx, ctx.destination, ctx.currentTime, 0.022 * vol, 2600 + Math.random() * 500);
+  } catch {
+    // ignore
+  }
+}
+
+/** Sharp thumbtack press into corkboard */
+export function playPinSnap(): void {
+  if (settings.muted || settings.uiClicks <= 0.001) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const vol = settings.uiClicks;
+    const now = ctx.currentTime;
+    const thud = ctx.createOscillator();
+    const g = ctx.createGain();
+    thud.type = 'sine';
+    thud.frequency.setValueAtTime(290, now);
+    thud.frequency.exponentialRampToValueAtTime(92, now + 0.045);
+    g.gain.setValueAtTime(0.065 * vol, now);
+    g.gain.exponentialRampToValueAtTime(0.0005, now + 0.06);
+    thud.connect(g);
+    g.connect(ctx.destination);
+    thud.start(now);
+    thud.stop(now + 0.065);
+    playBrushTick(ctx, ctx.destination, now, 0.032 * vol, 3200);
+  } catch {
+    // ignore
+  }
+}
+
+/** Metallic brass coin clink */
+export function playCoinChink(): void {
+  if (settings.muted || settings.uiClicks <= 0.001) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const vol = settings.uiClicks;
+    const now = ctx.currentTime;
+    [
+      { f: 2150, d: 0.24, t: 0 },
+      { f: 2890, d: 0.2, t: 0.055 },
+      { f: 3420, d: 0.16, t: 0.1 },
+    ].forEach(({ f, d, t }) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, now + t);
+      g.gain.setValueAtTime(0.024 * vol, now + t);
+      g.gain.exponentialRampToValueAtTime(0.0004, now + t + d);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now + t);
+      osc.stop(now + t + d + 0.02);
+    });
+  } catch {
+    // ignore
+  }
+}
+
+/** Heavy iron gate / cellar hatch opening with night gust */
+export function playDistrictGate(): void {
+  if (settings.muted || settings.uiClicks <= 0.001) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const vol = settings.uiClicks;
+    const now = ctx.currentTime;
+    // Metallic latch clunk
+    const clunk = ctx.createOscillator();
+    const cg = ctx.createGain();
+    clunk.type = 'triangle';
+    clunk.frequency.setValueAtTime(140, now);
+    clunk.frequency.exponentialRampToValueAtTime(52, now + 0.14);
+    cg.gain.setValueAtTime(0.08 * vol, now);
+    cg.gain.exponentialRampToValueAtTime(0.0005, now + 0.16);
+    clunk.connect(cg);
+    cg.connect(ctx.destination);
+    clunk.start(now);
+    clunk.stop(now + 0.18);
+
+    // Creaking hinge glide
+    const creak = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const crg = ctx.createGain();
+    creak.type = 'sawtooth';
+    creak.frequency.setValueAtTime(310, now + 0.06);
+    creak.frequency.exponentialRampToValueAtTime(195, now + 0.42);
+    filter.type = 'bandpass';
+    filter.frequency.value = 620;
+    filter.Q.value = 5.5;
+    crg.gain.setValueAtTime(0.0004, now + 0.06);
+    crg.gain.linearRampToValueAtTime(0.026 * vol, now + 0.16);
+    crg.gain.exponentialRampToValueAtTime(0.0004, now + 0.46);
+    creak.connect(filter);
+    filter.connect(crg);
+    crg.connect(ctx.destination);
+    creak.start(now + 0.06);
+    creak.stop(now + 0.48);
+  } catch {
+    // ignore
+  }
 }
 
 /** Deep bronze harbor Fogbell chime when crossing into a new nocturnal time phase */
@@ -319,10 +1155,11 @@ export function playFogbellChime() {
     const vol = settings.ambientRain;
     const now = ctx.currentTime;
     const partials = [
-      { freq: 110, amp: 0.06, dur: 2.2 },
-      { freq: 220, amp: 0.032, dur: 1.7 },
-      { freq: 277.18, amp: 0.018, dur: 1.3 },
-      { freq: 329.63, amp: 0.014, dur: 1.1 },
+      { freq: 110, amp: 0.075, dur: 3.1 },
+      { freq: 220, amp: 0.04, dur: 2.3 },
+      { freq: 261.63, amp: 0.024, dur: 1.85 },
+      { freq: 329.63, amp: 0.02, dur: 1.6 },
+      { freq: 440, amp: 0.011, dur: 1.1 },
     ];
     partials.forEach(({ freq, amp, dur }) => {
       const osc = ctx.createOscillator();
@@ -330,19 +1167,19 @@ export function playFogbellChime() {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, now);
       g.gain.setValueAtTime(0.0005, now);
-      g.gain.linearRampToValueAtTime(amp * vol, now + 0.04);
-      g.gain.exponentialRampToValueAtTime(0.0005, now + dur);
+      g.gain.linearRampToValueAtTime(amp * vol, now + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0004, now + dur);
       osc.connect(g);
       g.connect(ctx.destination);
       osc.start(now);
-      osc.stop(now + dur + 0.05);
+      osc.stop(now + dur + 0.06);
     });
   } catch {
     // ignore
   }
 }
 
-/** Quiet damp cobblestone / wood-deck footstep during walking */
+/** Damp cobblestone / wood-deck footstep with subtle gravel texture */
 export function playFootstep(surface: 'wood' | 'stone' = 'stone', bypassThrottle = false) {
   if (settings.muted || settings.footsteps <= 0.001) return;
   const nowMs = performance.now();
@@ -357,22 +1194,24 @@ export function playFootstep(surface: 'wood' | 'stone' = 'stone', bypassThrottle
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
     osc.type = 'triangle';
-    const baseFreq = surface === 'wood' ? 125 : 170;
-    const jitter = (Math.random() - 0.5) * 24;
+    const baseFreq = surface === 'wood' ? 118 : 165;
+    const jitter = (Math.random() - 0.5) * 26;
     osc.frequency.setValueAtTime(baseFreq + jitter, now);
-    osc.frequency.exponentialRampToValueAtTime(58, now + 0.055);
-    g.gain.setValueAtTime(0.026 * vol, now);
-    g.gain.exponentialRampToValueAtTime(0.0005, now + 0.06);
+    osc.frequency.exponentialRampToValueAtTime(52, now + 0.06);
+    g.gain.setValueAtTime(0.032 * vol, now);
+    g.gain.exponentialRampToValueAtTime(0.0005, now + 0.068);
     osc.connect(g);
     g.connect(ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.065);
+    osc.stop(now + 0.072);
+
+    // Subtle grit / wet splash tail
+    playBrushTick(ctx, ctx.destination, now + 0.006, 0.016 * vol, surface === 'wood' ? 950 : 1950);
   } catch {
     // ignore
   }
 }
 
-/** Play a quick two-step cobblestone cadence so users can judge footstep volume immediately */
 export function previewFootstep(): void {
   if (settings.muted || settings.footsteps <= 0.001) return;
   playFootstep('stone', true);
@@ -381,7 +1220,7 @@ export function previewFootstep(): void {
   }, 210);
 }
 
-/** Crisp double ivory dice clatter on 2d6 skill checks */
+/** Wooden dice cup & ivory double-dice tumble */
 export function playDiceRoll() {
   if (settings.muted || settings.uiClicks <= 0.001) return;
   const ctx = getCtx();
@@ -389,25 +1228,25 @@ export function playDiceRoll() {
   try {
     const vol = settings.uiClicks;
     const now = ctx.currentTime;
-    [0, 0.055, 0.115, 0.19].forEach((offset, i) => {
+    [0, 0.052, 0.11, 0.175, 0.24].forEach((offset, i) => {
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = 'triangle';
-      osc.frequency.setValueAtTime(680 + i * 110 + Math.random() * 140, now + offset);
-      osc.frequency.exponentialRampToValueAtTime(240, now + offset + 0.04);
-      g.gain.setValueAtTime((0.035 - i * 0.005) * vol, now + offset);
-      g.gain.exponentialRampToValueAtTime(0.0005, now + offset + 0.045);
+      osc.frequency.setValueAtTime(660 + i * 95 + Math.random() * 140, now + offset);
+      osc.frequency.exponentialRampToValueAtTime(220, now + offset + 0.042);
+      g.gain.setValueAtTime((0.038 - i * 0.005) * vol, now + offset);
+      g.gain.exponentialRampToValueAtTime(0.0005, now + offset + 0.048);
       osc.connect(g);
       g.connect(ctx.destination);
       osc.start(now + offset);
-      osc.stop(now + offset + 0.05);
+      osc.stop(now + offset + 0.052);
     });
   } catch {
     // ignore
   }
 }
 
-/** Archival paper rustle when inspecting paper dossiers */
+/** Archival newsprint turning rustle */
 export function playPaperRustle() {
   if (settings.muted || settings.uiClicks <= 0.001) return;
   const ctx = getCtx();
@@ -415,7 +1254,7 @@ export function playPaperRustle() {
   try {
     const vol = settings.uiClicks;
     const now = ctx.currentTime;
-    const len = Math.floor(ctx.sampleRate * 0.14);
+    const len = Math.floor(ctx.sampleRate * 0.16);
     const buf = ctx.createBuffer(1, len, ctx.sampleRate);
     const data = buf.getChannelData(0);
     for (let i = 0; i < len; i++) {
@@ -424,11 +1263,12 @@ export function playPaperRustle() {
     const src = ctx.createBufferSource();
     src.buffer = buf;
     const filter = ctx.createBiquadFilter();
-    filter.type = 'highpass';
-    filter.frequency.value = 1800;
+    filter.type = 'bandpass';
+    filter.frequency.value = 2200;
+    filter.Q.value = 0.85;
     const g = ctx.createGain();
-    g.gain.setValueAtTime(0.028 * vol, now);
-    g.gain.exponentialRampToValueAtTime(0.0006, now + 0.14);
+    g.gain.setValueAtTime(0.036 * vol, now);
+    g.gain.exponentialRampToValueAtTime(0.0006, now + 0.16);
     src.connect(filter);
     filter.connect(g);
     g.connect(ctx.destination);
@@ -438,36 +1278,197 @@ export function playPaperRustle() {
   }
 }
 
-export function playStampVerify() {
+/** Crisp Clue Acquisition Sting: paper tuck + typewriter bell + warm chime */
+export function playClueAcquired(): void {
   if (settings.muted || settings.uiClicks <= 0.001) return;
   const ctx = getCtx();
   if (!ctx) return;
   try {
     const vol = settings.uiClicks;
     const now = ctx.currentTime;
-    const thud = ctx.createOscillator();
-    const thudGain = ctx.createGain();
-    thud.type = 'sine';
-    thud.frequency.setValueAtTime(160, now);
-    thud.frequency.exponentialRampToValueAtTime(62, now + 0.12);
-    thudGain.gain.setValueAtTime(0.09 * vol, now);
-    thudGain.gain.exponentialRampToValueAtTime(0.0006, now + 0.14);
-    thud.connect(thudGain);
-    thudGain.connect(ctx.destination);
-    thud.start(now);
-    thud.stop(now + 0.15);
-
-    [440, 554.37, 659.25].forEach((f, idx) => {
+    // Brief archival paper flip
+    playPaperRustle();
+    // Classic brass typewriter carriage ding + noir minor-to-major shimmer
+    const bellNotes = [
+      { f: 587.33, t: 0.04, d: 0.52, a: 0.042 }, // D5
+      { f: 880.0, t: 0.11, d: 0.65, a: 0.038 },  // A5
+      { f: 1174.66, t: 0.18, d: 0.78, a: 0.03 }, // D6
+    ];
+    bellNotes.forEach(({ f, t, d, a }) => {
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(f, now + 0.06 + idx * 0.06);
-      g.gain.setValueAtTime(0.032 * vol, now + 0.06 + idx * 0.06);
-      g.gain.exponentialRampToValueAtTime(0.0005, now + 0.42 + idx * 0.06);
+      osc.frequency.setValueAtTime(f, now + t);
+      g.gain.setValueAtTime(0.0004, now + t);
+      g.gain.linearRampToValueAtTime(a * vol, now + t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0004, now + t + d);
       osc.connect(g);
       g.connect(ctx.destination);
-      osc.start(now + 0.06 + idx * 0.06);
-      osc.stop(now + 0.45 + idx * 0.06);
+      osc.start(now + t);
+      osc.stop(now + t + d + 0.04);
+    });
+  } catch {
+    // ignore
+  }
+}
+
+/** Dramatic Core Truth Dossier Unlock: deep folder thump + muted noir piano/brass sting */
+export function playTruthUnlocked(): void {
+  if (settings.muted || settings.uiClicks <= 0.001) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const vol = settings.uiClicks;
+    const now = ctx.currentTime;
+    // Heavy dossier pin thud
+    const thud = ctx.createOscillator();
+    const tg = ctx.createGain();
+    thud.type = 'sine';
+    thud.frequency.setValueAtTime(145, now);
+    thud.frequency.exponentialRampToValueAtTime(48, now + 0.18);
+    tg.gain.setValueAtTime(0.11 * vol, now);
+    tg.gain.exponentialRampToValueAtTime(0.0005, now + 0.22);
+    thud.connect(tg);
+    tg.connect(ctx.destination);
+    thud.start(now);
+    thud.stop(now + 0.24);
+
+    // Suspenseful noir octave sting (D3-A3-D4-F4)
+    [50, 57, 62, 65].forEach((m, idx) => {
+      playFeltPianoNote(ctx, ctx.destination, m, now + 0.06 + idx * 0.045, 1.35, 0.075 * vol);
+    });
+    playMutedBrassSwell(ctx, ctx.destination, 50, now + 0.05, 1.25, 0.05 * vol);
+  } catch {
+    // ignore
+  }
+}
+
+/** Wax Seal Stamp Verification (richer flourishes for Sub & Extended truths) */
+export function playStampVerify(kind: 'core' | 'sub' | 'extended' = 'core') {
+  if (settings.muted || settings.uiClicks <= 0.001) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const vol = settings.uiClicks;
+    const now = ctx.currentTime;
+    // Heavy rubber ink-stamp thump
+    const thud = ctx.createOscillator();
+    const thudGain = ctx.createGain();
+    thud.type = 'sine';
+    thud.frequency.setValueAtTime(kind === 'extended' ? 175 : 155, now);
+    thud.frequency.exponentialRampToValueAtTime(56, now + 0.14);
+    thudGain.gain.setValueAtTime(0.11 * vol, now);
+    thudGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.16);
+    thud.connect(thudGain);
+    thudGain.connect(ctx.destination);
+    thud.start(now);
+    thud.stop(now + 0.17);
+
+    playBrushTick(ctx, ctx.destination, now, 0.03 * vol, 1400);
+
+    const chord =
+      kind === 'extended'
+        ? [440, 554.37, 659.25, 880, 1108.73]
+        : kind === 'sub'
+        ? [392, 493.88, 587.33, 783.99]
+        : [440, 554.37, 659.25];
+    chord.forEach((f, idx) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, now + 0.065 + idx * 0.058);
+      g.gain.setValueAtTime(0.0004, now + 0.065 + idx * 0.058);
+      g.gain.linearRampToValueAtTime(0.036 * vol, now + 0.08 + idx * 0.058);
+      g.gain.exponentialRampToValueAtTime(0.0004, now + 0.6 + idx * 0.07);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now + 0.065 + idx * 0.058);
+      osc.stop(now + 0.65 + idx * 0.07);
+    });
+  } catch {
+    // ignore
+  }
+}
+
+/** Mysterious echoing celesta arpeggio when a cross-clue spawns a Sub-Truth or Extended Truth */
+export function playBranchSpawned(): void {
+  if (settings.muted || settings.uiClicks <= 0.001) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const vol = settings.uiClicks;
+    const now = ctx.currentTime;
+    playPaperRustle();
+    [62, 65, 69, 74, 77].forEach((m, i) => {
+      playCelestaNote(ctx, ctx.destination, m, now + 0.04 + i * 0.07, 0.95, 0.068 * vol);
+    });
+    playMutedBrassSwell(ctx, ctx.destination, 57, now + 0.1, 1.05, 0.038 * vol);
+  } catch {
+    // ignore
+  }
+}
+
+/** Triumphant warm chord swell when a multi-dossier Conspiracy Chain completes */
+export function playChainComplete(): void {
+  if (settings.muted || settings.uiClicks <= 0.001) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const vol = settings.uiClicks;
+    const now = ctx.currentTime;
+    playStampVerify('extended');
+    [55, 62, 67, 71, 74].forEach((m, i) => {
+      playFeltPianoNote(ctx, ctx.destination, m, now + 0.12 + i * 0.055, 1.5, 0.065 * vol);
+    });
+    playMutedBrassSwell(ctx, ctx.destination, 62, now + 0.18, 1.4, 0.05 * vol);
+  } catch {
+    // ignore
+  }
+}
+
+/** Tense minor-second noir sting when detecting a logical contradiction */
+export function playContradictionAlert(): void {
+  if (settings.muted || settings.uiClicks <= 0.001) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const vol = settings.uiClicks;
+    const now = ctx.currentTime;
+    [58, 59].forEach((m) => {
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(midiToFreq(m), now);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(980, now);
+      filter.frequency.exponentialRampToValueAtTime(340, now + 0.42);
+      g.gain.setValueAtTime(0.0004, now);
+      g.gain.linearRampToValueAtTime(0.032 * vol, now + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0004, now + 0.45);
+      osc.connect(filter);
+      filter.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.48);
+    });
+  } catch {
+    // ignore
+  }
+}
+
+/** Ceremonial final dossier sealing: heavy slam + harbor fogbell + grand resolved chord */
+export function playSealEnding(): void {
+  if (settings.muted || settings.uiClicks <= 0.001) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const vol = settings.uiClicks;
+    const now = ctx.currentTime;
+    playFogbellChime();
+    playStampVerify('extended');
+    [43, 50, 55, 59, 62, 67].forEach((m, i) => {
+      playFeltPianoNote(ctx, ctx.destination, m, now + 0.14 + i * 0.07, 2.8, 0.07 * vol);
     });
   } catch {
     // ignore
@@ -481,17 +1482,24 @@ export function playErrorTone() {
   try {
     const vol = settings.uiClicks;
     const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(195, now);
-    osc.frequency.linearRampToValueAtTime(145, now + 0.18);
-    g.gain.setValueAtTime(0.03 * vol, now);
-    g.gain.exponentialRampToValueAtTime(0.0006, now + 0.2);
-    osc.connect(g);
-    g.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.21);
+    // Double muted low-brass negative tone
+    [195, 164.81].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, now + i * 0.085);
+      osc.frequency.linearRampToValueAtTime(freq * 0.88, now + i * 0.085 + 0.13);
+      filter.type = 'lowpass';
+      filter.frequency.value = 560;
+      g.gain.setValueAtTime(0.032 * vol, now + i * 0.085);
+      g.gain.exponentialRampToValueAtTime(0.0005, now + i * 0.085 + 0.15);
+      osc.connect(filter);
+      filter.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now + i * 0.085);
+      osc.stop(now + i * 0.085 + 0.16);
+    });
   } catch {
     // ignore
   }

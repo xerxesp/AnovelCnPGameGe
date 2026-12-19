@@ -127,6 +127,14 @@ const PORTRAIT_BY_ENTITY: Record<string, PortraitAsset> = {
     title: 'Anta（保守党领袖）',
     harmonizePrint: false,
   },
+  ent_yard_clue_merchant: {
+    src: captainImg,
+    alt: '线索商人 1940s 版画立绘',
+    monogram: '商',
+    accent: '#8a5d14',
+    title: '线索商人',
+    harmonizePrint: true,
+  },
 };
 
 const PORTRAIT_BY_NAME: Record<string, PortraitAsset> = {
@@ -145,6 +153,7 @@ const PORTRAIT_BY_NAME: Record<string, PortraitAsset> = {
   '母亲（创新党领袖）': PORTRAIT_BY_ENTITY.npc_mother,
   Anta: PORTRAIT_BY_ENTITY.npc_anta,
   'Anta（保守党领袖）': PORTRAIT_BY_ENTITY.npc_anta,
+  线索商人: PORTRAIT_BY_ENTITY.ent_yard_clue_merchant,
 };
 
 /**
@@ -163,6 +172,7 @@ export function resolveSpeakerPortrait(
     return PORTRAIT_BY_NAME[npcName];
   }
   if (speaker) {
+    if (speaker.includes('线索商人') || speaker.includes('商人')) return PORTRAIT_BY_ENTITY.ent_yard_clue_merchant;
     if (speaker.includes('好友')) return PORTRAIT_BY_ENTITY.ent_cel_friend;
     if (speaker.includes('法官')) return PORTRAIT_BY_ENTITY.ent_cel_judge;
     if (speaker.includes('博士')) return PORTRAIT_BY_ENTITY.ent_cel_phd;

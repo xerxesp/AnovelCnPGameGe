@@ -507,6 +507,17 @@ export const CRPG_MAPS: Record<MapId, CrpgMapDef> = {
         dossierId: 'dos_yard_report',
       },
       {
+        id: 'ent_yard_clue_merchant',
+        kind: 'npc',
+        name: '线索商人',
+        subtitle: '黑市货郎 · 购销线索与阵营交易',
+        x: 615,
+        y: 268,
+        monogram: '商',
+        accent: '#8a5d14',
+        dialogueId: 'dlg_clue_merchant',
+      },
+      {
         id: 'ent_portal_to_cellar',
         kind: 'portal',
         name: '前往：无名者地库',
@@ -822,7 +833,7 @@ export interface DialogueChoice {
   /** Completes a branch quest key */
   completeBranchKey?: string;
   /** Opens a specific modal after response */
-  openModal?: 'canvas' | 'sewer-puzzle';
+  openModal?: 'canvas' | 'sewer-puzzle' | 'clue-shop';
   /** Ends conversation back to exploration */
   endConversation?: boolean;
 }
@@ -1766,6 +1777,36 @@ export const DIALOGUE_NODES: Record<string, DialogueNode> = {
         endConversation: true,
       },
       { id: 'c_rad_end', label: '关小电台音量，继续探索货船', endConversation: true },
+    ],
+  },
+
+  dlg_clue_merchant: {
+    id: 'dlg_clue_merchant',
+    speaker: '线索商人',
+    npcName: '线索商人',
+    text: '披着油布风衣的货郎从皮包里摸出几封压着不同色系火漆的旧信函：“雨夜里消息比子弹还值钱。我这儿收售各种流落民间的零散线索——它们各自带着秩序、创新、经济或质疑的底色。要是你手头攥够了同阵营的结局卡，我还顺带给你开暗市骰盅和产业分红的门路。”',
+    innerVoice: {
+      trait: 'economy',
+      text: '把带有对应阵营分数的线索放进真相卡核验，就能累积结局卡并解锁多梯度阵营羁绊（1/3/5/7/10 张）。',
+    },
+    choices: [
+      {
+        id: 'c_cm_open_shop',
+        label: '翻看货箱 · 购销线索、装备与黑市经营',
+        openModal: 'clue-shop',
+        endConversation: true,
+      },
+      {
+        id: 'c_cm_open_bond',
+        label: '打开「真相图谱」查看阵营羁绊与调试',
+        openModal: 'canvas',
+        endConversation: true,
+      },
+      {
+        id: 'c_cm_leave',
+        label: '先收起钱包，晚点再来',
+        endConversation: true,
+      },
     ],
   },
 };

@@ -210,6 +210,7 @@ function buildYardDistrict(): DistrictGridBlueprint {
     ent_yard_neighbor: { x: 6, y: 7 },
     ent_yard_friend_phone: { x: 9, y: 16 },
     ent_yard_dossier: { x: 13, y: 6 },
+    ent_yard_clue_merchant: { x: 15, y: 8 },
     ent_portal_to_cellar: { x: 19, y: 18 },
   };
 

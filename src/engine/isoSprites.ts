@@ -824,6 +824,7 @@ export function resolveEntitySpriteKey(entityId: string): IsoSpriteKey | null {
     case 'ent_park_blogger':
       return 'char_blogger';
     case 'ent_harbor_captain':
+    case 'ent_yard_clue_merchant':
       return 'char_captain';
 
     // Iconic Interactive Scene Objects

@@ -17,47 +17,69 @@ export interface ClueDef {
   source: string;
   summary: string;
   price: number;
+  /** Exact faction affinity scores used by the Truth Bond system */
+  factionScores?: Partial<Record<FactionId, number>>;
+  /** Indicates clues primarily circulating through the Clue Merchant */
+  merchantOnly?: boolean;
 }
 
 export const CLUES: ClueDef[] = [
-  { id: 0, name: '被破坏的院子', chapter: 0, category: '物证', source: '自家院落', summary: '院墙下的泥土有新鲜翻动痕迹，脚踏车显然被人蓄意搬动并动过手脚。', price: 3 },
-  { id: 1, name: '争吵', chapter: 0, category: '证词', source: '邻居', summary: '邻居承认与你发生过激烈口角，但辩称争吵发生时脚踏车还安稳停在院中。', price: 3 },
-  { id: 2, name: '碎掉的鸟蛋', chapter: 0, category: '物证', source: '院落地面', summary: '几枚碎裂的鸟蛋旁粘着你熟悉的蜡屑，屋檐上的乌鸦一直死死盯着你。', price: 3 },
+  { id: 0, name: '被破坏的院子', chapter: 0, category: '物证', source: '自家院落', summary: '院墙下的泥土有新鲜翻动痕迹，脚踏车显然被人蓄意搬动并动过手脚。', price: 3, factionScores: {} },
+  { id: 1, name: '争吵', chapter: 0, category: '证词', source: '邻居', summary: '邻居承认与你发生过激烈口角，但辩称争吵发生时脚踏车还安稳停在院中。', price: 3, factionScores: {} },
+  { id: 2, name: '碎掉的鸟蛋', chapter: 0, category: '物证', source: '院落地面', summary: '几枚碎裂的鸟蛋旁粘着你熟悉的蜡屑，屋檐上的乌鸦一直死死盯着你。', price: 3, factionScores: { innovation: 1 } },
 
-  { id: 3, name: '联手罢工', chapter: 1, category: '主张', source: '地库成员', summary: '激进派提议联合码头与工厂工人发起罢工，以城市停摆迫使高层回应。', price: 4 },
-  { id: 4, name: '线下活动', chapter: 1, category: '主张', source: '地库成员', summary: '行动派主张走出地下室，在广场与街头开展公开集会以迅速吸纳新人。', price: 4 },
-  { id: 5, name: '学术探讨会', chapter: 1, category: '主张', source: '地库成员', summary: '温和派希望以沙龙与学术研讨会形式包装无名者，借思想影响精英阶层。', price: 4 },
-  { id: 6, name: '狂欢派对！', chapter: 1, category: '主张', source: '地库成员', summary: '散漫派只想借无名者之名举办秘密聚会，在喧嚣中掩盖真正的目的。', price: 4 },
+  { id: 3, name: '联手罢工', chapter: 1, category: '主张', source: '地库成员', summary: '激进派提议联合码头与工厂工人发起罢工，以城市停摆迫使高层回应。', price: 4, factionScores: {} },
+  { id: 4, name: '线下活动', chapter: 1, category: '主张', source: '地库成员', summary: '行动派主张走出地下室，在广场与街头开展公开集会以迅速吸纳新人。', price: 4, factionScores: { innovation: 1 } },
+  { id: 5, name: '学术探讨会', chapter: 1, category: '主张', source: '地库成员', summary: '温和派希望以沙龙与学术研讨会形式包装无名者，借思想影响精英阶层。', price: 4, factionScores: { order: 1 } },
+  { id: 6, name: '狂欢派对！', chapter: 1, category: '主张', source: '地库成员', summary: '散漫派只想借无名者之名举办秘密聚会，在喧嚣中掩盖真正的目的。', price: 4, factionScores: { doubt: 1 } },
 
-  { id: 7, name: '看星盘', chapter: 1, category: '人物档案', source: '37岁职业占星师', summary: '占星师坚信高层长寿源自外星馈赠，每次聚会都执意以五百金兜售星盘。', price: 4 },
-  { id: 8, name: '情绪化', chapter: 1, category: '证词', source: '占星师 / 会议记录', summary: '会议记录中留有占星师情绪失控的激烈字句，对组织排斥其主张怀恨在心。', price: 4 },
-  { id: 9, name: '书记员', chapter: 1, category: '人物档案', source: '59岁候补法官', summary: '他总炫耀自己很快将从书记员晋升为正式法官，对体制晋升极为执着。', price: 4 },
-  { id: 10, name: '录音机', chapter: 1, category: '物证', source: '候补法官 / 会议记录', summary: '候补法官在聚会时总偷偷摆弄一台便携录音机，录下了多段激进发言。', price: 5 },
-  { id: 11, name: '蹲守地库', chapter: 1, category: '证词', source: '候补法官 / 会议记录', summary: '值班与出入记录显示，候补法官多次在非会议时间独自蹲守地库入口。', price: 5 },
-  { id: 12, name: '公开地址', chapter: 1, category: '物证', source: '13岁游戏主播', summary: '为了给无名者招新涨粉，游戏主播竟将地库线下会面地址直接打在直播公屏上。', price: 5 },
-  { id: 13, name: '不理解无名者', chapter: 1, category: '人物档案', source: '13岁游戏主播', summary: '少年主播把秘密结社当成一场热闹的线上游戏，完全缺乏保密与风险意识。', price: 4 },
-  { id: 14, name: '器官移植', chapter: 1, category: '证词', source: '阴谋论博客主持人', summary: '博客主持人沉迷于揭露高层靠非法器官移植延寿的传闻，少与现实行动交集。', price: 4 },
-  { id: 15, name: '缺席会议', chapter: 1, category: '证词', source: '哲学博士 / 会议记录', summary: '爆炸案前夕的关键筹备会上，42岁哲学博士反常地无故缺席。', price: 5 },
-  { id: 16, name: '研究课题', chapter: 1, category: '人物档案', source: '42岁失业哲学博士', summary: '失业多年的哲学博士正焦急等待一份足以改变命运的官方资助课题获批。', price: 4 },
-  { id: 17, name: '意外之财', chapter: 1, category: '物证', source: '哲学博士 / 账目痕迹', summary: '公园雕像爆炸案前一天，哲学博士原本拮据的账户突然多出一笔来历不明的巨款。', price: 5 },
-  { id: 18, name: '免费咖啡', chapter: 1, category: '人物档案', source: '牙医', summary: '牙医坦言自己加入地库聚会纯粹是为了每天蹭喝免费的现磨咖啡。', price: 3 },
-  { id: 19, name: '过节', chapter: 2, category: '证词', source: '好友 / 节日照片', summary: '旧照片背面与玩笑般的口吻都在暗示：你与好友之间存在未解心结，他曾戏言“也许最开始就是我举报了你”。', price: 5 },
+  { id: 7, name: '看星盘', chapter: 1, category: '人物档案', source: '37岁职业占星师', summary: '占星师坚信高层长寿源自外星馈赠，每次聚会都执意以五百金兜售星盘。', price: 4, factionScores: {} },
+  { id: 8, name: '情绪化', chapter: 1, category: '证词', source: '占星师 / 会议记录', summary: '会议记录中留有占星师情绪失控的激烈字句，对组织排斥其主张怀恨在心。', price: 4, factionScores: {} },
+  { id: 9, name: '书记员', chapter: 1, category: '人物档案', source: '59岁候补法官', summary: '他总炫耀自己很快将从书记员晋升为正式法官，对体制晋升极为执着。', price: 4, factionScores: { order: 1 } },
+  { id: 10, name: '录音机', chapter: 1, category: '物证', source: '候补法官 / 会议记录', summary: '候补法官在聚会时总偷偷摆弄一台便携录音机，录下了多段激进发言。', price: 5, factionScores: { order: 1 } },
+  { id: 11, name: '蹲守地库', chapter: 1, category: '证词', source: '候补法官 / 会议记录', summary: '值班与出入记录显示，候补法官多次在非会议时间独自蹲守地库入口。', price: 5, factionScores: { order: 1 } },
+  { id: 12, name: '公开地址', chapter: 1, category: '物证', source: '13岁游戏主播', summary: '为了给无名者招新涨粉，游戏主播竟将地库线下会面地址直接打在直播公屏上。', price: 5, factionScores: { innovation: 1 } },
+  { id: 13, name: '不理解无名者', chapter: 1, category: '人物档案', source: '13岁游戏主播', summary: '少年主播把秘密结社当成一场热闹的线上游戏，完全缺乏保密与风险意识。', price: 4, factionScores: { innovation: 1 } },
+  { id: 14, name: '器官移植', chapter: 1, category: '证词', source: '阴谋论博客主持人', summary: '博客主持人沉迷于揭露高层靠非法器官移植延寿的传闻，少与现实行动交集。', price: 4, factionScores: { doubt: 1 } },
+  { id: 15, name: '缺席会议', chapter: 1, category: '证词', source: '哲学博士 / 会议记录', summary: '爆炸案前夕的关键筹备会上，42岁哲学博士反常地无故缺席。', price: 5, factionScores: { economy: 1 } },
+  { id: 16, name: '研究课题', chapter: 1, category: '人物档案', source: '42岁失业哲学博士', summary: '失业多年的哲学博士正焦急等待一份足以改变命运的官方资助课题获批。', price: 4, factionScores: { economy: 1 } },
+  { id: 17, name: '意外之财', chapter: 1, category: '物证', source: '哲学博士 / 账目痕迹', summary: '公园雕像爆炸案前一天，哲学博士原本拮据的账户突然多出一笔来历不明的巨款。', price: 5, factionScores: { economy: 1 } },
+  { id: 18, name: '免费咖啡', chapter: 1, category: '人物档案', source: '牙医', summary: '牙医坦言自己加入地库聚会纯粹是为了每天蹭喝免费的现磨咖啡。', price: 3, factionScores: {} },
+  { id: 19, name: '过节', chapter: 2, category: '证词', source: '好友 / 节日照片', summary: '旧照片背面与玩笑般的口吻都在暗示：你与好友之间存在未解心结，他曾戏言“也许最开始就是我举报了你”。', price: 5, factionScores: {} },
 
-  { id: 20, name: '保守党领袖', chapter: 3, category: '政局材料', source: 'Anta 公开声明', summary: 'Anta 执掌保守党，是现任高层阵营中你母亲最针锋相对的政治死敌。', price: 4 },
-  { id: 21, name: '首相竞选', chapter: 3, category: '政局材料', source: 'Anta 公开声明', summary: '首相大选进入白热化阶段，任何与竞争对手家族有关的丑闻都足以改写选情。', price: 5 },
-  { id: 22, name: '言论攻击1', chapter: 3, category: '政局材料', source: 'Anta 声明节选', summary: 'Anta 公开影射创新党纵容极端青年团体在城市地下蓄谋破坏秩序。', price: 4 },
-  { id: 23, name: '言论攻击2', chapter: 3, category: '政局材料', source: 'Anta 声明节选', summary: '在公园雕像事故发生数小时内，保守党媒体便精准抛出“无名者恐怖组织”定性。', price: 5 },
-  { id: 24, name: '言论攻击3', chapter: 3, category: '政局材料', source: 'Anta 声明节选', summary: '保守党要求彻查你母亲与地库成员的私下联系，借机向选民展示强硬姿态。', price: 5 },
-  { id: 25, name: '创新党领袖', chapter: 3, category: '政局材料', source: '电视采访', summary: '母亲作为创新党领袖，将政治声誉与秩序形象置于一切私人情感之上。', price: 4 },
-  { id: 26, name: '恨铁不成钢', chapter: 3, category: '证词', source: '电视采访 / 旁证', summary: '母亲多次在私下斥责你混迹底层、不思进取，视无名者为必须根除的污点。', price: 5 },
-  { id: 27, name: '采访', chapter: 3, category: '政局材料', source: '电视采访', summary: '镜头前她冷静宣称“法律会给出答案”，对警方迅速围剿地库未露丝毫意外。', price: 5 },
-  { id: 28, name: '童年回忆', chapter: 3, category: '证词', source: '主角记忆', summary: '她从不记得你的生日与毕业典礼，却总能在关键时刻掌控你的去向。', price: 4 },
-  { id: 29, name: '退租', chapter: 3, category: '物证', source: '工作室租约', summary: '前房东早在风波前便单方面终止租约，极力想将这批怪人彻底赶出大楼。', price: 4 },
-  { id: 30, name: '邪教组织', chapter: 3, category: '证词', source: '前房东记录', summary: '前房东看到星盘、秘密口号与古怪聚会后，深信无名者是个危险的邪教组织。', price: 5 },
-  { id: 31, name: '邋遢', chapter: 3, category: '证词', source: '保洁记录', summary: '保洁员抱怨地库堆满咖啡杯、废纸与奇怪器物，卫生投诉早已堆满物业桌面。', price: 4 },
-  { id: 32, name: '前成员', chapter: 2, category: '人物档案', source: '货船船长', summary: '船长曾是无名者早期成员，一眼便认出了你和好友，熟知地库规矩。', price: 4 },
-  { id: 33, name: '胡闹', chapter: 2, category: '证词', source: '餐厅闲谈', summary: '船长笑着回忆当年每周轮流主持组织事务，结果只有他当了真，其余人都在胡闹。', price: 4 },
-  { id: 34, name: '走私物', chapter: 2, category: '物证', source: '货舱账页', summary: '汽水箱下藏着违禁走私货物与隐秘账页，船长也暗中承认有人曾借船运送文件。', price: 5 },
+  { id: 20, name: '保守党领袖', chapter: 3, category: '政局材料', source: 'Anta 公开声明', summary: 'Anta 执掌保守党，是现任高层阵营中你母亲最针锋相对的政治死敌。', price: 4, factionScores: { order: 1 } },
+  { id: 21, name: '首相竞选', chapter: 3, category: '政局材料', source: 'Anta 公开声明', summary: '首相大选进入白热化阶段，任何与竞争对手家族有关的丑闻都足以改写选情。', price: 5, factionScores: { order: 1 } },
+  { id: 22, name: '言论攻击1', chapter: 3, category: '政局材料', source: 'Anta 声明节选', summary: 'Anta 公开影射创新党纵容极端青年团体在城市地下蓄谋破坏秩序。', price: 4, factionScores: { order: 1 } },
+  { id: 23, name: '言论攻击2', chapter: 3, category: '政局材料', source: 'Anta 声明节选', summary: '在公园雕像事故发生数小时内，保守党媒体便精准抛出“无名者恐怖组织”定性。', price: 5, factionScores: { order: 1 } },
+  { id: 24, name: '言论攻击3', chapter: 3, category: '政局材料', source: 'Anta 声明节选', summary: '保守党要求彻查你母亲与地库成员的私下联系，借机向选民展示强硬姿态。', price: 5, factionScores: { order: 1 } },
+  { id: 25, name: '创新党领袖', chapter: 3, category: '政局材料', source: '电视采访', summary: '母亲作为创新党领袖，将政治声誉与秩序形象置于一切私人情感之上。', price: 4, factionScores: { innovation: 1 } },
+  { id: 26, name: '恨铁不成钢', chapter: 3, category: '证词', source: '电视采访 / 旁证', summary: '母亲多次在私下斥责你混迹底层、不思进取，视无名者为必须根除的污点。', price: 5, factionScores: { innovation: 1 } },
+  { id: 27, name: '采访', chapter: 3, category: '政局材料', source: '电视采访', summary: '镜头前她冷静宣称“法律会给出答案”，对警方迅速围剿地库未露丝毫意外。', price: 5, factionScores: { innovation: 1 } },
+  { id: 28, name: '童年回忆', chapter: 3, category: '证词', source: '主角记忆', summary: '她从不记得你的生日与毕业典礼，却总能在关键时刻掌控你的去向。', price: 4, factionScores: { innovation: 1 } },
+  { id: 29, name: '退租', chapter: 3, category: '物证', source: '工作室租约', summary: '前房东早在风波前便单方面终止租约，极力想将这批怪人彻底赶出大楼。', price: 4, factionScores: { economy: 1 } },
+  { id: 30, name: '邪教组织', chapter: 3, category: '证词', source: '前房东记录', summary: '前房东看到星盘、秘密口号与古怪聚会后，深信无名者是个危险的邪教组织。', price: 5, factionScores: { economy: 1 } },
+  { id: 31, name: '邋遢', chapter: 3, category: '证词', source: '保洁记录', summary: '保洁员抱怨地库堆满咖啡杯、废纸与奇怪器物，卫生投诉早已堆满物业桌面。', price: 4, factionScores: {} },
+  { id: 32, name: '前成员', chapter: 2, category: '人物档案', source: '货船船长', summary: '船长曾是无名者早期成员，一眼便认出了你和好友，熟知地库规矩。', price: 4, factionScores: { doubt: 1 } },
+  { id: 33, name: '胡闹', chapter: 2, category: '证词', source: '餐厅闲谈', summary: '船长笑着回忆当年每周轮流主持组织事务，结果只有他当了真，其余人都在胡闹。', price: 4, factionScores: { doubt: 1 } },
+  { id: 34, name: '走私物', chapter: 2, category: '物证', source: '货舱账页', summary: '汽水箱下藏着违禁走私货物与隐秘账页，船长也暗中承认有人曾借船运送文件。', price: 5, factionScores: { doubt: 1 } },
+
+  // === 线索商人专属流通线索（35..50，覆盖全部四大阵营与0分牌） ===
+  { id: 35, name: '政见不一', chapter: 2, category: '证词', source: '线索商人 · 旧茶馆记录', summary: '两派在市政议题上的争执早已超出学术范畴，演化为彼此拆台的私怨。', price: 4, factionScores: { order: 1 }, merchantOnly: true },
+  { id: 36, name: '合影', chapter: 2, category: '物证', source: '线索商人 · 暗房底片', summary: '一张被裁去边角的旧合影，几位后来反目的人曾肩并肩举着新鲜印刷的小册子。', price: 4, factionScores: { innovation: 1 }, merchantOnly: true },
+  { id: 37, name: '爱而不得', chapter: 2, category: '证词', source: '线索商人 · 匿名情书', summary: '信纸上克制的字迹背后藏着长久的执念与怨怼，情感往往比政见更先越界。', price: 4, factionScores: { doubt: 1 }, merchantOnly: true },
+  { id: 38, name: '《晚间和谐法案》', chapter: 3, category: '政局材料', source: '线索商人 · 内部印稿', summary: '法案以维护社区安宁为名收紧夜间集会权限，条文处处透露着程序至上的冷峻。', price: 5, factionScores: { order: 1 }, merchantOnly: true },
+  { id: 39, name: '实现基础收入', chapter: 3, category: '政局材料', source: '线索商人 · 财政白皮书', summary: '白皮书试图以兜底津贴平息街头不满，背后的税收筹措却暗流汹涌。', price: 5, factionScores: { economy: 1 }, merchantOnly: true },
+  { id: 40, name: '《冷战遗产继承公证处》', chapter: 2, category: '物证', source: '线索商人 · 封存卷宗', summary: '一座早该撤销的冷战档案公证处仍在悄悄转手旧时代的秘辛与债据。', price: 5, factionScores: { doubt: 1 }, merchantOnly: true },
+  { id: 41, name: '《第二次人口普查》', chapter: 3, category: '政局材料', source: '线索商人 · 统计残卷', summary: '普查表里多出的数项异常指标，暗示执政者正重新规划整座城市的年龄结构。', price: 5, factionScores: { innovation: 1 }, merchantOnly: true },
+  { id: 42, name: '破产', chapter: 1, category: '人物档案', source: '线索商人 · 债权清单', summary: '连续的投资溃败逼得当事人抵押了最后的体面，也让他更容易被暗箱交易撬动。', price: 4, factionScores: { economy: 1 }, merchantOnly: true },
+  { id: 43, name: '全民饮酒', chapter: 2, category: '政局材料', source: '线索商人 · 酒税公报', summary: '鼓励合法饮酒的条例意外成了安抚焦虑与规训夜生活的新工具。', price: 4, factionScores: { order: 1 }, merchantOnly: true },
+  { id: 44, name: '健康原因', chapter: 2, category: '证词', source: '线索商人 · 诊所摘录', summary: '所谓“因健康原因暂缓履职”，细看病历日期却恰好与关键表决夜重合。', price: 4, factionScores: { doubt: 1 }, merchantOnly: true },
+  { id: 45, name: '老城区', chapter: 1, category: '物证', source: '线索商人 · 测绘草图', summary: '被拆迁图纸刻意绕开的老城区巷道，保留着地下印刷机与旧式信箱网络。', price: 4, factionScores: { innovation: 1 }, merchantOnly: true },
+  { id: 46, name: '推行退休案', chapter: 3, category: '政局材料', source: '线索商人 · 提案副本', summary: '这份呼吁代际更替与资产再流动的提案，触动了整座长寿官僚体系的利益根基。', price: 5, factionScores: { economy: 1 }, merchantOnly: true },
+  { id: 47, name: '自由市场', chapter: 3, category: '主张', source: '线索商人 · 商会纪要', summary: '商会断言只要解除一切管制，停滞的资源与技术就能重新找到出口。', price: 4, factionScores: { economy: 1 }, merchantOnly: true },
+  { id: 48, name: '经验主义', chapter: 3, category: '主张', source: '线索商人 · 评议笔记', summary: '老派官僚坚持沿用几十年来的旧例，认为未经验证的革新只会招致失控。', price: 4, factionScores: { order: 1 }, merchantOnly: true },
+  { id: 49, name: '亚文化', chapter: 1, category: '人物档案', source: '线索商人 · 地下期刊', summary: '在咖啡馆与阁楼间流传的地下刊物，正用怪诞隐喻解构官方的宏大叙事。', price: 4, factionScores: { innovation: 1 }, merchantOnly: true },
+  { id: 50, name: '《园丁协议》', chapter: 2, category: '政局材料', source: '线索商人 · 残缺译稿', summary: '这份只留下零星段落的旧协议语焉不详，暂时看不出它究竟偏向哪一方阵营。', price: 3, factionScores: {}, merchantOnly: true },
 ];
 
 export const CLUE_MAP: Record<number, ClueDef> = Object.fromEntries(CLUES.map((c) => [c.id, c]));
@@ -1261,6 +1283,62 @@ export const RELATION_LINKS: RelationLinkDef[] = [
     subtitle: '无名者的路线选择为何引来外部势力的雷霆打击',
     recommendedBridges: [3, 4, 5, 6, 21, 22, 23, 26, 27, 30, 31],
   },
+  {
+    id: 'REL_0_3',
+    from: 'TRUTH_0',
+    to: 'TRUTH_3',
+    title: '首尾回响：破车与收网',
+    subtitle: '清晨院落异动与终局围剿是否出自同一盘棋',
+    recommendedBridges: [0, 2, 19, 25, 28, 32, 34],
+  },
+  {
+    id: 'REL_SUB0_T2',
+    from: 'SUB_0_SHADOW',
+    to: 'TRUTH_2',
+    title: '时间差：院影与内鬼',
+    subtitle: '阻你赴会的院落黑影是否替内鬼赢下了行动窗口',
+    recommendedBridges: [0, 2, 11, 15, 19],
+  },
+  {
+    id: 'REL_SUB2_T3',
+    from: 'SUB_2_CHANNEL',
+    to: 'TRUTH_3',
+    title: '暗渠对口：渠道与推手',
+    subtitle: '泄密载体是否精准接入了终局举报者的手中',
+    recommendedBridges: [10, 11, 12, 17, 21, 23, 27, 29, 30, 34],
+  },
+  {
+    id: 'REL_EXT1_T3',
+    from: 'EXT_STATUE',
+    to: 'TRUTH_3',
+    title: '危局引爆：雕像与围剿',
+    subtitle: '公园雕像爆裂如何化作幕后推手收网的扳机',
+    recommendedBridges: [10, 15, 17, 21, 23, 25, 27],
+  },
+  {
+    id: 'REL_EXT1_SUB3',
+    from: 'EXT_STATUE',
+    to: 'SUB_3_MOTIVE',
+    title: '剧本互证：爆裂与筹码',
+    subtitle: '雕像事件与政治/家族筹码之间是否严丝合缝',
+    recommendedBridges: [17, 21, 23, 24, 26, 27, 28],
+  },
+  {
+    id: 'REL_SUB2_EXT2',
+    from: 'SUB_2_CHANNEL',
+    to: 'EXT_FOGBELL',
+    title: '暗网汇流：通道与雾港',
+    subtitle: '情报通道与走私航线/都市传闻的隐秘交汇',
+    recommendedBridges: [7, 14, 19, 32, 33, 34],
+  },
+  {
+    id: 'REL_EXT2_T0',
+    from: 'EXT_FOGBELL',
+    to: 'TRUTH_0',
+    title: '远潮回声：暗网与院落',
+    subtitle: '雾港旧部或都市烟幕是否早在清晨便拂过你的院门',
+    recommendedBridges: [2, 7, 14, 19, 32, 34],
+  },
 ];
 
 // =====================================================================
@@ -1370,7 +1448,6 @@ export function evaluateRelationLink(
 
   // Specific semantic cross-checks for rich Roottrees-style deduction feedback
   if (linkId === 'REL_0_2') {
-    // Origin <-> Mole (Friend consistency check!)
     const t0IsFriend = fT === 't0_friend';
     const t2IsFriend = tT === 't2_friend';
 
@@ -1405,8 +1482,42 @@ export function evaluateRelationLink(
     }
   }
 
+  if (linkId === 'REL_0_3') {
+    const t0IsFriend = fT === 't0_friend';
+    const t3IsFriend = tT === 't3_friend';
+    const t3IsMother = tT === 't3_mother';
+
+    if (t0IsFriend && t3IsFriend) {
+      if (rel === 'contradict') {
+        return {
+          status: 'conflict',
+          feedback: '两卷首尾都锁定「好友」为黑手，关系应定性为「隐秘伏笔」或「证据印证」，而非「供词矛盾」。',
+        };
+      }
+      if ([0, 2, 19, 32, 34].includes(bridge)) {
+        return {
+          status: 'consistent',
+          feedback: `首尾铁证闭环：从清晨院落到雾海甲板，「${bridgeName}」把好友从序幕一直锁死到终局。`,
+        };
+      }
+    }
+
+    if (t3IsMother && [25, 28].includes(bridge)) {
+      return {
+        status: 'consistent',
+        feedback: `控制欲回响：借由「${bridgeName}」，你把母亲对去向的长期掌控与破车受阻串成了首尾呼应的暗线。`,
+      };
+    }
+
+    if (!t0IsFriend && !t3IsFriend && rel === 'collusion' && ![19, 32, 34, 28].includes(bridge)) {
+      return {
+        status: 'conflict',
+        feedback: `两案主体看似无关，若要确立「利益勾连」，请选用能连接院落与外界的桥梁（如过节 / 前成员 / 走私物 / 童年回忆），或改用「隐秘伏笔 / 供词矛盾」。`,
+      };
+    }
+  }
+
   if (linkId === 'REL_1_2') {
-    // Strategy <-> Mole causal coupling
     const strongPairs: Record<string, { targets: string[]; clues: number[]; note: string }> = {
       t1_strike: {
         targets: ['t2_judge', 't2_phd'],
@@ -1452,7 +1563,6 @@ export function evaluateRelationLink(
   }
 
   if (linkId === 'REL_2_3') {
-    // Mole <-> External Reporter collusion check
     const strongPipeline: Record<string, { reporters: string[]; clues: number[]; note: string }> = {
       t2_judge: {
         reporters: ['t3_anta', 't3_mother'],
@@ -1500,6 +1610,92 @@ export function evaluateRelationLink(
     }
   }
 
+  if (linkId === 'REL_SUB0_T2') {
+    if (fT === 's0_delay' && tT === 't2_none' && rel === 'corroborate') {
+      return {
+        status: 'conflict',
+        feedback: '逻辑冲突：附卷认为「有人刻意拖延你赴会」，而案卷03却排除刻意内鬼，不能使用「证据印证」。请改用「供词矛盾 / 反转」或重审其中一卷。',
+      };
+    }
+    if (fT === 's0_delay' && ['t2_friend', 't2_judge', 't2_phd'].includes(tT) && [0, 11, 15, 19].includes(bridge)) {
+      return {
+        status: 'consistent',
+        feedback: `时间差链条锁死：「${bridgeName}」证实清晨阻拦正是为了替内鬼掩护地库里的关键动作。`,
+      };
+    }
+  }
+
+  if (linkId === 'REL_SUB2_T3') {
+    const channelMatch: Record<string, string[]> = {
+      s2_tape: ['t3_anta', 't3_mother'],
+      s2_money: ['t3_anta', 't3_mother'],
+      s2_stream: ['t3_landlord', 't3_anta'],
+      s2_cargo: ['t3_captain', 't3_friend'],
+    };
+    const aligned = channelMatch[fT]?.includes(tT) ?? false;
+    if (!aligned && rel === 'corroborate') {
+      return {
+        status: 'conflict',
+        feedback: '通道错位：该情报传递渠道与终局举报者并无直接对口关系，建议改用「供词矛盾 / 反转」解释多线泄密，或核验对应通道。',
+      };
+    }
+    if (aligned && (link.recommendedBridges.includes(bridge) || fromTruth.clueSlots.includes(bridge))) {
+      return {
+        status: 'consistent',
+        feedback: `直通暗渠已校准：凭「${bridgeName}」，泄密载体精准流入终局举报者案头，形成闭环实证。`,
+      };
+    }
+  }
+
+  if (linkId === 'REL_EXT1_T3') {
+    if (fT === 'e1_staged' && tT === 't3_landlord' && rel === 'cause') {
+      return {
+        status: 'conflict',
+        feedback: '逻辑张力：若雕像案是「政局自导自演」，很难将其直接归因于前房东世俗恐慌报警；请改用「供词矛盾 / 反转」或核验政敌线。',
+      };
+    }
+    if (fT === 'e1_staged' && ['t3_anta', 't3_mother'].includes(tT) && [21, 23, 25, 27].includes(bridge)) {
+      return {
+        status: 'consistent',
+        feedback: `引爆链条严丝合缝：「${bridgeName}」证实雕像危机与政坛闪电收网同属一纸剧本。`,
+      };
+    }
+  }
+
+  if (linkId === 'REL_EXT1_SUB3') {
+    const pairOk =
+      (fT === 'e1_staged' && ['s3_election', 's3_family'].includes(tT)) ||
+      (fT === 'e1_decay' && tT === 's3_smuggle') ||
+      (fT === 'e1_radical' && ['s3_election', 's3_family'].includes(tT));
+    if (!pairOk && rel === 'corroborate') {
+      return {
+        status: 'conflict',
+        feedback: '动机偏差：雕像爆裂成因与围剿筹码的叙事重心不同，建议使用「供词矛盾 / 反转」或调整「因果延续」桥梁。',
+      };
+    }
+    if (pairOk && link.recommendedBridges.includes(bridge)) {
+      return {
+        status: 'consistent',
+        feedback: `剧本互证成立：借「${bridgeName}」，雕像事件与幕后筹码彼此咬合。`,
+      };
+    }
+  }
+
+  if (linkId === 'REL_SUB2_EXT2') {
+    if (fT === 's2_cargo' && tT === 'e2_network' && [32, 34, 19].includes(bridge)) {
+      return {
+        status: 'consistent',
+        feedback: `雾港暗网汇流：「${bridgeName}」让地库情报通道与走私旧部航线严丝合缝地并轨。`,
+      };
+    }
+    if (fT === 's2_cargo' && tT === 'e2_myth' && rel === 'corroborate') {
+      return {
+        status: 'conflict',
+        feedback: '货船夹带密件是实体暗线，与「纯都市烟幕」存在张力；请改用「供词矛盾 / 反转」或核验「港口暗网」。',
+      };
+    }
+  }
+
   // General bridge clue relevance check across all links
   const fromClues = new Set(fromTruth.clueSlots.filter((x): x is number => x !== null));
   const toClues = new Set(toTruth.clueSlots.filter((x): x is number => x !== null));
@@ -1516,6 +1712,336 @@ export function evaluateRelationLink(
   return {
     status: 'consistent',
     feedback: `关联已稳固：以「${bridgeName}」为证，确立「${fromDef.caseCode}」与「${toDef.caseCode}」之间的【${RELATION_TYPES[rel].label}】关系。`,
+  };
+}
+
+// =====================================================================
+// COMPLEX MULTI-DOSSIER GRAPH ANALYSIS (闭环推演链、共证回响、跨卷逻辑抵牾)
+// =====================================================================
+
+export interface ConspiracyChainDef {
+  id: string;
+  title: string;
+  shortTitle: string;
+  subtitle: string;
+  color: string;
+  nodes: TruthId[];
+  links: string[];
+  synthesisText: string;
+}
+
+export const CONSPIRACY_CHAINS: ConspiracyChainDef[] = [
+  {
+    id: 'CHAIN_FRIEND',
+    title: '挚友暗影闭环',
+    shortTitle: '挚友暗影',
+    subtitle: '破车 · 内鬼 · 终局告密的三点一线',
+    color: '#8c2e26',
+    nodes: ['TRUTH_0', 'TRUTH_2', 'TRUTH_3'],
+    links: ['REL_0_2', 'REL_2_3', 'REL_0_3'],
+    synthesisText: '从清晨院落、地库背叛到雾海甲板，你成功串起了贯穿全案的首尾暗线。',
+  },
+  {
+    id: 'CHAIN_ELECTION',
+    title: '政局收网剧本',
+    shortTitle: '政局剧本',
+    subtitle: '路线激化 → 雕像爆裂 → 选战围剿与筹码互证',
+    color: '#2b5941',
+    nodes: ['TRUTH_1', 'EXT_STATUE', 'TRUTH_3', 'SUB_3_MOTIVE'],
+    links: ['REL_1_3', 'REL_EXT1_T3', 'REL_EXT1_SUB3'],
+    synthesisText: '外部政局并非临时反应，路线争论、雕像事件与政治筹码已咬合为完整剧本。',
+  },
+  {
+    id: 'CHAIN_LEAK_PIPE',
+    title: '内鬼外送链条',
+    shortTitle: '泄密渠道',
+    subtitle: '发展分歧 → 内部缺口 → 情报载体 → 终局推手',
+    color: '#8f6319',
+    nodes: ['TRUTH_1', 'TRUTH_2', 'SUB_2_CHANNEL', 'TRUTH_3'],
+    links: ['REL_1_2', 'REL_SUB2_T3', 'REL_2_3'],
+    synthesisText: '地库内部的每一道裂痕如何通过具体物证流入外部手中，已形成铁证传导链。',
+  },
+  {
+    id: 'CHAIN_YARD_DELAY',
+    title: '院落时间差阴谋',
+    shortTitle: '时间差',
+    subtitle: '毁车表象 → 黑影动机 → 地库内鬼',
+    color: '#4c5b7c',
+    nodes: ['TRUTH_0', 'SUB_0_SHADOW', 'TRUTH_2'],
+    links: ['REL_SUB0_T2', 'REL_0_2'],
+    synthesisText: '清晨那场看似琐碎的破车事故，已证实与地库内部变局构成精准时间差。',
+  },
+  {
+    id: 'CHAIN_HARBOR_NET',
+    title: '雾海暗网回潮',
+    shortTitle: '雾海暗网',
+    subtitle: '情报暗渠 ↔ 走私旧部暗网 ↔ 院落早潮',
+    color: '#5b3f6b',
+    nodes: ['TRUTH_2', 'SUB_2_CHANNEL', 'EXT_FOGBELL', 'TRUTH_0'],
+    links: ['REL_SUB2_EXT2', 'REL_EXT2_T0', 'REL_0_2'],
+    synthesisText: '雾钟镇港口走私旧部与都市秘闻被重新缝合，揭示出远超地库之上的暗网版图。',
+  },
+];
+
+export interface EvaluatedChainState {
+  def: ConspiracyChainDef;
+  unlockedNodes: TruthId[];
+  visibleLinks: string[];
+  consistentCount: number;
+  conflictOrStaleCount: number;
+  status: 'dormant' | 'partial' | 'broken' | 'complete';
+}
+
+export interface SharedClueEcho {
+  clueId: number;
+  clueName: string;
+  nodeIds: TruthId[];
+  linkIds: string[];
+}
+
+export interface SuspectResonanceGroup {
+  emblem: TruthTargetOption['emblem'];
+  label: string;
+  nodeIds: TruthId[];
+}
+
+export interface GraphContradictionAlert {
+  id: string;
+  nodeA: TruthId;
+  nodeB: TruthId;
+  title: string;
+  detail: string;
+  suggestion: string;
+}
+
+export interface TruthGraphAnalysis {
+  chains: EvaluatedChainState[];
+  sharedClueEchoes: SharedClueEcho[];
+  suspectResonances: SuspectResonanceGroup[];
+  contradictions: GraphContradictionAlert[];
+}
+
+const EMBLEM_DISPLAY_LABEL: Partial<Record<TruthTargetOption['emblem'], string>> = {
+  friend: '好友',
+  anta: 'Anta',
+  mother: '母亲',
+  captain: '货船船长',
+  judge: '候补法官',
+  phd: '哲学博士',
+  streamer: '游戏主播',
+  astro: '占星师',
+  landlord: '前房东',
+  neighbor: '邻居',
+};
+
+export function analyzeTruthGraph(
+  unlockedTruths: Set<TruthId>,
+  truthDrafts: Record<TruthId, TruthDraftState>,
+  relationDrafts: Record<string, RelationDraftState>
+): TruthGraphAnalysis {
+  const visibleNodes = TRUTH_NODES.filter((n) => unlockedTruths.has(n.id));
+  const visibleNodeIds = new Set(visibleNodes.map((n) => n.id));
+  const visibleLinks = RELATION_LINKS.filter(
+    (l) => visibleNodeIds.has(l.from) && visibleNodeIds.has(l.to)
+  );
+
+  // 1. Multi-dossier Conspiracy Chain evaluation
+  const chains: EvaluatedChainState[] = CONSPIRACY_CHAINS.map((def) => {
+    const unlockedNodes = def.nodes.filter((id) => visibleNodeIds.has(id));
+    const chainVisibleLinks = def.links.filter((lid) =>
+      visibleLinks.some((l) => l.id === lid)
+    );
+    const consistentCount = chainVisibleLinks.filter(
+      (lid) => relationDrafts[lid]?.status === 'consistent'
+    ).length;
+    const conflictOrStaleCount = chainVisibleLinks.filter(
+      (lid) =>
+        relationDrafts[lid]?.status === 'conflict' || relationDrafts[lid]?.status === 'stale'
+    ).length;
+
+    let status: EvaluatedChainState['status'] = 'dormant';
+    if (
+      chainVisibleLinks.length === def.links.length &&
+      consistentCount === def.links.length
+    ) {
+      status = 'complete';
+    } else if (conflictOrStaleCount > 0) {
+      status = 'broken';
+    } else if (consistentCount > 0 || unlockedNodes.length >= 2) {
+      status = 'partial';
+    }
+
+    return {
+      def,
+      unlockedNodes,
+      visibleLinks: chainVisibleLinks,
+      consistentCount,
+      conflictOrStaleCount,
+      status,
+    };
+  });
+
+  // 2. Shared Clue Echoes across 2+ dossiers / bridge threads
+  const clueToNodes: Record<number, Set<TruthId>> = {};
+  const clueToLinks: Record<number, Set<string>> = {};
+  visibleNodes.forEach((n) => {
+    const draft = truthDrafts[n.id];
+    draft?.clueSlots.forEach((cid) => {
+      if (cid === null) return;
+      clueToNodes[cid] = clueToNodes[cid] || new Set();
+      clueToNodes[cid].add(n.id);
+    });
+  });
+  visibleLinks.forEach((l) => {
+    const cid = relationDrafts[l.id]?.bridgeClueId;
+    if (cid === null || cid === undefined) return;
+    clueToLinks[cid] = clueToLinks[cid] || new Set();
+    clueToLinks[cid].add(l.id);
+  });
+
+  const sharedClueEchoes: SharedClueEcho[] = [];
+  const allClueIds = new Set<number>([
+    ...Object.keys(clueToNodes).map(Number),
+    ...Object.keys(clueToLinks).map(Number),
+  ]);
+  allClueIds.forEach((cid) => {
+    const nodeIds = [...(clueToNodes[cid] ?? [])];
+    const linkIds = [...(clueToLinks[cid] ?? [])];
+    if (nodeIds.length + (linkIds.length > 0 ? 1 : 0) >= 2 && nodeIds.length >= 1) {
+      if (nodeIds.length >= 2 || linkIds.length >= 2 || (nodeIds.length >= 1 && linkIds.length >= 1)) {
+        sharedClueEchoes.push({
+          clueId: cid,
+          clueName: CLUE_MAP[cid]?.name ?? `线索 #${cid}`,
+          nodeIds,
+          linkIds,
+        });
+      }
+    }
+  });
+  sharedClueEchoes.sort(
+    (a, b) => b.nodeIds.length + b.linkIds.length - (a.nodeIds.length + a.linkIds.length)
+  );
+
+  // 3. Same-Suspect / Recurring Emblem Resonance across verified dossiers
+  const emblemMap: Partial<Record<TruthTargetOption['emblem'], TruthId[]>> = {};
+  visibleNodes.forEach((n) => {
+    const d = truthDrafts[n.id];
+    if (d?.status !== 'verified' || !d.verifiedTargetId) return;
+    const tObj = n.targets.find((t) => t.id === d.verifiedTargetId);
+    if (!tObj || tObj.emblem === 'none' || !EMBLEM_DISPLAY_LABEL[tObj.emblem]) return;
+    const arr = emblemMap[tObj.emblem] ?? [];
+    arr.push(n.id);
+    emblemMap[tObj.emblem] = arr;
+  });
+  const suspectResonances: SuspectResonanceGroup[] = (
+    Object.entries(emblemMap) as [TruthTargetOption['emblem'], TruthId[]][]
+  )
+    .filter(([, ids]) => ids.length >= 2)
+    .map(([emblem, nodeIds]) => ({
+      emblem,
+      label: EMBLEM_DISPLAY_LABEL[emblem] ?? emblem,
+      nodeIds,
+    }))
+    .sort((a, b) => b.nodeIds.length - a.nodeIds.length);
+
+  // 4. Global Cross-Dossier Logical Contradictions (3-way / Pair-tension checks)
+  const contradictions: GraphContradictionAlert[] = [];
+  const getV = (id: TruthId): string | null =>
+    visibleNodeIds.has(id) && truthDrafts[id]?.status === 'verified'
+      ? truthDrafts[id].verifiedTargetId
+      : null;
+
+  const t0 = getV('TRUTH_0');
+  const t2 = getV('TRUTH_2');
+  const t3 = getV('TRUTH_3');
+  const s0 = getV('SUB_0_SHADOW');
+  const s2 = getV('SUB_2_CHANNEL');
+  const s3 = getV('SUB_3_MOTIVE');
+  const e1 = getV('EXT_STATUE');
+  const e2 = getV('EXT_FOGBELL');
+
+  if (t2 === 't2_none' && s2 === 's2_tape') {
+    contradictions.push({
+      id: 'C_NONE_TAPE',
+      nodeA: 'TRUTH_2',
+      nodeB: 'SUB_2_CHANNEL',
+      title: '内鬼否决 ↔ 磁带暗渡',
+      detail: '案卷03判定「并无刻意内鬼」，但附卷03-A却认定有偷录磁带直通检方专线。',
+      suggestion: '可重勘案卷03锁定候补法官，或在附卷03-A改选「公屏外泄 / 货船夹带」。',
+    });
+  }
+
+  if (t2 === 't2_judge' && s2 === 's2_money') {
+    contradictions.push({
+      id: 'C_JUDGE_MONEY',
+      nodeA: 'TRUTH_2',
+      nodeB: 'SUB_2_CHANNEL',
+      title: '司法暗桩 ↔ 政党买断账户',
+      detail: '案卷03指控候补法官偷录泄密，但附卷03-A指向的是哲学博士的秘密课题账户。',
+      suggestion: '将附卷03-A调整为「磁带暗渡」，或重审案卷03核查哲学博士的意外之财。',
+    });
+  }
+
+  if (t3 === 't3_anta' && s3 === 's3_family') {
+    contradictions.push({
+      id: 'C_ANTA_FAMILY',
+      nodeA: 'TRUTH_3',
+      nodeB: 'SUB_3_MOTIVE',
+      title: '保守党政敌 ↔ 创新党家族切割',
+      detail: '案卷04指向政敌 Anta 借案攻击，但附卷04-A的真实筹码却落在母亲家族切割上。',
+      suggestion: '核查二者是否存在双线默契，或对齐为同一阵营的筹码判断。',
+    });
+  }
+
+  if (t0 === 't0_neighbor' && s0 === 's0_delay') {
+    contradictions.push({
+      id: 'C_NEIGHBOR_DELAY',
+      nodeA: 'TRUTH_0',
+      nodeB: 'SUB_0_SHADOW',
+      title: '邻里泄愤 ↔ 刻意拖延赴会',
+      detail: '案卷01归结为邻里口角报复，而附卷01-A却指向刻意阻你错过地库会议的阴谋。',
+      suggestion: '若确信有时间差阴谋，可重勘案卷01核查「好友」嫌疑；否则改选「纯粹泄愤」。',
+    });
+  }
+
+  if (t3 === 't3_captain' && e2 === 'e2_myth') {
+    contradictions.push({
+      id: 'C_CAPTAIN_MYTH',
+      nodeA: 'TRUTH_3',
+      nodeB: 'EXT_FOGBELL',
+      title: '走私船长自保 ↔ 纯都市烟幕',
+      detail: '案卷04指控船长出卖旧部掩护航线，延申卷 E-02 却认定雾港传闻皆为无实证烟幕。',
+      suggestion: '在 E-02 改查「港口暗网」实证，或重审终局举报者是否另有其人。',
+    });
+  }
+
+  if (e1 === 'e1_staged' && t3 === 't3_landlord') {
+    contradictions.push({
+      id: 'C_STAGED_LANDLORD',
+      nodeA: 'EXT_STATUE',
+      nodeB: 'TRUTH_3',
+      title: '政局自导自演 ↔ 房东误报邪教',
+      detail: '延申卷 E-01 认定雕像爆裂是提前备好的选战剧本，却与终局「前房东偶发举报」存在规模落差。',
+      suggestion: '可在「雕像与围剿」丝线中定性为「供词矛盾 / 反转」，或重勘政敌线索。',
+    });
+  }
+
+  if (t0 === 't0_friend' && t2 === 't2_none') {
+    contradictions.push({
+      id: 'C_T0FRIEND_NONE',
+      nodeA: 'TRUTH_0',
+      nodeB: 'TRUTH_2',
+      title: '好友清晨阻拦 ↔ 内部并无内鬼',
+      detail: '你怀疑好友早在院落动了手脚，却在案卷03排除了组织内部存在刻意内鬼。',
+      suggestion: '在「旧日伏笔」丝线上将其标记为「供词矛盾 / 反转」或「隐秘伏笔」以解释其动机。',
+    });
+  }
+
+  return {
+    chains,
+    sharedClueEchoes,
+    suspectResonances,
+    contradictions,
   };
 }
 
@@ -1557,7 +2083,9 @@ export function synthesizeFinalEnding(
       : '';
 
   const coherenceGrade =
-    consistentLinks >= 4 && verifiedSubCount + verifiedExtendedCount >= 2
+    consistentLinks >= 6 && verifiedSubCount + verifiedExtendedCount >= 3
+      ? `终极织网 · 全境破局${extraSuffix}`
+      : consistentLinks >= 4 && verifiedSubCount + verifiedExtendedCount >= 2
       ? `全境破局 · 铁证闭环${extraSuffix}`
       : consistentLinks >= 4
       ? `铁证闭环 · 全网贯通${extraSuffix}`
