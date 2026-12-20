@@ -32,6 +32,7 @@ import {
   type BenchSpot,
   type CorridorGate,
   type IsoProp,
+  type LightSource,
   type TileType,
   type UnifiedWorldBlueprint,
 } from '../engine/districtMaps';
@@ -52,6 +53,15 @@ import {
   getDistrictBackdrop,
   getIsoTerrainTile,
 } from '../engine/mapTextures';
+import {
+  SKY_SHADOW_PRESETS,
+  drawContactAo,
+  drawProjectedBoxShadow,
+  drawProjectedRigShadow,
+  drawProjectedSpriteShadow,
+  resolveShadowVector,
+  type SkyShadowState,
+} from '../engine/shadowEngine';
 import { playFootstep } from '../utils/sound';
 
 interface CanvasIsoWorldProps {
@@ -348,6 +358,796 @@ function drawHarmonizedSprite(
   ctx.restore();
 }
 
+/**
+ * Cast-shadow helper for a single scene prop / building / landmark rendered strictly on the ground plane.
+ * Mirrors the exact anchor, flipX, targetW/targetH, and tree wind sway of `drawProp`.
+ */
+function drawPropShadow(
+  ctx: CanvasRenderingContext2D,
+  prop: IsoProp,
+  now: number,
+  lampGlow: number,
+  skyShadow: SkyShadowState,
+  lights: ReadonlyArray<LightSource>
+) {
+  const w = prop.w ?? 1;
+  const d = prop.d ?? 1;
+  const h = prop.h ?? 40;
+  const inCellar = worldGridToDistrict(prop.gx, prop.gy) === 'cellar';
+  const cellarLen = inCellar ? 0.56 : 1;
+
+  const drawDualSpriteShadow = (
+    sprite: ProcessedSprite,
+    ax: number,
+    ay: number,
+    baseH: number,
+    opts: {
+      targetH?: number;
+      targetW?: number;
+      flipX?: boolean;
+      tiltRad?: number;
+      reactToLamps?: boolean;
+      lenScale?: number;
+      alphaScale?: number;
+      minLampDist?: number;
+    }
+  ) => {
+    const sv = resolveShadowVector(ax, ay, baseH, skyShadow, lights, gridToIso, lampGlow, {
+      reactToLamps: opts.reactToLamps,
+      lenScale: opts.lenScale ?? cellarLen,
+      alphaScale: opts.alphaScale ?? 1,
+      minLampDist: opts.minLampDist,
+    });
+    if (sv.secondary) {
+      drawProjectedSpriteShadow(ctx, sprite, ax, ay, {
+        targetH: opts.targetH,
+        targetW: opts.targetW,
+        flipX: opts.flipX,
+        tiltRad: opts.tiltRad,
+        dx: sv.secondary.dx,
+        dy: sv.secondary.dy,
+        alpha: sv.secondary.alpha,
+      });
+    }
+    drawProjectedSpriteShadow(ctx, sprite, ax, ay, {
+      targetH: opts.targetH,
+      targetW: opts.targetW,
+      flipX: opts.flipX,
+      tiltRad: opts.tiltRad,
+      dx: sv.dx,
+      dy: sv.dy,
+      alpha: sv.alpha,
+    });
+  };
+
+  // --- BUILDINGS & LANDMARKS ---
+  if (prop.kind === 'house' || prop.kind === 'ship_cabin') {
+    const variant = prop.spriteVariant ?? (prop.kind === 'ship_cabin' ? 'freighter' : 'townhouse');
+
+    if (variant === 'cellar_vault_wall') {
+      const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
+      const brickWall = getIsoSprite('prop_brick_wall');
+      const barrelSprite = getIsoSprite('prop_barrel_cluster');
+      const fenceSprite = getIsoSprite('prop_iron_fence');
+      drawContactAo(ctx, anchor.cx, anchor.by - 4, anchor.footprintW * 0.44, 18, 0.44);
+      if (brickWall) {
+        const tw = Math.min(185, anchor.footprintW * 0.78);
+        const th = (brickWall.height / brickWall.width) * tw;
+        drawDualSpriteShadow(brickWall, anchor.cx - 10, anchor.by + 2, th, {
+          targetW: tw,
+          lenScale: 0.48,
+          alphaScale: 0.9,
+        });
+      }
+      if (fenceSprite) {
+        const th = (fenceSprite.height / fenceSprite.width) * 92;
+        drawDualSpriteShadow(fenceSprite, anchor.cx + 28, anchor.by + 1, th, {
+          targetW: 92,
+          flipX: true,
+          lenScale: 0.52,
+          alphaScale: 0.72,
+        });
+      }
+      if (barrelSprite) {
+        drawDualSpriteShadow(barrelSprite, anchor.cx - 6, anchor.by + 10, 52, {
+          targetH: 52,
+          reactToLamps: true,
+          lenScale: 0.72,
+        });
+      }
+      return;
+    }
+
+    if (variant === 'cellar_archive_bay') {
+      const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
+      const brickWall = getIsoSprite('prop_brick_wall');
+      const cabinetSprite = getIsoSprite('prop_filing_cabinet');
+      const deskSprite = getIsoSprite('prop_typewriter_desk');
+      const caskSprite = getIsoSprite('prop_cask_rack');
+      drawContactAo(ctx, anchor.cx, anchor.by - 4, anchor.footprintW * 0.45, 20, 0.46);
+      if (brickWall) {
+        const tw = Math.min(205, anchor.footprintW * 0.8);
+        const th = (brickWall.height / brickWall.width) * tw;
+        drawDualSpriteShadow(brickWall, anchor.cx + 6, anchor.by + 2, th, {
+          targetW: tw,
+          flipX: true,
+          lenScale: 0.46,
+          alphaScale: 0.88,
+        });
+      }
+      if (cabinetSprite) {
+        drawDualSpriteShadow(cabinetSprite, anchor.cx - 34, anchor.by + 10, 68, {
+          targetH: 68,
+          reactToLamps: true,
+          lenScale: 0.68,
+        });
+      }
+      if (deskSprite) {
+        drawDualSpriteShadow(deskSprite, anchor.cx + 12, anchor.by + 12, 58, {
+          targetH: 58,
+          reactToLamps: true,
+          lenScale: 0.68,
+        });
+      }
+      if (caskSprite) {
+        drawDualSpriteShadow(caskSprite, anchor.cx + 58, anchor.by + 8, 54, {
+          targetH: 54,
+          reactToLamps: true,
+          lenScale: 0.68,
+        });
+      }
+      return;
+    }
+
+    const keyMap: Record<
+      Exclude<NonNullable<IsoProp['spriteVariant']>, 'cellar_vault_wall' | 'cellar_archive_bay'>,
+      IsoSpriteKey
+    > = {
+      townhouse: 'prop_townhouse',
+      gabled_shop: 'prop_gabled_shop',
+      clocktower: 'prop_clocktower',
+      warehouse: 'prop_warehouse',
+      cellar_arch: 'prop_cellar_arch',
+      freighter: 'prop_freighter',
+    };
+    const sprite = getIsoSprite(keyMap[variant]);
+    if (sprite) {
+      const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
+      const maxCap =
+        variant === 'clocktower'
+          ? 275
+          : variant === 'freighter'
+          ? 255
+          : variant === 'cellar_arch'
+          ? 215
+          : 235;
+      const targetW = Math.min(maxCap, anchor.footprintW * (variant === 'freighter' ? 1.12 : 0.94));
+      const estH = (sprite.height / sprite.width) * targetW;
+      const groundBy = anchor.by + (variant === 'freighter' ? 12 : 4);
+
+      drawContactAo(
+        ctx,
+        anchor.cx,
+        anchor.by - 4,
+        Math.min(132, anchor.footprintW * 0.43),
+        Math.min(42, (w + d) * 4.2),
+        variant === 'freighter' ? 0.34 : 0.44
+      );
+      drawDualSpriteShadow(sprite, anchor.cx, groundBy, estH * 0.85, {
+        targetW,
+        lenScale:
+          variant === 'clocktower'
+            ? 0.92
+            : variant === 'freighter'
+            ? 0.48
+            : variant === 'cellar_arch'
+            ? 0.46
+            : 0.72,
+        alphaScale: variant === 'freighter' ? 0.72 : 0.96,
+      });
+      return;
+    }
+
+    const sv = resolveShadowVector(
+      gridToIso(prop.gx + w * 0.5, prop.gy + d * 0.5).x,
+      gridToIso(prop.gx + w * 0.5, prop.gy + d * 0.5).y,
+      h,
+      skyShadow,
+      lights,
+      gridToIso,
+      lampGlow,
+      { lenScale: cellarLen }
+    );
+    drawProjectedBoxShadow(ctx, prop.gx, prop.gy, w, d, h, sv.dx, sv.dy, sv.alpha, gridToIso);
+    return;
+  }
+
+  // --- BRICK PILLAR ---
+  if (prop.kind === 'pillar') {
+    const pillarSprite = getIsoSprite('prop_brick_pillar');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    if (pillarSprite) {
+      const pilH = Math.max(82, h * 1.18);
+      drawContactAo(ctx, p.x, p.y + 4, 22, 10, 0.45);
+      drawDualSpriteShadow(pillarSprite, p.x, p.y + 4, pilH, {
+        targetH: pilH,
+        reactToLamps: true,
+        lenScale: cellarLen * 0.82,
+        minLampDist: 18,
+      });
+      return;
+    }
+  }
+
+  // --- BRICK WALL / PROCEDURAL WALL ---
+  if (prop.kind === 'pillar' || prop.kind === 'wall_block') {
+    const wallSprite = prop.kind === 'wall_block' ? getIsoSprite('prop_brick_wall') : null;
+    if (wallSprite && w <= 3.2 && d <= 3.2) {
+      const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
+      const tw = Math.min(132, Math.max(66, anchor.footprintW * 1.05));
+      const th = (wallSprite.height / wallSprite.width) * tw;
+      drawContactAo(ctx, anchor.cx, anchor.by - 2, anchor.footprintW * 0.44, 13, 0.42);
+      drawDualSpriteShadow(wallSprite, anchor.cx, anchor.by + 3, th, {
+        targetW: tw,
+        flipX: d > w,
+        lenScale: cellarLen * 0.68,
+      });
+      return;
+    }
+    const mid = gridToIso(prop.gx + w * 0.5, prop.gy + d * 0.5);
+    const sv = resolveShadowVector(mid.x, mid.y, h, skyShadow, lights, gridToIso, lampGlow, {
+      lenScale: cellarLen * 0.78,
+    });
+    drawProjectedBoxShadow(ctx, prop.gx, prop.gy, w, d, h, sv.dx, sv.dy, sv.alpha, gridToIso);
+    return;
+  }
+
+  if (prop.kind === 'table') {
+    const sprite = getIsoSprite('prop_conference_table');
+    const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
+    if (sprite) {
+      const tw = anchor.footprintW * 0.96;
+      const th = (sprite.height / sprite.width) * tw;
+      drawContactAo(ctx, anchor.cx, anchor.by - 6, anchor.footprintW * 0.42, 18, 0.42);
+      drawDualSpriteShadow(sprite, anchor.cx, anchor.by + 2, th, {
+        targetW: tw,
+        reactToLamps: true,
+        lenScale: cellarLen * 0.72,
+      });
+      return;
+    }
+    const sv = resolveShadowVector(anchor.cx, anchor.by, h, skyShadow, lights, gridToIso, lampGlow);
+    drawProjectedBoxShadow(ctx, prop.gx, prop.gy, w, d, h, sv.dx, sv.dy, sv.alpha, gridToIso);
+    return;
+  }
+
+  if (prop.kind === 'crate') {
+    const sprite = getIsoSprite('prop_crates');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    const targetH = Math.max(46, Math.min(62, h * 2.2));
+    drawContactAo(ctx, p.x, p.y + 3, 22, 10, 0.42);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, targetH, {
+        targetH,
+        flipX: (Math.round(prop.gx + prop.gy) % 2) === 1,
+        reactToLamps: true,
+        lenScale: cellarLen * 0.85,
+      });
+      return;
+    }
+    const sv = resolveShadowVector(p.x, p.y, h, skyShadow, lights, gridToIso, lampGlow);
+    drawProjectedBoxShadow(ctx, prop.gx + 0.15, prop.gy + 0.15, 0.7, 0.7, h, sv.dx, sv.dy, sv.alpha, gridToIso);
+    return;
+  }
+
+  if (prop.kind === 'statue') {
+    const sprite = getIsoSprite('prop_statue');
+    const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
+    drawContactAo(ctx, anchor.cx, anchor.by - 5, 42, 18, 0.48);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, anchor.cx, anchor.by + 4, 130, {
+        targetH: 130,
+        reactToLamps: true,
+        lenScale: 0.92,
+      });
+      return;
+    }
+    const sv = resolveShadowVector(anchor.cx, anchor.by, 24, skyShadow, lights, gridToIso, lampGlow);
+    drawProjectedBoxShadow(ctx, prop.gx, prop.gy, w, d, 24, sv.dx, sv.dy, sv.alpha, gridToIso);
+    return;
+  }
+
+  if (prop.kind === 'bench') {
+    const sprite = getIsoSprite('prop_bench');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    drawContactAo(ctx, p.x, p.y + 3, 22, 9.5, 0.42);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, 52, {
+        targetH: 52,
+        reactToLamps: true,
+        lenScale: 0.78,
+      });
+      return;
+    }
+    return;
+  }
+
+  if (prop.kind === 'gaslamp') {
+    const isDouble = prop.lampVariant === 'double';
+    const sprite = getIsoSprite(isDouble ? 'prop_double_lamp' : 'prop_gaslamp') ?? getIsoSprite('prop_gaslamp');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    drawContactAo(ctx, p.x, p.y + 2, 12, 5.5, 0.42);
+    if (sprite) {
+      const lampH = Math.max(76, h * 1.38);
+      // Sky-only slender iron post shadow (ignores its own flame!)
+      drawDualSpriteShadow(sprite, p.x + (isDouble ? 2 : 0), p.y + 3, lampH, {
+        targetH: isDouble ? lampH * 0.85 : lampH,
+        reactToLamps: false,
+        lenScale: 0.84,
+        alphaScale: 0.62,
+      });
+      return;
+    }
+    return;
+  }
+
+  if (prop.kind === 'tree') {
+    const isChestnut = prop.treeVariant === 'chestnut';
+    const sprite =
+      getIsoSprite(isChestnut ? 'prop_chestnut_tree' : 'prop_tree') ?? getIsoSprite('prop_tree');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    const swayRad = Math.sin(now * 0.0014 + prop.gx * 1.9) * 0.018;
+    const treeH = Math.max(96, h * 1.45);
+    drawContactAo(ctx, p.x, p.y + 4, 24, 10.5, 0.44);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, treeH, {
+        targetH: treeH,
+        flipX: (Math.round(prop.gx) % 2) === 1,
+        tiltRad: swayRad,
+        reactToLamps: true,
+        lenScale: 0.92,
+        alphaScale: 0.94,
+      });
+      return;
+    }
+    return;
+  }
+
+  if (prop.kind === 'printing_press') {
+    const sprite = getIsoSprite('prop_printing_press');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    drawContactAo(ctx, p.x, p.y + 4, 25, 11, 0.45);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, 64, {
+        targetH: 64,
+        flipX: (Math.round(prop.gx) % 2) === 1,
+        reactToLamps: true,
+        lenScale: cellarLen * 0.85,
+      });
+    }
+    return;
+  }
+
+  if (prop.kind === 'notice_board') {
+    const sprite = getIsoSprite('prop_notice_board');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    drawContactAo(ctx, p.x, p.y + 3, 22, 9.5, 0.42);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, 68, {
+        targetH: 68,
+        flipX: prop.gx > 12,
+        reactToLamps: true,
+        lenScale: cellarLen * 0.85,
+      });
+    }
+    return;
+  }
+
+  if (prop.kind === 'fountain') {
+    const sprite = getIsoSprite('prop_lion_fountain');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    drawContactAo(ctx, p.x, p.y + 4, 26, 12, 0.45);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, p.x, p.y + 5, 64, {
+        targetH: 64,
+        reactToLamps: true,
+        lenScale: 0.84,
+      });
+    }
+    return;
+  }
+
+  if (prop.kind === 'bollard') {
+    const sprite = getIsoSprite('prop_bollard_anchor');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    drawContactAo(ctx, p.x, p.y + 3, 19, 8.5, 0.42);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, 48, {
+        targetH: 48,
+        flipX: (Math.round(prop.gx + prop.gy) % 2) === 1,
+        reactToLamps: true,
+        lenScale: 0.82,
+      });
+    }
+    return;
+  }
+
+  if (prop.kind === 'merchant_stall') {
+    const sprite = getIsoSprite('prop_merchant_stall');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    drawContactAo(ctx, p.x, p.y + 4, 32, 13, 0.48);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, 82, {
+        targetH: 82,
+        reactToLamps: true,
+        lenScale: 0.82,
+        minLampDist: 24,
+      });
+    }
+    return;
+  }
+
+  if (prop.kind === 'iron_fence') {
+    const sprite = getIsoSprite('prop_iron_fence');
+    const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
+    drawContactAo(ctx, anchor.cx, anchor.by - 1, anchor.footprintW * 0.42, 9, 0.36);
+    if (sprite) {
+      const tw = Math.min(118, Math.max(66, anchor.footprintW * 1.0));
+      const th = (sprite.height / sprite.width) * tw;
+      drawDualSpriteShadow(sprite, anchor.cx, anchor.by + 3, th, {
+        targetW: tw,
+        flipX: d > w,
+        reactToLamps: true,
+        lenScale: cellarLen * 0.72,
+        alphaScale: 0.68,
+      });
+    }
+    return;
+  }
+
+  if (prop.kind === 'mail_pillar') {
+    const sprite = getIsoSprite('prop_mail_pillar');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    drawContactAo(ctx, p.x, p.y + 3, 12, 6, 0.42);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, 52, {
+        targetH: 52,
+        reactToLamps: true,
+        lenScale: 0.9,
+      });
+    }
+    return;
+  }
+
+  if (prop.kind === 'cask_rack') {
+    const sprite = getIsoSprite('prop_cask_rack');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    drawContactAo(ctx, p.x, p.y + 4, 24, 11, 0.45);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, 60, {
+        targetH: 60,
+        flipX: (Math.round(prop.gx) % 2) === 1,
+        reactToLamps: true,
+        lenScale: cellarLen * 0.85,
+        minLampDist: 20,
+      });
+    }
+    return;
+  }
+
+  if (prop.kind === 'barrel_cluster') {
+    const sprite = getIsoSprite('prop_barrel_cluster');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    drawContactAo(ctx, p.x, p.y + 4, 25, 11.5, 0.45);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, 52, {
+        targetH: 52,
+        flipX: (Math.round(prop.gx + prop.gy) % 2) === 1,
+        reactToLamps: true,
+        lenScale: cellarLen * 0.82,
+      });
+    }
+  }
+}
+
+function drawPlayerShadow(
+  ctx: CanvasRenderingContext2D,
+  gx: number,
+  gy: number,
+  facingBlend: number,
+  isBackView: boolean,
+  stridePhase: number,
+  walkBlend: number,
+  now: number,
+  lampGlow: number,
+  skyShadow: SkyShadowState,
+  lights: ReadonlyArray<LightSource>
+) {
+  const p = gridToIso(gx + 0.5, gy + 0.5);
+  const rigKey: RiggedCharacterKey = isBackView ? 'char_protagonist_back' : 'char_protagonist';
+  const rig = getRiggedCharacter(rigKey) ?? getRiggedCharacter('char_protagonist');
+  const strideSpread = Math.abs(Math.sin(stridePhase)) * walkBlend;
+  const inCellar = worldGridToDistrict(gx, gy) === 'cellar';
+
+  // Tight stride-responsive contact AO directly underfoot
+  drawContactAo(ctx, p.x, p.y + 2, 13.5 + strideSpread * 2.1, 5.8 - strideSpread * 0.4, 0.52);
+
+  if (rig) {
+    const sv = resolveShadowVector(p.x, p.y + 2, 76, skyShadow, lights, gridToIso, lampGlow, {
+      reactToLamps: true,
+      lenScale: inCellar ? 0.72 : 1.0,
+      alphaScale: 1.05,
+    });
+    const walkParams = {
+      stridePhase,
+      walkBlend,
+      facingBlend,
+      targetH: 76,
+      nowMs: now,
+      seed: 0.4,
+      isBackView: rigKey === 'char_protagonist_back',
+    };
+    if (sv.secondary) {
+      drawProjectedRigShadow(
+        ctx,
+        rig,
+        p.x,
+        p.y + 3,
+        walkParams,
+        sv.secondary.dx,
+        sv.secondary.dy,
+        sv.secondary.alpha
+      );
+    }
+    drawProjectedRigShadow(ctx, rig, p.x, p.y + 3, walkParams, sv.dx, sv.dy, sv.alpha);
+  }
+}
+
+function drawWorldEntityShadow(
+  ctx: CanvasRenderingContext2D,
+  ent: ResolvedEntity,
+  motion: NpcMotionState | null,
+  now: number,
+  lampGlow: number,
+  skyShadow: SkyShadowState,
+  lights: ReadonlyArray<LightSource>
+) {
+  const liveGx = motion ? motion.gx : ent.gx;
+  const liveGy = motion ? motion.gy : ent.gy;
+  const p = gridToIso(liveGx + 0.5, liveGy + 0.5);
+  const inCellar = worldGridToDistrict(liveGx, liveGy) === 'cellar';
+  const lenScale = inCellar ? 0.72 : 1.0;
+
+  // Phone booth entity
+  if (ent.def.id === 'ent_yard_friend_phone') {
+    const boothSprite = getIsoSprite('prop_phone_booth');
+    drawContactAo(ctx, p.x, p.y + 3, 19, 9, 0.48);
+    if (boothSprite) {
+      const sv = resolveShadowVector(p.x, p.y + 3, 82, skyShadow, lights, gridToIso, lampGlow, {
+        reactToLamps: true,
+        lenScale,
+      });
+      if (sv.secondary) {
+        drawProjectedSpriteShadow(ctx, boothSprite, p.x, p.y + 3, {
+          targetH: 82,
+          dx: sv.secondary.dx,
+          dy: sv.secondary.dy,
+          alpha: sv.secondary.alpha,
+        });
+      }
+      drawProjectedSpriteShadow(ctx, boothSprite, p.x, p.y + 3, {
+        targetH: 82,
+        dx: sv.dx,
+        dy: sv.dy,
+        alpha: sv.alpha,
+      });
+    }
+    return;
+  }
+
+  // Articulated 60fps NPC characters
+  if (ent.def.kind === 'npc') {
+    const spriteKey = resolveEntitySpriteKey(ent.def.id) as RiggedCharacterKey | null;
+    const rig = spriteKey ? getRiggedCharacter(spriteKey) : null;
+    const stridePhase = motion?.stridePhase ?? 0;
+    const walkBlend = motion?.walkBlend ?? 0;
+    const facingBlend = motion?.facingBlend ?? (rig?.defaultFacing ?? 1);
+    const strideSpread = Math.abs(Math.sin(stridePhase)) * walkBlend;
+    const targetH = ent.def.id === 'ent_cel_streamer' ? 64 : 74;
+
+    drawContactAo(ctx, p.x, p.y + 2, 13.0 + strideSpread * 2.0, 5.6 - strideSpread * 0.4, 0.5);
+
+    if (rig) {
+      const sv = resolveShadowVector(p.x, p.y + 2, targetH, skyShadow, lights, gridToIso, lampGlow, {
+        reactToLamps: true,
+        lenScale,
+        alphaScale: 1.0,
+      });
+      const walkParams = {
+        stridePhase,
+        walkBlend,
+        facingBlend,
+        targetH,
+        nowMs: now,
+        seed: ent.gx * 1.7 + ent.gy * 0.9,
+      };
+      if (sv.secondary) {
+        drawProjectedRigShadow(
+          ctx,
+          rig,
+          p.x,
+          p.y + 3,
+          walkParams,
+          sv.secondary.dx,
+          sv.secondary.dy,
+          sv.secondary.alpha
+        );
+      }
+      drawProjectedRigShadow(ctx, rig, p.x, p.y + 3, walkParams, sv.dx, sv.dy, sv.alpha);
+    }
+    return;
+  }
+
+  // Archival dossier stations
+  if (ent.def.kind === 'dossier') {
+    const dossierKey = resolveEntitySpriteKey(ent.def.id) ?? 'prop_dossier_stack';
+    const dossierSprite = getIsoSprite(dossierKey) ?? getIsoSprite('prop_dossier_stack');
+    const isFloatingFolio = dossierKey === 'prop_dossier_stack';
+    const bob = isFloatingFolio ? Math.sin(now * 0.0038 + ent.gx) * 2.2 : 0;
+    const targetH =
+      dossierKey === 'prop_filing_cabinet'
+        ? 64
+        : dossierKey === 'prop_newsstand'
+        ? 62
+        : dossierKey === 'prop_typewriter_desk'
+        ? 58
+        : dossierKey === 'prop_smuggler_ledger'
+        ? 56
+        : dossierKey === 'prop_secret_strongbox'
+        ? 48
+        : 40;
+    const liftPx = isFloatingFolio ? Math.max(0, 4 - bob) : 0;
+    drawContactAo(
+      ctx,
+      p.x,
+      p.y + 3,
+      (isFloatingFolio ? 19 : 24) * (1 - liftPx * 0.03),
+      (isFloatingFolio ? 8.5 : 10.5) * (1 - liftPx * 0.03),
+      isFloatingFolio ? 0.36 : 0.44
+    );
+    if (dossierSprite) {
+      const sv = resolveShadowVector(p.x, p.y + 3, targetH, skyShadow, lights, gridToIso, lampGlow, {
+        reactToLamps: true,
+        lenScale: lenScale * 0.82,
+      });
+      drawProjectedSpriteShadow(ctx, dossierSprite, p.x, p.y + 4, {
+        targetH,
+        dx: sv.dx,
+        dy: sv.dy,
+        alpha: sv.alpha * (isFloatingFolio ? 0.82 : 1),
+        liftPx,
+      });
+    }
+    return;
+  }
+
+  // Portal archway
+  if (ent.def.kind === 'portal') {
+    const archSprite = getIsoSprite('prop_archway_gate');
+    drawContactAo(ctx, p.x, p.y + 4, 34, 14, 0.42);
+    if (archSprite) {
+      const sv = resolveShadowVector(p.x, p.y + 4, 76, skyShadow, lights, gridToIso, lampGlow, {
+        lenScale: 0.78,
+      });
+      drawProjectedSpriteShadow(ctx, archSprite, p.x, p.y + 4, {
+        targetH: 76,
+        dx: sv.dx,
+        dy: sv.dy,
+        alpha: sv.alpha,
+      });
+    }
+    return;
+  }
+
+  // Physical evidence objects (Bike, TV, Radio, Crime Scene, Sewer Gate)
+  const objSpriteKey = resolveEntitySpriteKey(ent.def.id);
+  const objSprite = objSpriteKey ? getIsoSprite(objSpriteKey) : null;
+  if (objSprite) {
+    const targetH =
+      objSpriteKey === 'prop_sewer_gate'
+        ? 68
+        : objSpriteKey === 'prop_crime_scene'
+        ? 64
+        : objSpriteKey === 'prop_shortwave_radio'
+        ? 56
+        : objSpriteKey === 'prop_tv_radio'
+        ? 56
+        : 54;
+    drawContactAo(
+      ctx,
+      p.x,
+      p.y + 3,
+      objSpriteKey === 'prop_crime_scene' ? 28 : 22,
+      objSpriteKey === 'prop_crime_scene' ? 12 : 9.5,
+      0.44
+    );
+    const sv = resolveShadowVector(p.x, p.y + 3, targetH, skyShadow, lights, gridToIso, lampGlow, {
+      reactToLamps: true,
+      lenScale: lenScale * (objSpriteKey === 'prop_crime_scene' ? 0.56 : 0.86),
+    });
+    drawProjectedSpriteShadow(ctx, objSprite, p.x, p.y + 4, {
+      targetH,
+      dx: sv.dx,
+      dy: sv.dy,
+      alpha: sv.alpha,
+    });
+  }
+}
+
+function drawCorridorGateShadow(
+  ctx: CanvasRenderingContext2D,
+  gate: CorridorGate,
+  isUnlocked: boolean,
+  lampGlow: number,
+  skyShadow: SkyShadowState,
+  lights: ReadonlyArray<LightSource>
+) {
+  const first = gate.barrierTiles[0];
+  const last = gate.barrierTiles[gate.barrierTiles.length - 1];
+  const pStart = gridToIso(first.x + 0.5, first.y + 0.5);
+  const pEnd = gridToIso(last.x + 0.5, last.y + 0.5);
+  const pMid = gridToIso(gate.center.x + 0.5, gate.center.y + 0.5);
+
+  if (isUnlocked) {
+    const postSprite = getIsoSprite('prop_gate_post');
+    const posts = [
+      {
+        x: pStart.x + (gate.orientation === 'horizontal' ? -24 : -18),
+        y: pStart.y + (gate.orientation === 'horizontal' ? -10 : -12),
+        flip: false,
+      },
+      {
+        x: pEnd.x + (gate.orientation === 'horizontal' ? 24 : 18),
+        y: pEnd.y + (gate.orientation === 'horizontal' ? 10 : 12),
+        flip: true,
+      },
+    ];
+    for (const post of posts) {
+      drawContactAo(ctx, post.x, post.y + 3, 14, 6.5, 0.44);
+      if (postSprite) {
+        const sv = resolveShadowVector(post.x, post.y + 3, 64, skyShadow, lights, gridToIso, lampGlow, {
+          lenScale: 0.86,
+        });
+        drawProjectedSpriteShadow(ctx, postSprite, post.x, post.y + 4, {
+          targetH: 64,
+          flipX: post.flip,
+          dx: sv.dx,
+          dy: sv.dy,
+          alpha: sv.alpha * 0.88,
+        });
+      }
+    }
+    return;
+  }
+
+  const archGateSprite = getIsoSprite('prop_archway_gate');
+  if (archGateSprite) {
+    const tw = 138;
+    const th = (archGateSprite.height / archGateSprite.width) * tw;
+    drawContactAo(ctx, pMid.x, pMid.y + 6, 58, 20, 0.46);
+    const sv = resolveShadowVector(pMid.x, pMid.y + 6, th, skyShadow, lights, gridToIso, lampGlow, {
+      lenScale: 0.82,
+    });
+    drawProjectedSpriteShadow(ctx, archGateSprite, pMid.x, pMid.y + 10, {
+      targetW: tw,
+      flipX: gate.orientation === 'horizontal',
+      dx: sv.dx,
+      dy: sv.dy,
+      alpha: sv.alpha * 0.92,
+    });
+  }
+}
+
 function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lampGlow: number) {
   const w = prop.w ?? 1;
   const d = prop.d ?? 1;
@@ -363,10 +1163,6 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
       const brickWall = getIsoSprite('prop_brick_wall');
       const barrelSprite = getIsoSprite('prop_barrel_cluster');
       const fenceSprite = getIsoSprite('prop_iron_fence');
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
-      ctx.beginPath();
-      ctx.ellipse(anchor.cx, anchor.by - 6, anchor.footprintW * 0.44, 20, 0, 0, Math.PI * 2);
-      ctx.fill();
       if (brickWall) {
         drawHarmonizedSprite(
           ctx,
@@ -407,10 +1203,6 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
       const cabinetSprite = getIsoSprite('prop_filing_cabinet');
       const deskSprite = getIsoSprite('prop_typewriter_desk');
       const caskSprite = getIsoSprite('prop_cask_rack');
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
-      ctx.beginPath();
-      ctx.ellipse(anchor.cx, anchor.by - 6, anchor.footprintW * 0.45, 22, 0, 0, Math.PI * 2);
-      ctx.fill();
       if (brickWall) {
         drawHarmonizedSprite(
           ctx,
@@ -479,20 +1271,6 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
 
     if (sprite) {
       const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
-      // Soft grounded architectural drop shadow
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
-      ctx.beginPath();
-      ctx.ellipse(
-        anchor.cx,
-        anchor.by - 6,
-        Math.min(135, anchor.footprintW * 0.44),
-        Math.min(44, (w + d) * 4.5),
-        0,
-        0,
-        Math.PI * 2
-      );
-      ctx.fill();
-
       const maxCap =
         variant === 'clocktower'
           ? 275
@@ -550,10 +1328,6 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     const pillarSprite = getIsoSprite('prop_brick_pillar');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
     if (pillarSprite) {
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
-      ctx.beginPath();
-      ctx.ellipse(p.x, p.y + 4, 24, 11, 0, 0, Math.PI * 2);
-      ctx.fill();
       const pilH = Math.max(82, h * 1.18);
       drawHarmonizedSprite(
         ctx,
@@ -585,10 +1359,6 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     const wallSprite = prop.kind === 'wall_block' ? getIsoSprite('prop_brick_wall') : null;
     if (wallSprite && w <= 3.2 && d <= 3.2) {
       const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.44)';
-      ctx.beginPath();
-      ctx.ellipse(anchor.cx, anchor.by - 4, anchor.footprintW * 0.46, 14, 0, 0, Math.PI * 2);
-      ctx.fill();
       drawHarmonizedSprite(
         ctx,
         wallSprite,
@@ -633,10 +1403,6 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     const sprite = getIsoSprite('prop_conference_table');
     const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
     if (sprite) {
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-      ctx.beginPath();
-      ctx.ellipse(anchor.cx, anchor.by - 8, anchor.footprintW * 0.44, 20, 0, 0, Math.PI * 2);
-      ctx.fill();
       drawAnchoredSprite(ctx, sprite, anchor.cx, anchor.by + 6, {
         targetW: anchor.footprintW * 0.96,
       });
@@ -651,10 +1417,6 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     const sprite = getIsoSprite('prop_crates');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
     if (sprite) {
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.46)';
-      ctx.beginPath();
-      ctx.ellipse(p.x, p.y + 3, 24, 11, 0, 0, Math.PI * 2);
-      ctx.fill();
       drawAnchoredSprite(ctx, sprite, p.x, p.y + 8, {
         targetH: Math.max(46, Math.min(62, h * 2.2)),
         flipX: (Math.round(prop.gx + prop.gy) % 2) === 1,
@@ -670,10 +1432,6 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     const sprite = getIsoSprite('prop_statue');
     const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
     if (sprite) {
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
-      ctx.beginPath();
-      ctx.ellipse(anchor.cx, anchor.by - 8, 46, 20, 0, 0, Math.PI * 2);
-      ctx.fill();
       drawHarmonizedSprite(
         ctx,
         sprite,
@@ -692,10 +1450,6 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
   if (prop.kind === 'bench') {
     const sprite = getIsoSprite('prop_bench');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.46)';
-    ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 3, 24, 10, 0, 0, Math.PI * 2);
-    ctx.fill();
     if (sprite) {
       drawAnchoredSprite(ctx, sprite, p.x, p.y + 10, { targetH: 52 });
       return;
@@ -710,10 +1464,6 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     const sprite = getIsoSprite(isDouble ? 'prop_double_lamp' : 'prop_gaslamp') ?? getIsoSprite('prop_gaslamp');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
     const flicker = 0.9 + Math.sin(now * 0.008 + prop.gx * 3.1) * 0.1;
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
-    ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 2, 12, 5.5, 0, 0, Math.PI * 2);
-    ctx.fill();
     if (sprite) {
       const lampH = Math.max(76, h * 1.38);
       // Wet cobblestone vertical reflection streak beneath gaslamp
@@ -790,10 +1540,6 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
       getIsoSprite(isChestnut ? 'prop_chestnut_tree' : 'prop_tree') ?? getIsoSprite('prop_tree');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
     const swayRad = Math.sin(now * 0.0014 + prop.gx * 1.9) * 0.018;
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.46)';
-    ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 4, 30, 13, 0, 0, Math.PI * 2);
-    ctx.fill();
     if (sprite) {
       drawHarmonizedSprite(
         ctx,
@@ -822,10 +1568,6 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
   if (prop.kind === 'printing_press') {
     const sprite = getIsoSprite('prop_printing_press');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
-    ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 4, 28, 12.5, 0, 0, Math.PI * 2);
-    ctx.fill();
     if (sprite) {
       drawAnchoredSprite(ctx, sprite, p.x, p.y + 10, {
         targetH: 64,
@@ -839,10 +1581,6 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
   if (prop.kind === 'notice_board') {
     const sprite = getIsoSprite('prop_notice_board');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-    ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 3, 24, 10, 0, 0, Math.PI * 2);
-    ctx.fill();
     if (sprite) {
       drawAnchoredSprite(ctx, sprite, p.x, p.y + 8, {
         targetH: 68,
@@ -856,10 +1594,6 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
   if (prop.kind === 'fountain') {
     const sprite = getIsoSprite('prop_lion_fountain');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
-    ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 4, 28, 13, 0, 0, Math.PI * 2);
-    ctx.fill();
     if (sprite) {
       drawHarmonizedSprite(
         ctx,
@@ -884,10 +1618,6 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
   if (prop.kind === 'bollard') {
     const sprite = getIsoSprite('prop_bollard_anchor');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.46)';
-    ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 3, 21, 9.5, 0, 0, Math.PI * 2);
-    ctx.fill();
     if (sprite) {
       drawAnchoredSprite(ctx, sprite, p.x, p.y + 8, {
         targetH: 48,
@@ -901,10 +1631,6 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
   if (prop.kind === 'merchant_stall') {
     const sprite = getIsoSprite('prop_merchant_stall');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
-    ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 4, 34, 14, 0, 0, Math.PI * 2);
-    ctx.fill();
     if (sprite) {
       drawAnchoredSprite(ctx, sprite, p.x, p.y + 10, { targetH: 82 });
       if (lampGlow > 0.15) {
@@ -925,10 +1651,6 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
   if (prop.kind === 'iron_fence') {
     const sprite = getIsoSprite('prop_iron_fence');
     const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
-    ctx.beginPath();
-    ctx.ellipse(anchor.cx, anchor.by - 2, anchor.footprintW * 0.44, 10, 0, 0, Math.PI * 2);
-    ctx.fill();
     if (sprite) {
       drawHarmonizedSprite(
         ctx,
@@ -949,10 +1671,6 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
   if (prop.kind === 'mail_pillar') {
     const sprite = getIsoSprite('prop_mail_pillar');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.46)';
-    ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 3, 13, 6.5, 0, 0, Math.PI * 2);
-    ctx.fill();
     if (sprite) {
       drawAnchoredSprite(ctx, sprite, p.x, p.y + 7, { targetH: 52 });
       return;
@@ -963,10 +1681,6 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
   if (prop.kind === 'cask_rack') {
     const sprite = getIsoSprite('prop_cask_rack');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
-    ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 4, 26, 12, 0, 0, Math.PI * 2);
-    ctx.fill();
     if (sprite) {
       drawAnchoredSprite(ctx, sprite, p.x, p.y + 10, {
         targetH: 60,
@@ -990,10 +1704,6 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
   if (prop.kind === 'barrel_cluster') {
     const sprite = getIsoSprite('prop_barrel_cluster');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
-    ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 4, 28, 13, 0, 0, Math.PI * 2);
-    ctx.fill();
     if (sprite) {
       drawAnchoredSprite(ctx, sprite, p.x, p.y + 8, {
         targetH: 52,
@@ -1017,9 +1727,8 @@ function drawPlayerInvestigator(
   const p = gridToIso(gx + 0.5, gy + 0.5);
   const rigKey: RiggedCharacterKey = isBackView ? 'char_protagonist_back' : 'char_protagonist';
   const rig = getRiggedCharacter(rigKey) ?? getRiggedCharacter('char_protagonist');
-  const strideSpread = Math.abs(Math.sin(stridePhase)) * walkBlend;
 
-  // Ground warm brass lantern reflection pool & stride-responsive contact shadow
+  // Ground warm brass lantern reflection pool (projected cast shadow & contact AO drawn in ground shadow pass)
   const flick = 0.9 + Math.sin(now * 0.011) * 0.1;
   const poolGrad = ctx.createRadialGradient(p.x, p.y + 3, 2, p.x, p.y + 3, 30);
   poolGrad.addColorStop(0, `rgba(238, 184, 96, ${(0.24 * flick).toFixed(3)})`);
@@ -1027,11 +1736,6 @@ function drawPlayerInvestigator(
   ctx.fillStyle = poolGrad;
   ctx.beginPath();
   ctx.ellipse(p.x, p.y + 3, 30, 14, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
-  ctx.beginPath();
-  ctx.ellipse(p.x, p.y + 2, 14.2 + strideSpread * 2.4, 6.2 - strideSpread * 0.5, 0, 0, Math.PI * 2);
   ctx.fill();
 
   if (rig) {
@@ -1126,10 +1830,6 @@ function drawWorldEntity(
   // --- ICONIC PHONE BOOTH ENTITY (ent_yard_friend_phone) ---
   if (ent.def.id === 'ent_yard_friend_phone') {
     const boothSprite = getIsoSprite('prop_phone_booth');
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
-    ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 3, 20, 9.5, 0, 0, Math.PI * 2);
-    ctx.fill();
     if (boothSprite) {
       drawAnchoredSprite(ctx, boothSprite, p.x, p.y + 7, { targetH: 82 });
       const ringT = (now * 0.0014) % 1;
@@ -1149,7 +1849,6 @@ function drawWorldEntity(
     const stridePhase = motion?.stridePhase ?? 0;
     const walkBlend = motion?.walkBlend ?? 0;
     const facingBlend = motion?.facingBlend ?? (rig?.defaultFacing ?? 1);
-    const strideSpread = Math.abs(Math.sin(stridePhase)) * walkBlend;
     const accent = ent.def.accent ?? '#4e7a8c';
     const seed = ent.gx * 1.7 + ent.gy * 0.9;
 
@@ -1161,12 +1860,6 @@ function drawWorldEntity(
       ctx.ellipse(p.x, p.y + 2, 18, 8.2, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
-
-    // Stride-responsive contact ground shadow
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.54)';
-    ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 2, 13.8 + strideSpread * 2.2, 6.0 - strideSpread * 0.4, 0, 0, Math.PI * 2);
-    ctx.fill();
 
     const targetH = ent.def.id === 'ent_cel_streamer' ? 64 : 74;
 
@@ -1263,11 +1956,6 @@ function drawWorldEntity(
     const dossierSprite = getIsoSprite(dossierKey) ?? getIsoSprite('prop_dossier_stack');
     const isFloatingFolio = dossierKey === 'prop_dossier_stack';
     const bob = isFloatingFolio ? Math.sin(now * 0.0038 + ent.gx) * 2.2 : 0;
-
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
-    ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 3, isFloatingFolio ? 21 : 25, isFloatingFolio ? 9.5 : 11.5, 0, 0, Math.PI * 2);
-    ctx.fill();
 
     ctx.fillStyle = ent.hasUnreadDossier ? 'rgba(226, 176, 86, 0.24)' : 'rgba(130, 144, 158, 0.12)';
     ctx.beginPath();
@@ -1374,11 +2062,6 @@ function drawWorldEntity(
   const objSprite = objSpriteKey ? getIsoSprite(objSpriteKey) : null;
 
   if (objSprite) {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
-    ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 3, objSpriteKey === 'prop_crime_scene' ? 30 : 24, objSpriteKey === 'prop_crime_scene' ? 13 : 11, 0, 0, Math.PI * 2);
-    ctx.fill();
-
     // Subtle interactive highlight ring beneath physical evidence prop
     ctx.strokeStyle = ent.isInteracted
       ? 'rgba(95, 160, 143, 0.5)'
@@ -1508,11 +2191,6 @@ function drawCorridorGate(
       },
     ];
     for (const post of posts) {
-      ctx.fillStyle = 'rgba(0,0,0,0.48)';
-      ctx.beginPath();
-      ctx.ellipse(post.x, post.y + 3, 14, 6.5, 0, 0, Math.PI * 2);
-      ctx.fill();
-
       if (postSprite) {
         drawHarmonizedSprite(
           ctx,
@@ -1558,11 +2236,6 @@ function drawCorridorGate(
   const archGateSprite = getIsoSprite('prop_archway_gate');
   ctx.save();
   if (archGateSprite) {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
-    ctx.beginPath();
-    ctx.ellipse(pMid.x, pMid.y + 6, 62, 22, 0, 0, Math.PI * 2);
-    ctx.fill();
-
     drawHarmonizedSprite(
       ctx,
       archGateSprite,
@@ -1790,6 +2463,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     lampIntensity: clockInfo.phase.lampIntensity,
     rainIntensity: clockInfo.phase.rainIntensity,
     fogIntensity: clockInfo.phase.fogIntensity,
+    skyShadow: { ...SKY_SHADOW_PRESETS[clockInfo.phase.id] },
   });
 
   // Snap position, clear path, and snap camera ONLY on intentional teleport (fast travel / new game / load save)
@@ -2447,6 +3121,11 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       atmo.lampIntensity += (phase.lampIntensity - atmo.lampIntensity) * atmoLerp;
       atmo.rainIntensity += (phase.rainIntensity - atmo.rainIntensity) * atmoLerp;
       atmo.fogIntensity += (phase.fogIntensity - atmo.fogIntensity) * atmoLerp;
+      const targetShadow = SKY_SHADOW_PRESETS[phase.id];
+      atmo.skyShadow.dirX += (targetShadow.dirX - atmo.skyShadow.dirX) * atmoLerp;
+      atmo.skyShadow.dirY += (targetShadow.dirY - atmo.skyShadow.dirY) * atmoLerp;
+      atmo.skyShadow.lenMul += (targetShadow.lenMul - atmo.skyShadow.lenMul) * atmoLerp;
+      atmo.skyShadow.alpha += (targetShadow.alpha - atmo.skyShadow.alpha) * atmoLerp;
       for (let ci = 0; ci < 3; ci++) {
         atmo.shadowTint[ci] += (phase.shadowTint[ci] - atmo.shadowTint[ci]) * atmoLerp;
         atmo.skyTopRgb[ci] += (targetSkyTop[ci] - atmo.skyTopRgb[ci]) * atmoLerp;
@@ -2938,8 +3617,11 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         ctx.stroke();
       }
 
-      // 3E. Y-Sort Depth Occlusion Pass (Frustum-Culled Architecture + Corridor Gates + Entities + Player)
+      // 3E. Two-Pass Ground-Plane Cast Shadows + Y-Sort Upright Depth Occlusion Pass
       const renderQueue: RenderItem[] = [];
+      const visibleProps: IsoProp[] = [];
+      const visibleGates: Array<{ gate: CorridorGate; isOpen: boolean }> = [];
+      const visibleEntities: Array<{ ent: ResolvedEntity; motion: NpcMotionState | null }> = [];
 
       for (const prop of wb.props) {
         if (prop.kind === 'puddle') continue;
@@ -2948,8 +3630,9 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         const anchorIso = gridToIso(prop.gx + w * 0.5, prop.gy + d * 0.5);
         const sx = (anchorIso.x - camCenterX) * z + viewW * 0.5;
         const sy = (anchorIso.y - camCenterY) * z + viewH * 0.5;
-        if (sx < -360 || sx > viewW + 360 || sy < -320 || sy > viewH + 420) continue;
+        if (sx < -420 || sx > viewW + 420 || sy < -380 || sy > viewH + 460) continue;
 
+        visibleProps.push(prop);
         const depth = prop.gx + w - 0.1 + (prop.gy + d - 0.1);
         renderQueue.push({
           depth,
@@ -2961,8 +3644,9 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         const gIso = gridToIso(gate.center.x + 0.5, gate.center.y + 0.5);
         const sx = (gIso.x - camCenterX) * z + viewW * 0.5;
         const sy = (gIso.y - camCenterY) * z + viewH * 0.5;
-        if (sx < -240 || sx > viewW + 240 || sy < -200 || sy > viewH + 220) continue;
+        if (sx < -260 || sx > viewW + 260 || sy < -220 || sy > viewH + 240) continue;
         const isOpen = gate.isUnlocked(uMaps, uTruths);
+        visibleGates.push({ gate, isOpen });
         renderQueue.push({
           depth: gate.center.x + gate.center.y + 0.9,
           draw: (c, t) => drawCorridorGate(c, gate, isOpen, sim.hoverGateId === gate.id, t),
@@ -2976,8 +3660,9 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         const eIso = gridToIso(liveGx + 0.5, liveGy + 0.5);
         const sx = (eIso.x - camCenterX) * z + viewW * 0.5;
         const sy = (eIso.y - camCenterY) * z + viewH * 0.5;
-        if (sx < -160 || sx > viewW + 160 || sy < -160 || sy > viewH + 220) continue;
+        if (sx < -190 || sx > viewW + 190 || sy < -190 || sy > viewH + 240) continue;
 
+        visibleEntities.push({ ent, motion });
         renderQueue.push({
           depth: liveGx + liveGy + 0.85,
           draw: (c, t) =>
@@ -3007,6 +3692,34 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           ),
       });
 
+      // Pass 3E-SHADOW: Project ALL cast shadows & contact AO strictly on the ground plane
+      // before any standing building, tree, prop, NPC, or player sprite is painted.
+      const curSkyShadow = atmo.skyShadow;
+      const curLampGlow = atmo.lampIntensity;
+      for (const prop of visibleProps) {
+        drawPropShadow(ctx, prop, now, curLampGlow, curSkyShadow, wb.lights);
+      }
+      for (const { gate, isOpen } of visibleGates) {
+        drawCorridorGateShadow(ctx, gate, isOpen, curLampGlow, curSkyShadow, wb.lights);
+      }
+      for (const { ent, motion } of visibleEntities) {
+        drawWorldEntityShadow(ctx, ent, motion, now, curLampGlow, curSkyShadow, wb.lights);
+      }
+      drawPlayerShadow(
+        ctx,
+        sim.px,
+        sim.py,
+        sim.facingBlend,
+        sim.isBackView,
+        sim.stridePhase,
+        sim.walkBlend,
+        now,
+        curLampGlow,
+        curSkyShadow,
+        wb.lights
+      );
+
+      // Pass 3E-OBJECTS: Y-sorted upright sprites, rigs, and architecture stand cleanly above shadows
       renderQueue.sort((a, b) => a.depth - b.depth);
       for (const item of renderQueue) {
         item.draw(ctx, now);
