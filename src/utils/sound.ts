@@ -1505,6 +1505,177 @@ export function playErrorTone() {
   }
 }
 
+/** Piercing 1940s brass pea-whistle when patrolling police spot the detective */
+export function playPoliceWhistle(): void {
+  if (settings.muted || settings.uiClicks <= 0.001) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const vol = settings.uiClicks;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const lfo = ctx.createOscillator();
+    const lfoGain = ctx.createGain();
+    const env = ctx.createGain();
+
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(2280, now);
+    osc.frequency.linearRampToValueAtTime(2520, now + 0.08);
+    osc.frequency.linearRampToValueAtTime(2360, now + 0.34);
+
+    // Classic pea-whistle trill
+    lfo.type = 'sine';
+    lfo.frequency.value = 32;
+    lfoGain.gain.value = 140;
+    lfo.connect(lfoGain);
+    lfoGain.connect(osc.frequency);
+
+    env.gain.setValueAtTime(0.0004, now);
+    env.gain.linearRampToValueAtTime(0.068 * vol, now + 0.025);
+    env.gain.setValueAtTime(0.056 * vol, now + 0.28);
+    env.gain.exponentialRampToValueAtTime(0.0004, now + 0.42);
+
+    osc.connect(env);
+    env.connect(ctx.destination);
+    osc.start(now);
+    lfo.start(now);
+    osc.stop(now + 0.44);
+    lfo.stop(now + 0.44);
+
+    // Breath hiss
+    playBrushTick(ctx, ctx.destination, now, 0.028 * vol, 3200);
+  } catch {
+    // ignore
+  }
+}
+
+/** Bubbling glass-vial fizz when brewing or offering poisoned/sleep tonics */
+export function playBrewFizz(): void {
+  if (settings.muted || settings.uiClicks <= 0.001) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const vol = settings.uiClicks;
+    const now = ctx.currentTime;
+    // Soft liquid clink
+    const clink = ctx.createOscillator();
+    const cg = ctx.createGain();
+    clink.type = 'sine';
+    clink.frequency.setValueAtTime(1480, now);
+    clink.frequency.exponentialRampToValueAtTime(980, now + 0.09);
+    cg.gain.setValueAtTime(0.032 * vol, now);
+    cg.gain.exponentialRampToValueAtTime(0.0004, now + 0.11);
+    clink.connect(cg);
+    cg.connect(ctx.destination);
+    clink.start(now);
+    clink.stop(now + 0.12);
+
+    // Filtered fizzing bubbles
+    [0.04, 0.11, 0.18, 0.25].forEach((offset, idx) => {
+      const pop = ctx.createOscillator();
+      const pg = ctx.createGain();
+      pop.type = 'sine';
+      const base = 420 + idx * 115 + Math.random() * 80;
+      pop.frequency.setValueAtTime(base, now + offset);
+      pop.frequency.exponentialRampToValueAtTime(base * 1.9, now + offset + 0.055);
+      pg.gain.setValueAtTime(0.0003, now + offset);
+      pg.gain.linearRampToValueAtTime(0.024 * vol, now + offset + 0.012);
+      pg.gain.exponentialRampToValueAtTime(0.0003, now + offset + 0.07);
+      pop.connect(pg);
+      pg.connect(ctx.destination);
+      pop.start(now + offset);
+      pop.stop(now + offset + 0.08);
+    });
+    playBrushTick(ctx, ctx.destination, now + 0.03, 0.026 * vol, 4600);
+  } catch {
+    // ignore
+  }
+}
+
+/** Heavy wooden truncheon thud / tactical impact */
+export function playCombatHit(heavy = false): void {
+  if (settings.muted || settings.uiClicks <= 0.001) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const vol = settings.uiClicks;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(heavy ? 185 : 150, now);
+    osc.frequency.exponentialRampToValueAtTime(42, now + (heavy ? 0.16 : 0.11));
+    g.gain.setValueAtTime((heavy ? 0.12 : 0.09) * vol, now);
+    g.gain.exponentialRampToValueAtTime(0.0004, now + (heavy ? 0.18 : 0.12));
+    osc.connect(g);
+    g.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.19);
+    playBrushTick(ctx, ctx.destination, now, (heavy ? 0.05 : 0.036) * vol, 1250);
+  } catch {
+    // ignore
+  }
+}
+
+/** Soft pressurized puff when deploying smoke vial or tripwire dust */
+export function playSmokePuff(): void {
+  if (settings.muted || settings.uiClicks <= 0.001) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const vol = settings.uiClicks;
+    const now = ctx.currentTime;
+    const len = Math.floor(ctx.sampleRate * 0.42);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      const env = Math.sin(Math.min(1, i / (len * 0.25)) * Math.PI * 0.5) * (1 - i / len);
+      data[i] = (Math.random() * 2 - 1) * env;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1600, now);
+    filter.frequency.exponentialRampToValueAtTime(420, now + 0.4);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.08 * vol, now);
+    g.gain.exponentialRampToValueAtTime(0.0005, now + 0.42);
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(ctx.destination);
+    src.start(now);
+  } catch {
+    // ignore
+  }
+}
+
+/** Warm resolving chime when a persuasion argument weakens police resolve */
+export function playPersuadeChime(): void {
+  if (settings.muted || settings.uiClicks <= 0.001) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const vol = settings.uiClicks;
+    const now = ctx.currentTime;
+    [392, 493.88, 587.33].forEach((f, idx) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, now + idx * 0.055);
+      g.gain.setValueAtTime(0.0004, now + idx * 0.055);
+      g.gain.linearRampToValueAtTime(0.036 * vol, now + idx * 0.055 + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0004, now + idx * 0.055 + 0.42);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now + idx * 0.055);
+      osc.stop(now + idx * 0.055 + 0.46);
+    });
+  } catch {
+    // ignore
+  }
+}
+
 // =====================================================================
 // CONTINUOUS SIMULATED NPC SPEECH ENGINE (Formant-Filtered Noir Voices)
 // =====================================================================
@@ -1709,6 +1880,42 @@ export function resolveNpcVoiceProfile(
       q: 2.7,
       gain: 0.068,
       whisper: true,
+    };
+  }
+  if (
+    combined.includes('督察') ||
+    combined.includes('铁腕') ||
+    combined.includes('特派') ||
+    combined.includes('精英')
+  ) {
+    return {
+      baseFreq: 90,
+      pitchSpan: 24,
+      syllableMs: 82,
+      wave: 'sawtooth',
+      f1Base: 340,
+      f2Base: 900,
+      q: 3.1,
+      gain: 0.098,
+      radioFilter: isPhoneOrRadio,
+    };
+  }
+  if (
+    combined.includes('巡警') ||
+    combined.includes('警长') ||
+    combined.includes('警官') ||
+    combined.includes('警察')
+  ) {
+    return {
+      baseFreq: 108,
+      pitchSpan: 32,
+      syllableMs: 74,
+      wave: 'sawtooth',
+      f1Base: 385,
+      f2Base: 1010,
+      q: 2.9,
+      gain: 0.092,
+      radioFilter: isPhoneOrRadio,
     };
   }
 

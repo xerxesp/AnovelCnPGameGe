@@ -62,6 +62,18 @@ import {
   resolveShadowVector,
   type SkyShadowState,
 } from '../engine/shadowEngine';
+import {
+  PATROL_OFFICERS,
+  PATROL_OFFICER_WORLD_WAYPOINTS,
+  computeTargetTiles,
+  type CombatState,
+  type PatrolOfficerDef,
+} from '../engine/tacticalCombat';
+import {
+  computeCombatScreenShake,
+  computeHitFlash,
+  drawCombatSkillAnims,
+} from '../engine/combatVfx';
 import { playFootstep } from '../utils/sound';
 
 interface CanvasIsoWorldProps {
@@ -87,6 +99,14 @@ interface CanvasIsoWorldProps {
   completedBranchKeys: Set<string>;
   activeEntityId: string | null;
   npcAttitudes?: Record<string, NpcAttitudeResult>;
+  resolvedPoliceIds?: Set<string>;
+  combatState?: CombatState | null;
+  onEncounterPolice?: (
+    officer: PatrolOfficerDef,
+    playerWorldPos: GridPoint,
+    officerWorldPos: GridPoint
+  ) => void;
+  onCombatTileClick?: (tile: GridPoint) => void;
   controlsDisabled: boolean;
 }
 
@@ -2309,6 +2329,10 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
   completedBranchKeys,
   activeEntityId,
   npcAttitudes,
+  resolvedPoliceIds,
+  combatState,
+  onEncounterPolice,
+  onCombatTileClick,
   controlsDisabled,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -2449,6 +2473,26 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
   // Persistent per-NPC patrol, turn, and distance-locked stride state (prevents teleporting on dialogue)
   const npcMotionRef = useRef<Map<string, NpcMotionState>>(new Map());
 
+  // Persistent patrolling police officers state across the unified 50x50 map
+  const policeMotionRef = useRef<
+    Map<
+      string,
+      {
+        gx: number;
+        gy: number;
+        wpIdx: number;
+        dir: 1 | -1;
+        facingBlend: number;
+        stridePhase: number;
+        walkBlend: number;
+        angleRad: number;
+        pauseTimer: number;
+      }
+    >
+  >(new Map());
+  const encounterCooldownRef = useRef<number>(0);
+  const prevCombatActiveRef = useRef<boolean>(false);
+
   const getNpcPos = useCallback((ent: ResolvedEntity) => {
     const m = npcMotionRef.current.get(ent.def.id);
     return m ? { gx: m.gx, gy: m.gy } : { gx: ent.gx, gy: ent.gy };
@@ -2466,10 +2510,15 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     skyShadow: { ...SKY_SHADOW_PRESETS[clockInfo.phase.id] },
   });
 
-  // Snap position, clear path, and snap camera ONLY on intentional teleport (fast travel / new game / load save)
+  // Snap position, clear path, and snap camera ONLY on intentional teleport (fast travel / new game / load save / arrest return)
   useEffect(() => {
     const sim = simRef.current;
-    const pos = playerGridPosRef.current;
+    const rawPos = playerGridPosRef.current;
+    const liveWalkable = latestRef.current.walkable;
+    const pos =
+      findNearestWalkable(liveWalkable, rawPos, rawPos, 5) ??
+      findNearestWalkable(worldBlueprint.baseWalkable, rawPos, rawPos, 5) ??
+      rawPos;
     sim.px = pos.x;
     sim.py = pos.y;
     sim.velX = 0;
@@ -2487,7 +2536,10 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     sim.activeZone = zone;
     sim.prevBackdropZone = zone;
     sim.backdropFade = 1;
-  }, [teleportNonce]);
+    if (pos.x !== rawPos.x || pos.y !== rawPos.y) {
+      latestRef.current.onSyncPlayerPos({ x: pos.x, y: pos.y });
+    }
+  }, [teleportNonce, worldBlueprint.baseWalkable]);
 
   // Keep latest props accessible inside requestAnimationFrame without restarting loop
   const latestRef = useRef({
@@ -2507,6 +2559,10 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     onInteractEntity,
     onWaitNextPhase,
     onOpenWorldMap,
+    resolvedPoliceIds,
+    combatState: combatState ?? null,
+    onEncounterPolice,
+    onCombatTileClick,
   });
 
   latestRef.current = {
@@ -2526,6 +2582,10 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     onInteractEntity,
     onWaitNextPhase,
     onOpenWorldMap,
+    resolvedPoliceIds,
+    combatState: combatState ?? null,
+    onEncounterPolice,
+    onCombatTileClick,
   };
 
   // Weather & atmospheric particle pools (dual-depth parallax rain, ground splashes, floating lantern motes)
@@ -2802,7 +2862,15 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         inspectHighlight: showAllLabels,
         activeEntityId: activeId,
         controlsDisabled: disabled,
+        resolvedPoliceIds: resPolice,
+        combatState: liveCombat,
       } = latestRef.current;
+
+      // Grant brief stealth grace period right after disengaging from combat
+      if (prevCombatActiveRef.current && !liveCombat) {
+        encounterCooldownRef.current = now + 4500;
+      }
+      prevCombatActiveRef.current = Boolean(liveCombat);
 
       const sim = simRef.current;
       let isWalking = false;
@@ -2812,7 +2880,25 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       let targetVy = 0;
       const moveSpeed = 5.35; // tiles per second
 
-      if (!disabled) {
+      if (liveCombat) {
+        // Smoothly glide player token onto their live tactical grid coordinate
+        const tdx = liveCombat.player.gx - sim.px;
+        const tdy = liveCombat.player.gy - sim.py;
+        const moveLerp = 1 - Math.exp(-12 * dt);
+        if (Math.hypot(tdx, tdy) > 0.015) {
+          sim.px += tdx * moveLerp;
+          sim.py += tdy * moveLerp;
+          sim.path = [];
+          sim.pendingInteract = null;
+        } else {
+          sim.px = liveCombat.player.gx;
+          sim.py = liveCombat.player.gy;
+        }
+        // Keep facing toward the officer during combat
+        const toOfficerIso = gridToIso(liveCombat.enemy.gx - sim.px, liveCombat.enemy.gy - sim.py);
+        if (Math.abs(toOfficerIso.x) > 4) sim.facingDir = toOfficerIso.x >= 0 ? 1 : -1;
+        sim.isBackView = toOfficerIso.y < -18;
+      } else if (!disabled) {
         let kx = 0;
         let ky = 0;
         if (sim.keysDown.has('w') || sim.keysDown.has('arrowup')) {
@@ -2885,6 +2971,15 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
 
       const prevPx = sim.px;
       const prevPy = sim.py;
+      if (!liveCombat && !disabled && !walkable[Math.round(sim.py)]?.[Math.round(sim.px)]) {
+        const safe = findNearestWalkable(walkable, { x: sim.px, y: sim.py }, { x: sim.px, y: sim.py }, 5);
+        if (safe) {
+          sim.px = safe.x;
+          sim.py = safe.y;
+          sim.velX = 0;
+          sim.velY = 0;
+        }
+      }
       if (Math.abs(sim.velX) > 0.001 || Math.abs(sim.velY) > 0.001) {
         const nextX = sim.px + sim.velX * dt;
         const nextY = sim.py + sim.velY * dt;
@@ -3103,13 +3198,123 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         setNearbyPrompt((prev) => (prev === closestName ? prev : closestName));
       }
 
+      // 1C. Patrolling Police Officers 60fps route walking & contact combat trigger
+      const pMotionMap = policeMotionRef.current;
+      let encounteredThisFrame: { officer: PatrolOfficerDef; gx: number; gy: number } | null = null;
+      for (const off of PATROL_OFFICERS) {
+        if (resPolice?.has(off.id)) continue;
+        const wps = PATROL_OFFICER_WORLD_WAYPOINTS[off.id];
+        if (!wps || wps.length === 0) continue;
+        let pm = pMotionMap.get(off.id);
+        if (!pm) {
+          const start = wps[0];
+          pm = {
+            gx: start.x,
+            gy: start.y,
+            wpIdx: wps.length > 1 ? 1 : 0,
+            dir: 1,
+            facingBlend: 1,
+            stridePhase: 0,
+            walkBlend: 0,
+            angleRad: 0,
+            pauseTimer: 0,
+          };
+          pMotionMap.set(off.id, pm);
+        }
+
+        const inCombatWithThis = liveCombat?.officer.id === off.id;
+        let moved = 0;
+        if (inCombatWithThis && liveCombat) {
+          const tx = liveCombat.enemy.gx;
+          const ty = liveCombat.enemy.gy;
+          const dx = tx - pm.gx;
+          const dy = ty - pm.gy;
+          const lerp = 1 - Math.exp(-10 * dt);
+          moved = Math.hypot(dx * lerp, dy * lerp);
+          pm.gx += dx * lerp;
+          pm.gy += dy * lerp;
+          const toPlayer = gridToIso(sim.px - pm.gx, sim.py - pm.gy);
+          if (Math.abs(toPlayer.x) > 4) pm.dir = toPlayer.x >= 0 ? 1 : -1;
+          pm.angleRad = Math.atan2(sim.py - pm.gy, sim.px - pm.gx);
+        } else if (!liveCombat && !disabled) {
+          if (pm.pauseTimer > 0) {
+            pm.pauseTimer -= dt;
+          } else {
+            const target = wps[pm.wpIdx % wps.length];
+            const dx = target.x - pm.gx;
+            const dy = target.y - pm.gy;
+            const d = Math.hypot(dx, dy);
+            if (d < 0.08) {
+              pm.gx = target.x;
+              pm.gy = target.y;
+              pm.wpIdx = (pm.wpIdx + 1) % wps.length;
+              pm.pauseTimer = 0.65;
+            } else {
+              const speed = off.tier === 'elite' ? 1.85 : 1.65;
+              const step = Math.min(d, speed * dt);
+              pm.gx += (dx / d) * step;
+              pm.gy += (dy / d) * step;
+              moved = step;
+              pm.angleRad = Math.atan2(dy, dx);
+              const isoD = gridToIso(dx, dy);
+              if (Math.abs(isoD.x) > 0.08) pm.dir = isoD.x >= 0 ? 1 : -1;
+            }
+          }
+          // Check contact / detection cone encounter (must be genuinely reachable — never aggro through locked gates/walls)
+          if (now > encounterCooldownRef.current && latestRef.current.onEncounterPolice) {
+            const distToPlayer = Math.hypot(sim.px - pm.gx, sim.py - pm.gy);
+            if (distToPlayer <= off.detectRadius) {
+              const pTile = findNearestWalkable(walkable, { x: sim.px, y: sim.py }, { x: sim.px, y: sim.py }, 2);
+              const oTile = findNearestWalkable(walkable, { x: pm.gx, y: pm.gy }, { x: pm.gx, y: pm.gy }, 2);
+              if (pTile && oTile) {
+                const reachPath = findAStarPath(walkable, pTile, oTile);
+                const sameTile = pTile.x === oTile.x && pTile.y === oTile.y;
+                if (sameTile || (reachPath.length > 0 && reachPath.length <= Math.ceil(off.detectRadius) + 2)) {
+                  encounteredThisFrame = { officer: off, gx: oTile.x, gy: oTile.y };
+                }
+              }
+            }
+          }
+        }
+
+        const pSpeed = dt > 0.0001 ? moved / dt : 0;
+        pm.stridePhase += moved * 4.1;
+        const tBlend = inCombatWithThis && pSpeed < 0.15 ? 0 : Math.min(1, pSpeed / 0.85);
+        pm.walkBlend += (tBlend - pm.walkBlend) * (1 - Math.exp(-12 * dt));
+        if (pm.walkBlend < 0.005) pm.walkBlend = 0;
+        pm.facingBlend += (pm.dir - pm.facingBlend) * (1 - Math.exp(-11 * dt));
+      }
+
+      if (encounteredThisFrame && latestRef.current.onEncounterPolice) {
+        const pSnap =
+          findNearestWalkable(walkable, { x: sim.px, y: sim.py }, { x: sim.px, y: sim.py }, 2) ?? {
+            x: Math.round(sim.px),
+            y: Math.round(sim.py),
+          };
+        sim.path = [];
+        sim.pendingInteract = null;
+        encounterCooldownRef.current = now + 2000;
+        latestRef.current.onEncounterPolice(
+          encounteredThisFrame.officer,
+          pSnap,
+          { x: Math.round(encounteredThisFrame.gx), y: Math.round(encounteredThisFrame.gy) }
+        );
+      }
+
       // 2. Smooth spring-damped camera tracking & day/night atmosphere interpolation
       const playerIso = gridToIso(sim.px + 0.5, sim.py + 0.5);
+      let camGoalX = playerIso.x;
+      let camGoalY = playerIso.y;
+      if (liveCombat) {
+        const enemyIso = gridToIso(liveCombat.enemy.gx + 0.5, liveCombat.enemy.gy + 0.5);
+        camGoalX = (playerIso.x + enemyIso.x) * 0.5;
+        camGoalY = (playerIso.y + enemyIso.y) * 0.5 + 16;
+      }
       const camLerp = 1 - Math.exp(-7.5 * dt);
       sim.prevCamX = sim.camX;
       sim.prevCamY = sim.camY;
-      sim.camX += (playerIso.x - sim.camX) * camLerp;
-      sim.camY += (playerIso.y - sim.camY) * camLerp;
+      sim.camX += (camGoalX - sim.camX) * camLerp;
+      sim.camY += (camGoalY - sim.camY) * camLerp;
       const camVelX = (sim.camX - sim.prevCamX) * z;
       const camVelY = (sim.camY - sim.prevCamY) * z;
 
@@ -3152,8 +3357,12 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       ctx.fillStyle = skyGrad;
       ctx.fillRect(0, 0, viewW, viewH);
 
-      const camCenterX = sim.camX + sim.camPanOffsetX;
-      const camCenterY = sim.camY + sim.camPanOffsetY;
+      const combatShake =
+        liveCombat && !reducedMotion
+          ? computeCombatScreenShake(liveCombat.skillAnims, now)
+          : { x: 0, y: 0 };
+      const camCenterX = sim.camX + sim.camPanOffsetX + combatShake.x;
+      const camCenterY = sim.camY + sim.camPanOffsetY + combatShake.y;
 
       const drawBackdropLayer = (zone: MapId, alphaScale: number) => {
         if (alphaScale <= 0.01) return;
@@ -3552,6 +3761,207 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         ctx.stroke();
       }
 
+      // 3C-COMBAT. In-place tactical grid highlights, mechanism tile FX & patrol alert cones
+      if (!liveCombat) {
+        for (const off of PATROL_OFFICERS) {
+          if (resPolice?.has(off.id)) continue;
+          const pm = pMotionMap.get(off.id);
+          if (!pm) continue;
+          const oIso = gridToIso(pm.gx + 0.5, pm.gy + 0.5);
+          const osx = (oIso.x - camCenterX) * z + viewW * 0.5;
+          const osy = (oIso.y - camCenterY) * z + viewH * 0.5;
+          if (osx < -260 || osx > viewW + 260 || osy < -220 || osy > viewH + 220) continue;
+          const pulse = 0.8 + Math.sin(now * 0.005 + pm.gx) * 0.2;
+          const isElite = off.tier === 'elite';
+          // Subtle crimson-brass lantern alert perimeter on wet cobblestones (double-dashed for elites)
+          ctx.save();
+          if (isElite) {
+            ctx.strokeStyle = `rgba(196, 62, 52, ${(0.52 * pulse).toFixed(2)})`;
+            ctx.lineWidth = 1.85;
+            ctx.setLineDash([7, 4]);
+            ctx.beginPath();
+            ctx.ellipse(oIso.x, oIso.y, off.detectRadius * 36, off.detectRadius * 18, 0, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.strokeStyle = `rgba(218, 174, 86, ${(0.38 * pulse).toFixed(2)})`;
+            ctx.lineWidth = 1.1;
+            ctx.setLineDash([4, 6]);
+            ctx.beginPath();
+            ctx.ellipse(
+              oIso.x,
+              oIso.y,
+              off.detectRadius * 36 + 5,
+              off.detectRadius * 18 + 2.5,
+              0,
+              0,
+              Math.PI * 2
+            );
+            ctx.stroke();
+          } else {
+            ctx.strokeStyle = `rgba(196, 86, 70, ${(0.34 * pulse).toFixed(2)})`;
+            ctx.lineWidth = 1.4;
+            ctx.setLineDash([6, 5]);
+            ctx.beginPath();
+            ctx.ellipse(oIso.x, oIso.y, off.detectRadius * 36, off.detectRadius * 18, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
+      } else {
+        // Draw crisp in-place tactical grid diamonds directly on the original map floor!
+        const tTiles = computeTargetTiles(liveCombat, walkable);
+        const modeFill =
+          liveCombat.actionMode === 'move'
+            ? 'rgba(72, 118, 152, 0.26)'
+            : liveCombat.actionMode === 'offer_drink'
+            ? 'rgba(116, 178, 86, 0.34)'
+            : liveCombat.actionMode === 'distraction'
+            ? 'rgba(218, 172, 82, 0.28)'
+            : liveCombat.actionMode === 'tripwire'
+            ? 'rgba(202, 108, 62, 0.28)'
+            : 'rgba(182, 58, 52, 0.34)';
+        const modeStroke =
+          liveCombat.actionMode === 'move'
+            ? 'rgba(136, 190, 224, 0.72)'
+            : liveCombat.actionMode === 'offer_drink'
+            ? 'rgba(168, 224, 128, 0.88)'
+            : liveCombat.actionMode === 'distraction'
+            ? 'rgba(236, 198, 108, 0.82)'
+            : liveCombat.actionMode === 'tripwire'
+            ? 'rgba(228, 146, 88, 0.82)'
+            : 'rgba(228, 102, 92, 0.88)';
+        for (const tt of tTiles) {
+          const tp = gridToIso(tt.x + 0.5, tt.y + 0.5);
+          drawIsoDiamond(ctx, tp.x, tp.y, ISO_TILE_W - 4, ISO_TILE_H - 2);
+          ctx.fillStyle = modeFill;
+          ctx.fill();
+          ctx.strokeStyle = modeStroke;
+          ctx.lineWidth = 1.25;
+          ctx.stroke();
+        }
+        // Highlight current combatant tiles (player & enemy)
+        const plp = gridToIso(liveCombat.player.gx + 0.5, liveCombat.player.gy + 0.5);
+        drawIsoDiamond(ctx, plp.x, plp.y, ISO_TILE_W - 4, ISO_TILE_H - 2);
+        ctx.strokeStyle = 'rgba(128, 206, 166, 0.9)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        const enp = gridToIso(liveCombat.enemy.gx + 0.5, liveCombat.enemy.gy + 0.5);
+        drawIsoDiamond(ctx, enp.x, enp.y, ISO_TILE_W - 4, ISO_TILE_H - 2);
+        ctx.strokeStyle = 'rgba(218, 92, 78, 0.92)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Draw active mechanism floor effects: woodcut smoke cloud, bubbling poison spill, staked brass tripwire, tossed coin ripple
+        for (const ef of liveCombat.tileEffects) {
+          const ep = gridToIso(ef.gx + 0.5, ef.gy + 0.5);
+          if (ef.kind === 'smoke') {
+            const smokePuff = 0.88 + Math.sin(now * 0.004) * 0.12;
+            const sg = ctx.createRadialGradient(ep.x, ep.y - 6, 4, ep.x, ep.y - 4, 52 * smokePuff);
+            sg.addColorStop(0, 'rgba(220, 224, 226, 0.56)');
+            sg.addColorStop(0.6, 'rgba(116, 126, 136, 0.34)');
+            sg.addColorStop(1, 'rgba(54, 60, 68, 0)');
+            ctx.fillStyle = sg;
+            ctx.beginPath();
+            ctx.ellipse(ep.x, ep.y - 6, 52 * smokePuff, 26 * smokePuff, 0, 0, Math.PI * 2);
+            ctx.fill();
+            // Layered ink-outlined drifting smoke curls
+            for (let i = 0; i < 4; i++) {
+              const ang = now * 0.0014 + (i * Math.PI) / 2;
+              const sx = ep.x + Math.cos(ang) * 20;
+              const sy = ep.y - 8 + Math.sin(ang) * 9;
+              ctx.save();
+              ctx.globalAlpha = 0.34;
+              ctx.fillStyle = i % 2 === 0 ? '#e0dcd0' : '#9ca7b0';
+              ctx.beginPath();
+              ctx.arc(sx, sy, 13 * smokePuff, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = 'rgba(25,23,20,0.38)';
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.arc(sx, sy, 13 * smokePuff, Math.PI * 0.15, Math.PI * 0.88);
+              ctx.stroke();
+              ctx.restore();
+            }
+          } else if (ef.kind === 'poison_spill') {
+            const pg = ctx.createRadialGradient(ep.x, ep.y, 2, ep.x, ep.y, 28);
+            pg.addColorStop(0, 'rgba(142, 198, 74, 0.58)');
+            pg.addColorStop(0.7, 'rgba(84, 136, 42, 0.3)');
+            pg.addColorStop(1, 'rgba(42, 78, 26, 0)');
+            ctx.fillStyle = pg;
+            ctx.beginPath();
+            ctx.ellipse(ep.x, ep.y, 28, 13, 0, 0, Math.PI * 2);
+            ctx.fill();
+            for (let i = 0; i < 3; i++) {
+              const cyc = ((now * 0.0016 + i * 0.33) % 1);
+              const bx = ep.x + Math.sin(i * 2.4 + 0.5) * 14;
+              const by = ep.y - cyc * 9 + Math.cos(i * 1.9) * 4;
+              ctx.save();
+              ctx.globalAlpha = (1 - cyc) * 0.8;
+              ctx.fillStyle = '#b4e67a';
+              ctx.strokeStyle = '#191714';
+              ctx.lineWidth = 0.8;
+              ctx.beginPath();
+              ctx.arc(bx, by, 2.2 + cyc * 1.6, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+              ctx.restore();
+            }
+          } else if (ef.kind === 'tripwire') {
+            const glint = 0.65 + Math.sin(now * 0.008) * 0.35;
+            ctx.save();
+            // Twin brass stakes anchored at edges of the isometric tile
+            ctx.fillStyle = '#c59b45';
+            ctx.strokeStyle = '#191714';
+            ctx.lineWidth = 1.2;
+            ctx.fillRect(ep.x - 24, ep.y - 8, 4.5, 9);
+            ctx.strokeRect(ep.x - 24, ep.y - 8, 4.5, 9);
+            ctx.fillRect(ep.x + 19.5, ep.y - 4, 4.5, 9);
+            ctx.strokeRect(ep.x + 19.5, ep.y - 4, 4.5, 9);
+            // Taut copper filament with pulsing specular highlight
+            ctx.strokeStyle = `rgba(242, 208, 121, ${glint.toFixed(2)})`;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(ep.x - 21, ep.y - 3);
+            ctx.lineTo(ep.x + 21, ep.y + 1);
+            ctx.stroke();
+            ctx.strokeStyle = 'rgba(202, 108, 62, 0.55)';
+            ctx.lineWidth = 1.1;
+            ctx.setLineDash([4, 3]);
+            ctx.beginPath();
+            ctx.moveTo(ep.x - 16, ep.y + 6);
+            ctx.lineTo(ep.x + 16, ep.y - 6);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+          } else if (ef.kind === 'distraction') {
+            const rWave = (now * 0.0022) % 1;
+            const rWave2 = (now * 0.0022 + 0.5) % 1;
+            ctx.save();
+            // Gleaming tossed brass coin on cobblestones
+            ctx.fillStyle = '#e6be5e';
+            ctx.strokeStyle = '#191714';
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.ellipse(ep.x, ep.y, 4.5, 2.5, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            // Dual concentric lure ripples
+            ctx.strokeStyle = `rgba(238, 196, 102, ${(1 - rWave) * 0.85})`;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.ellipse(ep.x, ep.y, 8 + rWave * 28, 4 + rWave * 14, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.strokeStyle = `rgba(241, 231, 210, ${(1 - rWave2) * 0.55})`;
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.ellipse(ep.x, ep.y, 6 + rWave2 * 22, 3 + rWave2 * 11, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+      }
+
       // 3C. Hover walkable tile highlight
       if (sim.hoverTile && !sim.hoverEntityId && !sim.hoverBenchId && !sim.hoverGateId) {
         const hx = Math.round(sim.hoverTile.x);
@@ -3679,7 +4089,12 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
 
       renderQueue.push({
         depth: sim.px + sim.py + 0.88,
-        draw: (c, t) =>
+        draw: (c, t) => {
+          const pHit = liveCombat ? computeHitFlash(liveCombat.skillAnims, 'player', t) : null;
+          c.save();
+          if (pHit && (pHit.recoilX !== 0 || pHit.recoilY !== 0)) {
+            c.translate(pHit.recoilX, pHit.recoilY);
+          }
           drawPlayerInvestigator(
             c,
             sim.px,
@@ -3689,8 +4104,156 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             sim.stridePhase,
             sim.walkBlend,
             t
-          ),
+          );
+          if (pHit && pHit.flashAlpha > 0.02) {
+            const pp = gridToIso(sim.px + 0.5, sim.py + 0.5);
+            const fg = c.createRadialGradient(pp.x, pp.y - 38, 4, pp.x, pp.y - 38, 38);
+            fg.addColorStop(0, pHit.flashColor);
+            fg.addColorStop(1, 'rgba(25,23,20,0)');
+            c.globalAlpha = pHit.flashAlpha;
+            c.fillStyle = fg;
+            c.beginPath();
+            c.arc(pp.x, pp.y - 38, 38, 0, Math.PI * 2);
+            c.fill();
+          }
+          c.restore();
+          // Persistent subtle combat stance auras around the detective
+          if (liveCombat) {
+            const pp = gridToIso(sim.px + 0.5, sim.py + 0.5);
+            if (liveCombat.player.guarding) {
+              c.save();
+              c.strokeStyle = 'rgba(224, 184, 96, 0.72)';
+              c.lineWidth = 2;
+              c.beginPath();
+              c.ellipse(pp.x, pp.y + 1, 24 + Math.sin(t * 0.007) * 2, 12, 0, 0, Math.PI * 2);
+              c.stroke();
+              c.restore();
+            }
+            if (liveCombat.player.hiddenTurns > 0) {
+              c.save();
+              c.globalAlpha = 0.42 + Math.sin(t * 0.005) * 0.1;
+              c.fillStyle = '#c8d2d9';
+              for (let i = 0; i < 3; i++) {
+                const ang = t * 0.002 + (i * Math.PI * 2) / 3;
+                c.beginPath();
+                c.arc(pp.x + Math.cos(ang) * 18, pp.y - 24 + Math.sin(ang) * 8, 12, 0, Math.PI * 2);
+                c.fill();
+              }
+              c.restore();
+            }
+          }
+        },
       });
+
+      // Patrolling police officers Y-sorted upright & shadow pass
+      const visiblePolice: Array<{
+        off: PatrolOfficerDef;
+        pm: { gx: number; gy: number; facingBlend: number; stridePhase: number; walkBlend: number };
+      }> = [];
+      for (const off of PATROL_OFFICERS) {
+        if (resPolice?.has(off.id)) continue;
+        const pm = pMotionMap.get(off.id);
+        if (!pm) continue;
+        const oIso = gridToIso(pm.gx + 0.5, pm.gy + 0.5);
+        const sx = (oIso.x - camCenterX) * z + viewW * 0.5;
+        const sy = (oIso.y - camCenterY) * z + viewH * 0.5;
+        if (sx < -200 || sx > viewW + 200 || sy < -200 || sy > viewH + 240) continue;
+        visiblePolice.push({ off, pm });
+        renderQueue.push({
+          depth: pm.gx + pm.gy + 0.86,
+          draw: (c, t) => {
+            const isElite = off.tier === 'elite';
+            const rigKey: RiggedCharacterKey = isElite ? 'char_police_elite' : 'char_police';
+            const targetH = isElite ? 85 : 78;
+            const rig = getRiggedCharacter(rigKey) ?? getRiggedCharacter('char_police');
+            const p = gridToIso(pm.gx + 0.5, pm.gy + 0.5);
+            if (!rig) return;
+            const inCombatHere = liveCombat?.officer.id === off.id;
+            const eHit = inCombatHere ? computeHitFlash(liveCombat.skillAnims, 'enemy', t) : null;
+            c.save();
+            if (eHit && (eHit.recoilX !== 0 || eHit.recoilY !== 0)) {
+              c.translate(eHit.recoilX, eHit.recoilY);
+            }
+            c.filter = SPRITE_PRINT_FILTERS.printBase;
+            const isPoisoned = inCombatHere && liveCombat.enemy.poisonedTurns > 0;
+            const isDrowsy = inCombatHere && liveCombat.enemy.drowsyTurns > 0;
+            const isStunned = inCombatHere && liveCombat.enemy.stunnedTurns > 0;
+            const isCoughing = inCombatHere && liveCombat.enemy.coughingTurns > 0;
+            drawRiggedCharacter(c, rig, p.x, p.y + 3, {
+              targetH,
+              facingBlend: pm.facingBlend,
+              stridePhase: pm.stridePhase,
+              walkBlend: pm.walkBlend,
+              nowMs: t,
+              seed: pm.gx * 0.7,
+            });
+            c.restore();
+            if (eHit && eHit.flashAlpha > 0.02) {
+              c.save();
+              const fg = c.createRadialGradient(p.x, p.y - targetH * 0.5, 4, p.x, p.y - targetH * 0.5, 42);
+              fg.addColorStop(0, eHit.flashColor);
+              fg.addColorStop(1, 'rgba(25,23,20,0)');
+              c.globalAlpha = eHit.flashAlpha;
+              c.fillStyle = fg;
+              c.beginPath();
+              c.arc(p.x, p.y - targetH * 0.5, 42, 0, Math.PI * 2);
+              c.fill();
+              c.restore();
+            }
+            // Persistent diegetic poison/sleep/stun/cough auras above officer
+            if (isPoisoned) {
+              c.save();
+              for (let i = 0; i < 3; i++) {
+                const cyc = ((t * 0.028 + i * 7) % 18);
+                c.fillStyle = i % 2 === 0 ? 'rgba(138, 198, 72, 0.88)' : 'rgba(92, 148, 48, 0.75)';
+                c.strokeStyle = 'rgba(25,23,20,0.65)';
+                c.lineWidth = 0.8;
+                c.beginPath();
+                c.arc(p.x + Math.sin(t * 0.006 + i * 2.1) * 10, p.y - targetH - cyc, 3.2 - cyc * 0.08, 0, Math.PI * 2);
+                c.fill();
+                c.stroke();
+              }
+              c.restore();
+            }
+            if (isDrowsy) {
+              c.save();
+              c.fillStyle = '#a8cce0';
+              c.strokeStyle = '#191714';
+              c.lineWidth = 2.2;
+              c.font = 'bold 13px "Noto Serif SC", serif';
+              const zy = p.y - targetH - 4 - Math.sin(t * 0.004) * 5;
+              c.strokeText('Zzz', p.x + 8, zy);
+              c.fillText('Zzz', p.x + 8, zy);
+              c.restore();
+            }
+            if (isStunned) {
+              c.save();
+              for (let i = 0; i < 3; i++) {
+                const ang = t * 0.006 + (i * Math.PI * 2) / 3;
+                const sx = p.x + Math.cos(ang) * 16;
+                const sy = p.y - targetH - 2 + Math.sin(ang) * 5;
+                c.fillStyle = '#f0cc75';
+                c.strokeStyle = '#191714';
+                c.lineWidth = 1;
+                c.beginPath();
+                c.arc(sx, sy, 3.2, 0, Math.PI * 2);
+                c.fill();
+                c.stroke();
+              }
+              c.restore();
+            }
+            if (isCoughing) {
+              c.save();
+              const cyc = (t * 0.024) % 14;
+              c.fillStyle = 'rgba(226, 152, 82, 0.78)';
+              c.beginPath();
+              c.arc(p.x - 10 + Math.cos(t * 0.008) * 5, p.y - targetH * 0.75 - cyc, 3.4, 0, Math.PI * 2);
+              c.fill();
+              c.restore();
+            }
+          },
+        });
+      }
 
       // Pass 3E-SHADOW: Project ALL cast shadows & contact AO strictly on the ground plane
       // before any standing building, tree, prop, NPC, or player sprite is painted.
@@ -3704,6 +4267,59 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       }
       for (const { ent, motion } of visibleEntities) {
         drawWorldEntityShadow(ctx, ent, motion, now, curLampGlow, curSkyShadow, wb.lights);
+      }
+      for (const { off, pm } of visiblePolice) {
+        const isElite = off.tier === 'elite';
+        const rigKey: RiggedCharacterKey = isElite ? 'char_police_elite' : 'char_police';
+        const targetH = isElite ? 85 : 78;
+        const policeRig = getRiggedCharacter(rigKey) ?? getRiggedCharacter('char_police');
+        const pp = gridToIso(pm.gx + 0.5, pm.gy + 0.5);
+        const strideSpread = Math.abs(Math.sin(pm.stridePhase)) * pm.walkBlend;
+        drawContactAo(
+          ctx,
+          pp.x,
+          pp.y + 2,
+          (isElite ? 15.0 : 13.5) + strideSpread * 2.0,
+          (isElite ? 6.4 : 5.8) - strideSpread * 0.4,
+          isElite ? 0.55 : 0.5
+        );
+        if (policeRig) {
+          const sv = resolveShadowVector(
+            pp.x,
+            pp.y + 2,
+            targetH,
+            curSkyShadow,
+            wb.lights,
+            gridToIso,
+            curLampGlow,
+            {
+              reactToLamps: true,
+              lenScale: off.district === 'cellar' ? 0.72 : 1.0,
+              alphaScale: 1.0,
+            }
+          );
+          const walkParams = {
+            targetH,
+            facingBlend: pm.facingBlend,
+            stridePhase: pm.stridePhase,
+            walkBlend: pm.walkBlend,
+            nowMs: now,
+            seed: pm.gx * 0.7,
+          };
+          if (sv.secondary) {
+            drawProjectedRigShadow(
+              ctx,
+              policeRig,
+              pp.x,
+              pp.y + 3,
+              walkParams,
+              sv.secondary.dx,
+              sv.secondary.dy,
+              sv.secondary.alpha
+            );
+          }
+          drawProjectedRigShadow(ctx, policeRig, pp.x, pp.y + 3, walkParams, sv.dx, sv.dy, sv.alpha);
+        }
       }
       drawPlayerShadow(
         ctx,
@@ -3723,6 +4339,11 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       renderQueue.sort((a, b) => a.depth - b.depth);
       for (const item of renderQueue) {
         item.draw(ctx, now);
+      }
+
+      // Pass 3E-VFX: 1940s woodcut tactical combat skill animations (projectiles, slashes, smoke plumes, dice & whistles)
+      if (liveCombat && liveCombat.skillAnims.length > 0) {
+        drawCombatSkillAnims(ctx, liveCombat.skillAnims, gridToIso, now);
       }
 
       // Ground raindrop splash ripples (spawned around player's current world position across all 4 districts)
@@ -4037,6 +4658,76 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         }
       }
 
+      // Patrolling police world-space labels OR combat mini HP/Resolve bars & floating numbers
+      for (const off of PATROL_OFFICERS) {
+        if (resPolice?.has(off.id)) continue;
+        const pm = pMotionMap.get(off.id);
+        if (!pm) continue;
+        const dist = Math.hypot(sim.px - pm.gx, sim.py - pm.gy);
+        if (!liveCombat && (showAllLabels || dist < 6.5)) {
+          const isElite = off.tier === 'elite';
+          drawTag(
+            pm.gx,
+            pm.gy,
+            isElite ? 98 : 92,
+            isElite ? `★ [精英] ${off.name} · ${off.rank}` : `${off.name} · ${off.rank}`,
+            isElite ? '高危督察 · 靠近或点击触发对峙' : '夜巡中 · 靠近或点击触发战术对峙',
+            isElite ? '#d65c4a' : '#b84d42',
+            dist < (isElite ? 4.8 : 4)
+          );
+        }
+      }
+
+      if (liveCombat) {
+        // Diegetic officer HP & Resolve mini bars above the policeman
+        const eIso = gridToIso(liveCombat.enemy.gx + 0.5, liveCombat.enemy.gy + 0.5);
+        const esx = (eIso.x - camCenterX) * z + viewW * 0.5;
+        const esy = (eIso.y - camCenterY) * z + viewH * 0.5 - 102 * z;
+        const bw = 64;
+        ctx.save();
+        ctx.fillStyle = 'rgba(20, 18, 16, 0.9)';
+        ctx.fillRect(esx - bw / 2, esy, bw, 11);
+        ctx.fillStyle = '#9e342c';
+        ctx.fillRect(esx - bw / 2 + 1, esy + 1, (bw - 2) * (liveCombat.enemy.hp / liveCombat.enemy.maxHp), 4);
+        ctx.fillStyle = '#c59b45';
+        ctx.fillRect(
+          esx - bw / 2 + 1,
+          esy + 6,
+          (bw - 2) * (liveCombat.enemy.resolve / liveCombat.enemy.maxResolve),
+          4
+        );
+        ctx.restore();
+
+        // Floating combat damage, poison, persuasion & status popups
+        for (const ft of liveCombat.floatingTexts) {
+          const age = now - ft.createdAt;
+          if (age < 0 || age > ft.durationMs) continue;
+          const prog = age / ft.durationMs;
+          const fi = gridToIso(ft.gx + 0.5, ft.gy + 0.5);
+          const fx = (fi.x - camCenterX) * z + viewW * 0.5;
+          const fy = (fi.y - camCenterY) * z + viewH * 0.5 - (96 + prog * 46) * z;
+          ctx.save();
+          ctx.globalAlpha = 1 - prog * prog;
+          ctx.font = 'bold 14px "Noto Serif SC", serif';
+          ctx.textAlign = 'center';
+          ctx.strokeStyle = '#141210';
+          ctx.lineWidth = 3.5;
+          ctx.strokeText(ft.text, fx, fy);
+          ctx.fillStyle =
+            ft.tone === 'damage'
+              ? '#e67568'
+              : ft.tone === 'poison'
+              ? '#a8e06c'
+              : ft.tone === 'persuade'
+              ? '#f0d07a'
+              : ft.tone === 'status'
+              ? '#a6cde2'
+              : '#f1e7d2';
+          ctx.fillText(ft.text, fx, fy);
+          ctx.restore();
+        }
+      }
+
       ctx.restore();
       rafId = requestAnimationFrame(frame);
     };
@@ -4048,8 +4739,17 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     };
   }, []);
 
-  // Mouse handlers (Left-click A* walk/interact, Right/Middle/Shift drag camera pan, Wheel zoom)
+  // Mouse handlers (Left-click A* walk/interact, combat tile command, Right/Middle/Shift drag camera pan, Wheel zoom)
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const liveCombat = latestRef.current.combatState;
+    if (liveCombat) {
+      if (e.button !== 0) return;
+      const pt = pointerToWorld(e.clientX, e.clientY);
+      if (!pt || !latestRef.current.onCombatTileClick) return;
+      latestRef.current.onCombatTileClick({ x: Math.round(pt.gx), y: Math.round(pt.gy) });
+      return;
+    }
+
     if (controlsDisabled) return;
     const sim = simRef.current;
     if (e.button === 1 || e.button === 2 || e.shiftKey) {
@@ -4065,6 +4765,35 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     if (e.button !== 0) return;
     const pt = pointerToWorld(e.clientX, e.clientY);
     if (!pt) return;
+
+    // 0. Check clicking directly on a patrolling police officer to engage combat intentionally
+    if (latestRef.current.onEncounterPolice) {
+      const clickWalkable = latestRef.current.walkable;
+      for (const off of PATROL_OFFICERS) {
+        if (latestRef.current.resolvedPoliceIds?.has(off.id)) continue;
+        const pm = policeMotionRef.current.get(off.id);
+        if (!pm) continue;
+        const oi = gridToIso(pm.gx + 0.5, pm.gy + 0.5);
+        if (Math.hypot(pt.wx - oi.x, pt.wy - (oi.y - 36)) <= 40) {
+          const pTile = findNearestWalkable(clickWalkable, { x: sim.px, y: sim.py }, { x: sim.px, y: sim.py }, 2);
+          const oTile = findNearestWalkable(clickWalkable, { x: pm.gx, y: pm.gy }, { x: pm.gx, y: pm.gy }, 2);
+          if (!pTile || !oTile) return;
+          const reachPath = findAStarPath(clickWalkable, pTile, oTile);
+          const dist = Math.hypot(sim.px - pm.gx, sim.py - pm.gy);
+          if (dist <= 5.5 && (reachPath.length > 0 || (pTile.x === oTile.x && pTile.y === oTile.y))) {
+            sim.path = [];
+            sim.pendingInteract = null;
+            latestRef.current.onEncounterPolice(off, pTile, oTile);
+          } else if (reachPath.length > 0) {
+            // Too far away: walk toward the officer so proximity aggro engages cleanly once close
+            sim.pendingInteract = null;
+            sim.path = reachPath;
+          }
+          // If locked gate blocks the path, ignore click rather than fighting through a closed iron gate
+          return;
+        }
+      }
+    }
 
     // 1. Check interactive entity, rest bench, or locked corridor gate hit
     const hit = hitTestInteractive(pt.wx, pt.wy);
@@ -4193,7 +4922,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         aria-label={`2.5D 等距夜色探索地图：${mapDef.name}`}
       />
 
-      {/* Top-Left Diegetic CRPG Area & Nocturnal Pocket-Watch Plaque */}
+      {/* Top-Left Diegetic CRPG Area & Nocturnal Pocket-Watch Plaque (hidden during tactical combat to avoid overlapping enemy dossier) */}
+      {!combatState && (
       <div className="absolute top-3.5 left-3.5 z-20 flex flex-col items-start gap-2 max-w-[calc(100%-28px)]">
         <div className="crpg-hud-plate px-3.5 py-2.5 text-[#ece4d4]">
           <div className="flex items-center justify-between gap-4">
@@ -4326,9 +5056,10 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           </div>
         </div>
       </div>
+      )}
 
-      {/* Elevated Hover / Proximity Tooltip (Sits cleanly above Bottom-Right CRPG Action Dock) */}
-      {(hoveredTarget || nearbyPrompt) && (
+      {/* Elevated Hover / Proximity Tooltip (Sits cleanly above Bottom-Right CRPG Action Dock, hidden in combat) */}
+      {!combatState && (hoveredTarget || nearbyPrompt) && (
         <div className="absolute bottom-[92px] right-3.5 z-20 crpg-hud-plate px-3.5 py-2.5 text-xs text-[#efe7d8] max-w-xs animate-fade-slide">
           {hoveredTarget ? (
             <>

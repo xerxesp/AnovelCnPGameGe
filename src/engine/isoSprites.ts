@@ -18,6 +18,8 @@ import urbanVariantsAtlasUrl from '../assets/images/iso_urban_variants_atlas_179
 import storyPropsAtlasUrl from '../assets/images/iso_story_props_atlas_1797689183992.jpg';
 import merchantSpriteUrl from '../assets/images/sprite_clue_merchant_1797689180941.jpg';
 import cellarArchV2Url from '../assets/images/sprite_cellar_arch_v2_1797737223562.jpg';
+import patrolPoliceSpriteUrl from '../assets/images/patrol_police_sprite_1797775616570.jpg';
+import elitePoliceSpriteUrl from '../assets/images/elite_police_sprite_1797776449095.jpg';
 import walkProtagonistSheetUrl from '../assets/images/walk_sheet_protagonist_1797330245466.jpg';
 import walkProtagonistBackSheetUrl from '../assets/images/walk_protagonist_back_1797332633343.jpg';
 import walkFriendJudgeSheetUrl from '../assets/images/walk_sheet_friend_judge_1797330244806.jpg';
@@ -40,7 +42,9 @@ export type CharacterSpriteKey =
   | 'char_streamer'
   | 'char_captain'
   | 'char_blogger'
-  | 'char_merchant';
+  | 'char_merchant'
+  | 'char_police'
+  | 'char_police_elite';
 
 export type RiggedCharacterKey = CharacterSpriteKey | 'char_protagonist_back';
 
@@ -263,6 +267,22 @@ const SHEET_SPECS: SheetSpec[] = [
     ],
   },
   {
+    url: patrolPoliceSpriteUrl,
+    cols: 1,
+    rows: 1,
+    cells: [
+      { key: 'char_police', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 26 },
+    ],
+  },
+  {
+    url: elitePoliceSpriteUrl,
+    cols: 1,
+    rows: 1,
+    cells: [
+      { key: 'char_police_elite', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 26 },
+    ],
+  },
+  {
     url: urbanVariantsAtlasUrl,
     cols: 2,
     rows: 2,
@@ -477,6 +497,34 @@ const CHARACTER_RIG_SPECS: Record<RiggedCharacterKey, CharacterRigSpec> = {
     trouserShadow: '#2f2c27',
     bootColor: '#2d2219',
     coatShear: 0.044,
+  },
+  char_police: {
+    legCutY: 0.77,
+    legBandX: [0.3, 0.72],
+    fullCutBelowY: 0.84,
+    hipCenterX: 0.5,
+    hipSpacingRatio: 0.072,
+    hipHeightRatio: 0.25,
+    trouserColor: '#25313d',
+    trouserShadow: '#182028',
+    bootColor: '#151618',
+    tallBoots: true,
+    legWidthScale: 1.04,
+    coatShear: 0.046,
+  },
+  char_police_elite: {
+    legCutY: 0.72,
+    legBandX: [0.3, 0.74],
+    fullCutBelowY: 0.84,
+    hipCenterX: 0.5,
+    hipSpacingRatio: 0.08,
+    hipHeightRatio: 0.29,
+    trouserColor: '#2d241f',
+    trouserShadow: '#1b1613',
+    bootColor: '#121315',
+    tallBoots: true,
+    legWidthScale: 1.1,
+    coatShear: 0.052,
   },
 };
 

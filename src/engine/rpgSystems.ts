@@ -440,6 +440,8 @@ export interface SavedCrpgSnapshot {
   attemptedRedChecks?: string[];
   failedRedChecks?: string[];
   worldScars?: string[];
+  /** Pacified/defeated patrol police officers */
+  resolvedPoliceIds?: string[];
 }
 
 export interface SaveSlotSummary {

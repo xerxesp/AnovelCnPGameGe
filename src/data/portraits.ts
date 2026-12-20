@@ -11,6 +11,8 @@ import judgeImg from '../assets/images/print_judge_1797690802936.jpg';
 import phdImg from '../assets/images/print_phd_1797690803789.jpg';
 import captainImg from '../assets/images/print_captain_1797690804458.jpg';
 import astrologerImg from '../assets/images/print_astrologer_1797690805644.jpg';
+import patrolPolicePortraitImg from '../assets/images/patrol_police_portrait_1797775618303.jpg';
+import elitePolicePortraitImg from '../assets/images/elite_police_portrait_1797776452244.jpg';
 
 export interface PortraitAsset {
   src?: string;
@@ -136,6 +138,22 @@ const PORTRAIT_BY_ENTITY: Record<string, PortraitAsset> = {
     title: '线索商人',
     harmonizePrint: false,
   },
+  npc_police: {
+    src: patrolPolicePortraitImg,
+    alt: '值夜巡警 1940s 版画拼贴立绘',
+    monogram: '警',
+    accent: '#2b3c4d',
+    title: '雾钟值夜巡警',
+    harmonizePrint: false,
+  },
+  npc_police_elite: {
+    src: elitePolicePortraitImg,
+    alt: '特别督察 1940s 版画拼贴立绘',
+    monogram: '督',
+    accent: '#7a2621',
+    title: '雾钟特别督察（精英）',
+    harmonizePrint: false,
+  },
 };
 
 const PORTRAIT_BY_NAME: Record<string, PortraitAsset> = {
@@ -155,6 +173,14 @@ const PORTRAIT_BY_NAME: Record<string, PortraitAsset> = {
   Anta: PORTRAIT_BY_ENTITY.npc_anta,
   'Anta（保守党领袖）': PORTRAIT_BY_ENTITY.npc_anta,
   线索商人: PORTRAIT_BY_ENTITY.ent_yard_clue_merchant,
+  巡警: PORTRAIT_BY_ENTITY.npc_police,
+  值夜巡警: PORTRAIT_BY_ENTITY.npc_police,
+  值夜警察: PORTRAIT_BY_ENTITY.npc_police,
+  警长: PORTRAIT_BY_ENTITY.npc_police,
+  督察: PORTRAIT_BY_ENTITY.npc_police_elite,
+  特别督察: PORTRAIT_BY_ENTITY.npc_police_elite,
+  暗探督察: PORTRAIT_BY_ENTITY.npc_police_elite,
+  铁腕警长: PORTRAIT_BY_ENTITY.npc_police_elite,
 };
 
 /**
@@ -184,6 +210,17 @@ export function resolveSpeakerPortrait(
     if (speaker.includes('博客') || speaker.includes('牙医')) return PORTRAIT_BY_ENTITY.ent_park_blogger;
     if (speaker.includes('母亲')) return PORTRAIT_BY_ENTITY.npc_mother;
     if (speaker.includes('Anta')) return PORTRAIT_BY_ENTITY.npc_anta;
+    if (
+      speaker.includes('督察') ||
+      speaker.includes('特派') ||
+      speaker.includes('铁腕') ||
+      speaker.includes('精英')
+    ) {
+      return PORTRAIT_BY_ENTITY.npc_police_elite;
+    }
+    if (speaker.includes('巡警') || speaker.includes('警长') || speaker.includes('警官') || speaker.includes('警察')) {
+      return PORTRAIT_BY_ENTITY.npc_police;
+    }
   }
   return PROTAGONIST_PORTRAIT;
 }

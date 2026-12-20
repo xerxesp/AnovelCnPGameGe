@@ -53,6 +53,7 @@ import { ConfigStudioModal } from './components/ConfigStudioModal';
 import { CrpgCaseTracker, CrpgHudDock } from './components/CrpgHudDock';
 import { CrpgFogbellIcon } from './components/CrpgIcons';
 import { DossierInspectorModal } from './components/DossierInspectorModal';
+import { TacticalCombatHud } from './components/TacticalCombatHud';
 import { TruthCanvasModal } from './components/TruthCanvasModal';
 import { WorldMapModal } from './components/WorldMapModal';
 import {
@@ -76,9 +77,30 @@ import {
 import {
   DISTRICT_BLUEPRINTS,
   UNIFIED_GRID_SIZE,
+  computeUnifiedWalkable,
   localToWorldGrid,
   type CorridorGate,
 } from './engine/districtMaps';
+import {
+  applyBrewDrink,
+  applyDistraction,
+  applyEscape,
+  applyFlashlightStrike,
+  applyGuard,
+  applyOfferDrink,
+  applyPersuasion,
+  applyPlayerMove,
+  applySmokeVial,
+  applyTripwire,
+  computeTargetTiles,
+  createCombatState,
+  resolveEnemyTurn,
+  type BrewedDrinkType,
+  type CombatActionMode,
+  type CombatState,
+  type PatrolOfficerDef,
+  type PersuasionOption,
+} from './engine/tacticalCombat';
 import {
   GEAR_MAP,
   INITIAL_EQUIPPED_GEAR,
@@ -132,21 +154,27 @@ import type { FactionId } from './data/gameData';
 import {
   getAudioSettings,
   playBranchSpawned,
+  playBrewFizz,
   playChainComplete,
   playClick,
   playClueAcquired,
   playCoinChink,
+  playCombatHit,
   playDiceRoll,
   playDistrictGate,
   playErrorTone,
   playFogbellChime,
   playPaperRustle,
+  playPersuadeChime,
+  playPoliceWhistle,
   playSealEnding,
+  playSmokePuff,
   playStampVerify,
   playTruthUnlocked,
   resetAudioSettings,
   setAmbienceEnabled,
   setSceneMusicContext,
+  stopNpcSpeech,
   updateAmbienceWeather,
   updateAudioSettings,
   type AudioSettings,
@@ -317,6 +345,10 @@ export default function App() {
   const [attemptedRedChecks, setAttemptedRedChecks] = useState<Set<string>>(() => new Set());
   const [failedRedChecks, setFailedRedChecks] = useState<Set<string>>(() => new Set());
   const [worldScars, setWorldScars] = useState<string[]>([]);
+
+  // In-place turn-based tactical patrol combat state
+  const [combatState, setCombatState] = useState<CombatState | null>(null);
+  const [resolvedPoliceIds, setResolvedPoliceIds] = useState<Set<string>>(() => new Set());
 
   // Overlays, save slots, audio & notifications
   const [activeWindow, setActiveWindow] = useState<ActiveWindow>(null);
@@ -939,6 +971,7 @@ export default function App() {
       attemptedRedChecks: [...attemptedRedChecks],
       failedRedChecks: [...failedRedChecks],
       worldScars,
+      resolvedPoliceIds: [...resolvedPoliceIds],
     }),
     [
       currentMap,
@@ -972,6 +1005,7 @@ export default function App() {
       attemptedRedChecks,
       failedRedChecks,
       worldScars,
+      resolvedPoliceIds,
     ]
   );
 
@@ -981,6 +1015,30 @@ export default function App() {
     writeSaveSlot('auto', buildCurrentSnapshot());
     setSaveSlots(readAllSaveSlots());
   }, [started, buildCurrentSnapshot]);
+
+  // Execute turn-based enemy police officer AI (poison ticks -> sleep/stun -> tripwire -> A* chase -> baton hit)
+  useEffect(() => {
+    if (!combatState || !combatState.pendingEnemyTurn || combatState.phase !== 'enemy') return;
+    const timer = window.setTimeout(() => {
+      setCombatState((prev) => {
+        if (!prev || !prev.pendingEnemyTurn || prev.phase !== 'enemy') return prev;
+        const walkable = computeUnifiedWalkable(unlockedMaps, unlockedTruths);
+        const next = resolveEnemyTurn(prev, walkable);
+        if (next.enemy.hp < prev.enemy.hp) {
+          playBrewFizz();
+        }
+        if (next.player.hp < prev.player.hp) {
+          playCombatHit(false);
+        }
+        const addedLogs = next.combatLog.slice(prev.combatLog.length);
+        if (addedLogs.some((entry) => entry.speaker === '威压哨音')) {
+          playPoliceWhistle();
+        }
+        return next;
+      });
+    }, 640);
+    return () => window.clearTimeout(timer);
+  }, [combatState, unlockedMaps, unlockedTruths]);
 
   const applySnapshot = useCallback(
     (snap: SavedCrpgSnapshot, label = '已恢复雾钟档案进度') => {
@@ -1038,6 +1096,8 @@ export default function App() {
       setAttemptedRedChecks(new Set(snap.attemptedRedChecks || []));
       setFailedRedChecks(new Set(snap.failedRedChecks || []));
       setWorldScars(snap.worldScars || []);
+      setResolvedPoliceIds(new Set(snap.resolvedPoliceIds || []));
+      setCombatState(null);
       setChronicle(snap.chronicle || []);
       setActiveDialogueId(null);
       setActiveEntityId(null);
@@ -1073,6 +1133,8 @@ export default function App() {
     setCollectedDossiers(new Set());
     setExtractedPassages(new Set());
     setUnlockedTruths(new Set());
+    setResolvedPoliceIds(new Set());
+    setCombatState(null);
     setTruthDrafts(createInitialTruthDrafts());
     setRelationDrafts(createInitialRelationDrafts());
     setRewardedTruths(new Set());
@@ -1998,12 +2060,187 @@ export default function App() {
         completedBranchKeys={completedBranchKeys}
         activeEntityId={activeEntityId}
         npcAttitudes={npcAttitudes}
-        controlsDisabled={!started || Boolean(activeWindow) || Boolean(sealedEnding)}
+        resolvedPoliceIds={resolvedPoliceIds}
+        combatState={combatState}
+        onEncounterPolice={(officer: PatrolOfficerDef, pPos, oPos) => {
+          if (combatState || activeWindow || sealedEnding) return;
+          playPoliceWhistle();
+          setChronicleOpen(false);
+          setActiveDialogueId(null);
+          setActiveEntityId(null);
+          setCombatState(createCombatState(officer, pPos, oPos));
+          showNotice(
+            officer.tier === 'elite'
+              ? `【精英警戒】被${officer.rank}「${officer.name}」拦下！进入高危战旗对峙`
+              : `被${officer.name}拦下！进入原地战旗回合制对峙`
+          );
+        }}
+        onCombatTileClick={(tile) => {
+          setCombatState((prev) => {
+            if (!prev || prev.phase !== 'player' || prev.player.ap <= 0) return prev;
+            const walkable = computeUnifiedWalkable(unlockedMaps, unlockedTruths);
+            const validTargets = computeTargetTiles(prev, walkable);
+            const isValid = validTargets.some((t) => t.x === tile.x && t.y === tile.y);
+            if (!isValid) return prev;
+            if (prev.actionMode === 'move') {
+              playClick(520);
+              return applyPlayerMove(prev, tile);
+            }
+            if (prev.actionMode === 'offer_drink') {
+              playBrewFizz();
+              return applyOfferDrink(prev, traitSummary.effective);
+            }
+            if (prev.actionMode === 'distraction') {
+              playCoinChink();
+              return applyDistraction(prev, tile);
+            }
+            if (prev.actionMode === 'tripwire') {
+              playClick(640);
+              return applyTripwire(prev, tile);
+            }
+            if (prev.actionMode === 'strike') {
+              playCombatHit(true);
+              return applyFlashlightStrike(prev);
+            }
+            return prev;
+          });
+        }}
+        controlsDisabled={
+          !started || Boolean(activeWindow) || Boolean(sealedEnding) || Boolean(combatState)
+        }
       />
+
+        {/* In-Place Tactical Combat HUD (leaves live isometric grid clear in center) */}
+        {combatState && (
+          <TacticalCombatHud
+            combat={combatState}
+            effectiveTraits={traitSummary.effective}
+            coins={coins}
+            unlockedTruths={[...unlockedTruths]}
+            onSetActionMode={(mode: CombatActionMode) => {
+              playClick(540);
+              setCombatState((prev) =>
+                prev ? { ...prev, actionMode: mode, talkOpen: false, brewMenuOpen: false } : prev
+              );
+            }}
+            onToggleBrewMenu={() => {
+              playClick(580);
+              setCombatState((prev) =>
+                prev ? { ...prev, brewMenuOpen: !prev.brewMenuOpen, talkOpen: false } : prev
+              );
+            }}
+            onBrewDrink={(drink: Exclude<BrewedDrinkType, 'none'>) => {
+              playBrewFizz();
+              setCombatState((prev) => (prev ? applyBrewDrink(prev, drink) : prev));
+            }}
+            onOfferDrinkImmediate={() => {
+              playBrewFizz();
+              setCombatState((prev) => (prev ? applyOfferDrink(prev, traitSummary.effective) : prev));
+            }}
+            onDeploySmoke={() => {
+              playSmokePuff();
+              setCombatState((prev) => (prev ? applySmokeVial(prev) : prev));
+            }}
+            onStrikeImmediate={() => {
+              playCombatHit(true);
+              setCombatState((prev) => (prev ? applyFlashlightStrike(prev) : prev));
+            }}
+            onToggleTalk={() => {
+              playPaperRustle();
+              setCombatState((prev) =>
+                prev ? { ...prev, talkOpen: !prev.talkOpen, brewMenuOpen: false } : prev
+              );
+            }}
+            onPersuade={(opt: PersuasionOption) => {
+              playDiceRoll();
+              setCombatState((prev) => {
+                if (!prev) return prev;
+                const { nextState, coinSpent } = applyPersuasion(
+                  prev,
+                  opt,
+                  traitSummary.effective,
+                  coins
+                );
+                if (coinSpent > 0) {
+                  playCoinChink();
+                  setCoins((c) => Math.max(0, c - coinSpent));
+                } else {
+                  playPersuadeChime();
+                }
+                return nextState;
+              });
+            }}
+            onGuard={() => {
+              playClick(460);
+              setCombatState((prev) => (prev ? applyGuard(prev) : prev));
+            }}
+            onEndTurn={() => {
+              playClick(420);
+              setCombatState((prev) =>
+                prev && prev.phase === 'player'
+                  ? { ...prev, phase: 'enemy', pendingEnemyTurn: true, talkOpen: false, brewMenuOpen: false }
+                  : prev
+              );
+            }}
+            onEscape={() => {
+              playSmokePuff();
+              setCombatState((prev) => (prev ? applyEscape(prev) : prev));
+            }}
+            onFinishCombat={() => {
+              stopNpcSpeech();
+              if (!combatState) return;
+              const { officer, victoryReason } = combatState;
+              if (victoryReason === 'persuade' || victoryReason === 'ko') {
+                const bonusCoin = victoryReason === 'persuade' ? 1 : 0;
+                const gainedCoins = officer.coinReward + bonusCoin;
+                setCoins((c) => c + gainedCoins);
+                setTraitPoints((tp) => tp + officer.traitPointReward);
+                setFactions((prev) => ({
+                  ...prev,
+                  city_hall: clampReputation(prev.city_hall + officer.factionDelta.city_hall),
+                  alley_network: clampReputation(prev.alley_network + officer.factionDelta.alley_network),
+                  fogbell_order: clampReputation(prev.fogbell_order + officer.factionDelta.fogbell_order),
+                }));
+                setResolvedPoliceIds((prev) => {
+                  const n = new Set(prev);
+                  n.add(officer.id);
+                  return n;
+                });
+                playStampVerify(victoryReason === 'persuade' ? 'sub' : 'core');
+                setChronicle((prev) => [
+                  ...prev,
+                  makeEntry({
+                    kind: 'reward',
+                    speaker: victoryReason === 'persuade' ? '嘴炮解围' : '战术制胜',
+                    text: `${combatState.resolutionNote}（获得 ${gainedCoins} 铜币与 ${officer.traitPointReward} 潜能点）`,
+                  }),
+                ]);
+                showNotice(
+                  `${victoryReason === 'persuade' ? '说服放行' : '战术制胜'}：+${gainedCoins} 铜币 · +${officer.traitPointReward} 潜能点`
+                );
+                setPlayerPos({ x: combatState.player.gx, y: combatState.player.gy });
+              } else if (victoryReason === 'arrest') {
+                playErrorTone();
+                const fine = officer.tier === 'elite' ? 2 : 1;
+                const mins = officer.tier === 'elite' ? 30 : 20;
+                setCoins((c) => Math.max(0, c - fine));
+                setMinutes((m) => m + mins);
+                setPlayerPos(combatState.retreatWorldPos);
+                setTeleportNonce((n) => n + 1);
+                showNotice(`被${officer.name}暂扣罚款 ${fine} 铜币，已送回本区休憩处休息（+${mins}分钟）`);
+              } else {
+                playClick(460);
+                setPlayerPos({ x: combatState.player.gx, y: combatState.player.gy });
+                showNotice('你借着雨雾甩开了巡警的视线');
+              }
+              setCombatState(null);
+            }}
+          />
+        )}
 
         {/* Top-Right Diegetic CRPG Active Case & Objective Tracker */}
         <CrpgCaseTracker
-          visible={started && !sealedEnding && !chronicleOpen && !activeNode}
+          visible={started && !sealedEnding && !chronicleOpen && !activeNode && !combatState}
           activeBranchQuests={activeBranchQuests}
           completedBranchKeys={completedBranchKeys}
           recordedCoreCount={recordedCoreCount}
@@ -2027,7 +2264,7 @@ export default function App() {
         />
 
         {/* Bottom Authentic CRPG HUD: Left Portrait & Traits Plaque + Right Engraved Icon Action Dock */}
-        {started && !sealedEnding && (
+        {started && !sealedEnding && !combatState && (
           <CrpgHudDock
             coins={coins}
             collectedCluesCount={collectedClues.size}
