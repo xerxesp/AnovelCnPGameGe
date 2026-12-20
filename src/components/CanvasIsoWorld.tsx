@@ -47,6 +47,7 @@ import {
 } from '../engine/isoSprites';
 import { drawRiggedCharacter } from '../engine/spriteAnimator';
 import {
+  SPRITE_PRINT_FILTERS,
   ensureMapArtLoaded,
   getDistrictBackdrop,
   getIsoTerrainTile,
@@ -329,6 +330,24 @@ function getFootprintAnchor(gx: number, gy: number, w: number, d: number) {
   };
 }
 
+function drawHarmonizedSprite(
+  ctx: CanvasRenderingContext2D,
+  sprite: ProcessedSprite,
+  cx: number,
+  by: number,
+  opts: Parameters<typeof drawAnchoredSprite>[4],
+  filter?: string
+) {
+  if (!filter) {
+    drawAnchoredSprite(ctx, sprite, cx, by, opts);
+    return;
+  }
+  ctx.save();
+  ctx.filter = filter;
+  drawAnchoredSprite(ctx, sprite, cx, by, opts);
+  ctx.restore();
+}
+
 function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lampGlow: number) {
   const w = prop.w ?? 1;
   const d = prop.d ?? 1;
@@ -337,8 +356,120 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
   // --- BUILDINGS & LANDMARKS (Townhouse, Clocktower, Warehouse, Cellar Arch, Freighter) ---
   if (prop.kind === 'house' || prop.kind === 'ship_cabin') {
     const variant = prop.spriteVariant ?? (prop.kind === 'ship_cabin' ? 'freighter' : 'townhouse');
-    const keyMap: Record<NonNullable<IsoProp['spriteVariant']>, IsoSpriteKey> = {
+
+    // Distinct Cellar North-West Vaulted Masonry Wall Nook (replaces duplicate cellar_arch)
+    if (variant === 'cellar_vault_wall') {
+      const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
+      const brickWall = getIsoSprite('prop_brick_wall');
+      const barrelSprite = getIsoSprite('prop_barrel_cluster');
+      const fenceSprite = getIsoSprite('prop_iron_fence');
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+      ctx.beginPath();
+      ctx.ellipse(anchor.cx, anchor.by - 6, anchor.footprintW * 0.44, 20, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (brickWall) {
+        drawHarmonizedSprite(
+          ctx,
+          brickWall,
+          anchor.cx - 10,
+          anchor.by + 6,
+          { targetW: Math.min(185, anchor.footprintW * 0.78) },
+          SPRITE_PRINT_FILTERS.cellarBrick
+        );
+      }
+      if (fenceSprite) {
+        drawHarmonizedSprite(
+          ctx,
+          fenceSprite,
+          anchor.cx + 28,
+          anchor.by + 2,
+          { targetW: 92, flipX: true },
+          SPRITE_PRINT_FILTERS.sewerIron
+        );
+      }
+      if (barrelSprite) {
+        drawHarmonizedSprite(
+          ctx,
+          barrelSprite,
+          anchor.cx - 6,
+          anchor.by + 14,
+          { targetH: 52 },
+          SPRITE_PRINT_FILTERS.printBase
+        );
+      }
+      return;
+    }
+
+    // Distinct Cellar North-East Archival Storage Bay (replaces second cloned cellar_arch)
+    if (variant === 'cellar_archive_bay') {
+      const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
+      const brickWall = getIsoSprite('prop_brick_wall');
+      const cabinetSprite = getIsoSprite('prop_filing_cabinet');
+      const deskSprite = getIsoSprite('prop_typewriter_desk');
+      const caskSprite = getIsoSprite('prop_cask_rack');
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
+      ctx.beginPath();
+      ctx.ellipse(anchor.cx, anchor.by - 6, anchor.footprintW * 0.45, 22, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (brickWall) {
+        drawHarmonizedSprite(
+          ctx,
+          brickWall,
+          anchor.cx + 6,
+          anchor.by + 4,
+          { targetW: Math.min(205, anchor.footprintW * 0.8), flipX: true },
+          SPRITE_PRINT_FILTERS.cellarBrick
+        );
+      }
+      if (cabinetSprite) {
+        drawHarmonizedSprite(
+          ctx,
+          cabinetSprite,
+          anchor.cx - 34,
+          anchor.by + 14,
+          { targetH: 68 },
+          SPRITE_PRINT_FILTERS.printBase
+        );
+      }
+      if (deskSprite) {
+        drawHarmonizedSprite(
+          ctx,
+          deskSprite,
+          anchor.cx + 12,
+          anchor.by + 16,
+          { targetH: 58 },
+          SPRITE_PRINT_FILTERS.printBase
+        );
+      }
+      if (caskSprite) {
+        drawHarmonizedSprite(
+          ctx,
+          caskSprite,
+          anchor.cx + 58,
+          anchor.by + 12,
+          { targetH: 54 },
+          SPRITE_PRINT_FILTERS.printBase
+        );
+      }
+      if (lampGlow > 0.15) {
+        const flick = 0.9 + Math.sin(now * 0.007 + prop.gx) * 0.1;
+        const g = ctx.createRadialGradient(anchor.cx + 22, anchor.by - 30, 2, anchor.cx + 22, anchor.by - 30, 38);
+        g.addColorStop(0, `rgba(255, 214, 134, ${(0.34 * flick * lampGlow).toFixed(2)})`);
+        g.addColorStop(1, 'rgba(240, 174, 72, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(anchor.cx + 22, anchor.by - 30, 38, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return;
+    }
+
+    const keyMap: Record<
+      Exclude<NonNullable<IsoProp['spriteVariant']>, 'cellar_vault_wall' | 'cellar_archive_bay'>,
+      IsoSpriteKey
+    > = {
       townhouse: 'prop_townhouse',
+      gabled_shop: 'prop_gabled_shop',
       clocktower: 'prop_clocktower',
       warehouse: 'prop_warehouse',
       cellar_arch: 'prop_cellar_arch',
@@ -347,22 +478,6 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     const sprite = getIsoSprite(keyMap[variant]);
 
     if (sprite) {
-      // Wide cellar north walls render as twin vaulted brick printshop arches
-      if (variant === 'cellar_arch' && w >= 7) {
-        const halfW = w * 0.5;
-        for (let bay = 0; bay < 2; bay++) {
-          const anchor = getFootprintAnchor(prop.gx + bay * halfW, prop.gy, halfW, d);
-          ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
-          ctx.beginPath();
-          ctx.ellipse(anchor.cx, anchor.by - 8, anchor.footprintW * 0.42, 22, 0, 0, Math.PI * 2);
-          ctx.fill();
-          drawAnchoredSprite(ctx, sprite, anchor.cx, anchor.by + 12, {
-            targetW: Math.min(220, anchor.footprintW * 0.88),
-          });
-        }
-        return;
-      }
-
       const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
       // Soft grounded architectural drop shadow
       ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
@@ -384,12 +499,31 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
           : variant === 'freighter'
           ? 255
           : variant === 'cellar_arch'
-          ? 220
+          ? 215
           : 235;
       const targetW = Math.min(maxCap, anchor.footprintW * (variant === 'freighter' ? 1.12 : 0.94));
-      drawAnchoredSprite(ctx, sprite, anchor.cx, anchor.by + (variant === 'freighter' ? 24 : 10), {
-        targetW,
-      });
+      drawHarmonizedSprite(
+        ctx,
+        sprite,
+        anchor.cx,
+        anchor.by + (variant === 'freighter' ? 24 : 10),
+        { targetW },
+        SPRITE_PRINT_FILTERS.printBase
+      );
+
+      // Subtle warm lantern glow on the redrawn cellar arch's wall bulkhead lantern
+      if (variant === 'cellar_arch' && lampGlow > 0.15) {
+        const flick = 0.88 + Math.sin(now * 0.008 + prop.gx * 1.7) * 0.12;
+        const lx = anchor.cx - targetW * 0.285;
+        const ly = anchor.by - targetW * 0.43;
+        const lg = ctx.createRadialGradient(lx, ly, 2, lx, ly, 28);
+        lg.addColorStop(0, `rgba(255, 214, 128, ${(0.52 * flick * lampGlow).toFixed(2)})`);
+        lg.addColorStop(1, 'rgba(240, 174, 72, 0)');
+        ctx.fillStyle = lg;
+        ctx.beginPath();
+        ctx.arc(lx, ly, 28, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       // Subtle warm nocturnal pulse over clocktower clock face / lit windows
       if (prop.litWindows && lampGlow > 0.2) {
@@ -421,7 +555,14 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
       ctx.ellipse(p.x, p.y + 4, 24, 11, 0, 0, Math.PI * 2);
       ctx.fill();
       const pilH = Math.max(82, h * 1.18);
-      drawAnchoredSprite(ctx, pillarSprite, p.x, p.y + 10, { targetH: pilH });
+      drawHarmonizedSprite(
+        ctx,
+        pillarSprite,
+        p.x,
+        p.y + 10,
+        { targetH: pilH },
+        SPRITE_PRINT_FILTERS.cellarBrick
+      );
 
       // Warm brass wall-sconce lantern glow mounted on vaulted brick pillar
       if (lampGlow > 0.15) {
@@ -448,10 +589,17 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
       ctx.beginPath();
       ctx.ellipse(anchor.cx, anchor.by - 4, anchor.footprintW * 0.46, 14, 0, 0, Math.PI * 2);
       ctx.fill();
-      drawAnchoredSprite(ctx, wallSprite, anchor.cx, anchor.by + 10, {
-        targetW: Math.min(132, Math.max(66, anchor.footprintW * 1.05)),
-        flipX: d > w,
-      });
+      drawHarmonizedSprite(
+        ctx,
+        wallSprite,
+        anchor.cx,
+        anchor.by + 10,
+        {
+          targetW: Math.min(132, Math.max(66, anchor.footprintW * 1.05)),
+          flipX: d > w,
+        },
+        SPRITE_PRINT_FILTERS.cellarBrick
+      );
       return;
     }
 
@@ -526,9 +674,14 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
       ctx.beginPath();
       ctx.ellipse(anchor.cx, anchor.by - 8, 46, 20, 0, 0, Math.PI * 2);
       ctx.fill();
-      drawAnchoredSprite(ctx, sprite, anchor.cx, anchor.by + 10, {
-        targetH: 130,
-      });
+      drawHarmonizedSprite(
+        ctx,
+        sprite,
+        anchor.cx,
+        anchor.by + 10,
+        { targetH: 130 },
+        SPRITE_PRINT_FILTERS.parkStone
+      );
       return;
     }
     drawIsoBox(ctx, prop.gx, prop.gy, w, d, 24, '#565c64', '#3f454d', '#2b3038');
@@ -551,9 +704,10 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     return;
   }
 
-  // --- 1940s WROUGHT-IRON GASLAMP ---
+  // --- 1940s WROUGHT-IRON GASLAMP (Single Pole & Double-Arm Bracket Variant) ---
   if (prop.kind === 'gaslamp') {
-    const sprite = getIsoSprite('prop_gaslamp');
+    const isDouble = prop.lampVariant === 'double';
+    const sprite = getIsoSprite(isDouble ? 'prop_double_lamp' : 'prop_gaslamp') ?? getIsoSprite('prop_gaslamp');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
     const flicker = 0.9 + Math.sin(now * 0.008 + prop.gx * 3.1) * 0.1;
     ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
@@ -571,30 +725,53 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
       ctx.ellipse(p.x, p.y + 15, 11, 14, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      drawAnchoredSprite(ctx, sprite, p.x, p.y + 5, { targetH: lampH });
+      if (isDouble) {
+        // slender iron mounting post grounding the double-arm bracket lamp
+        ctx.strokeStyle = '#1f2328';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(p.x - 10, p.y + 4);
+        ctx.lineTo(p.x - 10, p.y - lampH * 0.72);
+        ctx.stroke();
+        ctx.fillStyle = '#2d3238';
+        ctx.beginPath();
+        ctx.ellipse(p.x - 10, p.y + 4, 6, 3, 0, 0, Math.PI * 2);
+        ctx.fill();
+        drawAnchoredSprite(ctx, sprite, p.x + 8, p.y - lampH * 0.34, { targetH: lampH * 0.68 });
+      } else {
+        drawAnchoredSprite(ctx, sprite, p.x, p.y + 5, { targetH: lampH });
+      }
       // Volumetric downward gaslamp mist cone
-      const ly = p.y - lampH * 0.78;
+      const ly = isDouble ? p.y - lampH * 0.72 : p.y - lampH * 0.78;
       const coneGrad = ctx.createLinearGradient(p.x, ly, p.x, p.y + 16);
       coneGrad.addColorStop(0, `rgba(255, 224, 148, ${(0.24 * flicker * lampGlow).toFixed(3)})`);
       coneGrad.addColorStop(0.55, `rgba(232, 174, 84, ${(0.09 * flicker * lampGlow).toFixed(3)})`);
       coneGrad.addColorStop(1, 'rgba(232, 174, 84, 0)');
       ctx.fillStyle = coneGrad;
       ctx.beginPath();
-      ctx.moveTo(p.x - 5, ly);
-      ctx.lineTo(p.x + 5, ly);
-      ctx.lineTo(p.x + 36, p.y + 14);
+      ctx.moveTo(p.x - (isDouble ? 16 : 5), ly);
+      ctx.lineTo(p.x + (isDouble ? 18 : 5), ly);
+      ctx.lineTo(p.x + (isDouble ? 44 : 36), p.y + 14);
       ctx.lineTo(p.x - 36, p.y + 14);
       ctx.closePath();
       ctx.fill();
 
       // Warm animated gas flame halo inside lantern glass
-      const g = ctx.createRadialGradient(p.x, ly, 2, p.x, ly, 24);
-      g.addColorStop(0, `rgba(255, 228, 158, ${(0.76 * flicker * lampGlow).toFixed(2)})`);
-      g.addColorStop(1, 'rgba(244, 178, 76, 0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(p.x, ly, 24, 0, Math.PI * 2);
-      ctx.fill();
+      const haloCenters = isDouble
+        ? [
+            { x: p.x - 1, y: ly + 4 },
+            { x: p.x + 19, y: ly - 4 },
+          ]
+        : [{ x: p.x, y: ly }];
+      for (const hc of haloCenters) {
+        const g = ctx.createRadialGradient(hc.x, hc.y, 2, hc.x, hc.y, 24);
+        g.addColorStop(0, `rgba(255, 228, 158, ${(0.76 * flicker * lampGlow).toFixed(2)})`);
+        g.addColorStop(1, 'rgba(244, 178, 76, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(hc.x, hc.y, 24, 0, Math.PI * 2);
+        ctx.fill();
+      }
       return;
     }
     ctx.strokeStyle = '#242b33';
@@ -606,9 +783,11 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     return;
   }
 
-  // --- GNARLED NOCTURNAL AUTUMN TREE ---
+  // --- GNARLED NOCTURNAL AUTUMN TREE (Seasonally Harmonized Birch & Chestnut Variants) ---
   if (prop.kind === 'tree') {
-    const sprite = getIsoSprite('prop_tree');
+    const isChestnut = prop.treeVariant === 'chestnut';
+    const sprite =
+      getIsoSprite(isChestnut ? 'prop_chestnut_tree' : 'prop_tree') ?? getIsoSprite('prop_tree');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
     const swayRad = Math.sin(now * 0.0014 + prop.gx * 1.9) * 0.018;
     ctx.fillStyle = 'rgba(0, 0, 0, 0.46)';
@@ -616,11 +795,18 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     ctx.ellipse(p.x, p.y + 4, 30, 13, 0, 0, Math.PI * 2);
     ctx.fill();
     if (sprite) {
-      drawAnchoredSprite(ctx, sprite, p.x, p.y + 8, {
-        targetH: Math.max(96, h * 1.45),
-        flipX: (Math.round(prop.gx) % 2) === 1,
-        tiltRad: swayRad,
-      });
+      drawHarmonizedSprite(
+        ctx,
+        sprite,
+        p.x,
+        p.y + 8,
+        {
+          targetH: Math.max(96, h * 1.45),
+          flipX: (Math.round(prop.gx) % 2) === 1,
+          tiltRad: swayRad,
+        },
+        isChestnut ? SPRITE_PRINT_FILTERS.foliageChestnut : SPRITE_PRINT_FILTERS.foliageBirch
+      );
       return;
     }
     ctx.strokeStyle = '#2c2520';
@@ -675,7 +861,14 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     ctx.ellipse(p.x, p.y + 4, 28, 13, 0, 0, Math.PI * 2);
     ctx.fill();
     if (sprite) {
-      drawAnchoredSprite(ctx, sprite, p.x, p.y + 10, { targetH: 64 });
+      drawHarmonizedSprite(
+        ctx,
+        sprite,
+        p.x,
+        p.y + 10,
+        { targetH: 64 },
+        SPRITE_PRINT_FILTERS.parkStone
+      );
       // Subtle animated water shimmer ripple inside basin
       const rip = (now * 0.0012 + prop.gx) % 1;
       ctx.strokeStyle = `rgba(176, 212, 224, ${((1 - rip) * 0.42).toFixed(2)})`;
@@ -698,6 +891,112 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     if (sprite) {
       drawAnchoredSprite(ctx, sprite, p.x, p.y + 8, {
         targetH: 48,
+        flipX: (Math.round(prop.gx + prop.gy) % 2) === 1,
+      });
+      return;
+    }
+  }
+
+  // --- CLUE MERCHANT RAINY-NIGHT KIOSK STALL ---
+  if (prop.kind === 'merchant_stall') {
+    const sprite = getIsoSprite('prop_merchant_stall');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + 4, 34, 14, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (sprite) {
+      drawAnchoredSprite(ctx, sprite, p.x, p.y + 10, { targetH: 82 });
+      if (lampGlow > 0.15) {
+        const flick = 0.9 + Math.sin(now * 0.009 + prop.gx) * 0.1;
+        const g = ctx.createRadialGradient(p.x + 22, p.y - 36, 2, p.x + 22, p.y - 36, 26);
+        g.addColorStop(0, `rgba(255, 214, 122, ${(0.62 * flick * lampGlow).toFixed(2)})`);
+        g.addColorStop(1, 'rgba(240, 174, 68, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(p.x + 22, p.y - 36, 26, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return;
+    }
+  }
+
+  // --- WROUGHT-IRON VICTORIAN PARK / COURTYARD FENCE ---
+  if (prop.kind === 'iron_fence') {
+    const sprite = getIsoSprite('prop_iron_fence');
+    const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(anchor.cx, anchor.by - 2, anchor.footprintW * 0.44, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (sprite) {
+      drawHarmonizedSprite(
+        ctx,
+        sprite,
+        anchor.cx,
+        anchor.by + 10,
+        {
+          targetW: Math.min(118, Math.max(66, anchor.footprintW * 1.0)),
+          flipX: d > w,
+        },
+        SPRITE_PRINT_FILTERS.sewerIron
+      );
+      return;
+    }
+  }
+
+  // --- 1940s CRIMSON PILLAR MAILBOX ---
+  if (prop.kind === 'mail_pillar') {
+    const sprite = getIsoSprite('prop_mail_pillar');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.46)';
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + 3, 13, 6.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (sprite) {
+      drawAnchoredSprite(ctx, sprite, p.x, p.y + 7, { targetH: 52 });
+      return;
+    }
+  }
+
+  // --- CELLAR & HARBOR WINE CASK RACK ---
+  if (prop.kind === 'cask_rack') {
+    const sprite = getIsoSprite('prop_cask_rack');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + 4, 26, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (sprite) {
+      drawAnchoredSprite(ctx, sprite, p.x, p.y + 10, {
+        targetH: 60,
+        flipX: (Math.round(prop.gx) % 2) === 1,
+      });
+      if (lampGlow > 0.15) {
+        const flick = 0.88 + Math.sin(now * 0.0085 + prop.gy * 1.7) * 0.12;
+        const g = ctx.createRadialGradient(p.x + 12, p.y - 34, 1, p.x + 12, p.y - 34, 18);
+        g.addColorStop(0, `rgba(255, 212, 126, ${(0.55 * flick * lampGlow).toFixed(2)})`);
+        g.addColorStop(1, 'rgba(240, 174, 72, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(p.x + 12, p.y - 34, 18, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return;
+    }
+  }
+
+  // --- OAK BARREL, TARP CRATE & COILED ROPE CLUSTER ---
+  if (prop.kind === 'barrel_cluster') {
+    const sprite = getIsoSprite('prop_barrel_cluster');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + 4, 28, 13, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (sprite) {
+      drawAnchoredSprite(ctx, sprite, p.x, p.y + 8, {
+        targetH: 52,
         flipX: (Math.round(prop.gx + prop.gy) % 2) === 1,
       });
       return;
@@ -883,16 +1182,26 @@ function drawWorldEntity(
 
       const absFace = Math.max(0.35, Math.abs(facingBlend));
 
-      // Captain's glowing storm lantern, Merchant's brass lantern & Streamer's glowing camera screen accents
-      if (ent.def.id === 'ent_harbor_captain' || ent.def.id === 'ent_yard_clue_merchant') {
+      // Captain's glowing storm lantern, Merchant's raised brass lantern & Streamer's glowing camera screen accents
+      if (ent.def.id === 'ent_harbor_captain') {
         const lx = p.x + facingSign * 14 * absFace;
         const ly = p.y - 24 - bobPx;
         const g = ctx.createRadialGradient(lx, ly, 1, lx, ly, 18);
-        g.addColorStop(0, ent.def.id === 'ent_yard_clue_merchant' ? 'rgba(240, 198, 94, 0.65)' : 'rgba(252, 212, 126, 0.55)');
+        g.addColorStop(0, 'rgba(252, 212, 126, 0.55)');
         g.addColorStop(1, 'rgba(252, 212, 126, 0)');
         ctx.fillStyle = g;
         ctx.beginPath();
         ctx.arc(lx, ly, 18, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (ent.def.id === 'ent_yard_clue_merchant') {
+        const lx = p.x + facingSign * 19 * absFace;
+        const ly = p.y - 40 - bobPx;
+        const g = ctx.createRadialGradient(lx, ly, 1, lx, ly, 20);
+        g.addColorStop(0, 'rgba(255, 216, 118, 0.72)');
+        g.addColorStop(1, 'rgba(244, 180, 70, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(lx, ly, 20, 0, Math.PI * 2);
         ctx.fill();
       } else if (ent.def.id === 'ent_cel_streamer') {
         const lx = p.x + facingSign * 13 * absFace;
@@ -1091,7 +1400,13 @@ function drawWorldEntity(
         : objSpriteKey === 'prop_tv_radio'
         ? 56
         : 54;
-    drawAnchoredSprite(ctx, objSprite, p.x, p.y + 8, { targetH });
+    const objFilter =
+      objSpriteKey === 'prop_sewer_gate'
+        ? SPRITE_PRINT_FILTERS.sewerIron
+        : objSpriteKey === 'prop_crime_scene'
+        ? SPRITE_PRINT_FILTERS.parkStone
+        : SPRITE_PRINT_FILTERS.printBase;
+    drawHarmonizedSprite(ctx, objSprite, p.x, p.y + 8, { targetH }, objFilter);
 
     // Flickering CRT glow on TV, warm amber dial on Shortwave Radio, or eerie teal mist on Sewer Gate
     if (objSpriteKey === 'prop_tv_radio') {
@@ -1199,10 +1514,14 @@ function drawCorridorGate(
       ctx.fill();
 
       if (postSprite) {
-        drawAnchoredSprite(ctx, postSprite, post.x, post.y + 7, {
-          targetH: 64,
-          flipX: post.flip,
-        });
+        drawHarmonizedSprite(
+          ctx,
+          postSprite,
+          post.x,
+          post.y + 7,
+          { targetH: 64, flipX: post.flip },
+          SPRITE_PRINT_FILTERS.parkStone
+        );
         const lg = ctx.createRadialGradient(post.x, post.y - 52, 1, post.x, post.y - 52, 18);
         lg.addColorStop(0, `rgba(255, 224, 142, ${(0.56 + pulse * 0.16).toFixed(2)})`);
         lg.addColorStop(1, 'rgba(242, 182, 84, 0)');
@@ -1244,10 +1563,17 @@ function drawCorridorGate(
     ctx.ellipse(pMid.x, pMid.y + 6, 62, 22, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    drawAnchoredSprite(ctx, archGateSprite, pMid.x, pMid.y + 20, {
-      targetW: 138,
-      flipX: gate.orientation === 'horizontal',
-    });
+    drawHarmonizedSprite(
+      ctx,
+      archGateSprite,
+      pMid.x,
+      pMid.y + 20,
+      {
+        targetW: 138,
+        flipX: gate.orientation === 'horizontal',
+      },
+      SPRITE_PRINT_FILTERS.parkStone
+    );
   } else {
     // Fallback procedural iron bars while sprite decodes
     const fenceH = 44;
@@ -2272,6 +2598,58 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             ctx.strokeStyle = pal.stroke;
             ctx.lineWidth = 1;
             ctx.stroke();
+          }
+
+          // Seamless cross-terrain transition edges (muddy park lawns, storm-drain grates & slate curbs)
+          if (tile === 'stone' || tile === 'cobble') {
+            const nTile = wb.tiles[gy - 1]?.[gx];
+            const eTile = wb.tiles[gy]?.[gx + 1];
+            const sTile = wb.tiles[gy + 1]?.[gx];
+            const wTile = wb.tiles[gy]?.[gx - 1];
+            const hw = ISO_TILE_W * 0.5;
+            const hh = ISO_TILE_H * 0.5;
+
+            const drawSeam = (
+              edge: 'n' | 'e' | 's' | 'w',
+              color: string,
+              width: number
+            ) => {
+              ctx.strokeStyle = color;
+              ctx.lineWidth = width;
+              ctx.beginPath();
+              if (edge === 'n') {
+                ctx.moveTo(p.x - hw, p.y);
+                ctx.lineTo(p.x, p.y - hh);
+              } else if (edge === 'e') {
+                ctx.moveTo(p.x, p.y - hh);
+                ctx.lineTo(p.x + hw, p.y);
+              } else if (edge === 's') {
+                ctx.moveTo(p.x + hw, p.y);
+                ctx.lineTo(p.x, p.y + hh);
+              } else {
+                ctx.moveTo(p.x, p.y + hh);
+                ctx.lineTo(p.x - hw, p.y);
+              }
+              ctx.stroke();
+            };
+
+            const neighbors: Array<[typeof nTile, 'n' | 'e' | 's' | 'w']> = [
+              [nTile, 'n'],
+              [eTile, 'e'],
+              [sTile, 's'],
+              [wTile, 'w'],
+            ];
+            for (const [nb, edge] of neighbors) {
+              if (!nb || nb === tile || nb === 'void' || nb === 'water' || nb === 'wall') continue;
+              if (nb === 'mud') {
+                drawSeam(edge, 'rgba(34, 42, 32, 0.5)', 3.2);
+              } else if (nb === 'grate') {
+                drawSeam(edge, 'rgba(12, 18, 26, 0.65)', 2.4);
+                drawSeam(edge, 'rgba(104, 128, 144, 0.2)', 0.9);
+              } else if (tile === 'stone' && nb === 'cobble') {
+                drawSeam(edge, 'rgba(14, 20, 28, 0.28)', 1.6);
+              }
+            }
           }
 
           // 3D Pier Pilings / Seawall Drop-off edges wherever solid ground borders harbor water

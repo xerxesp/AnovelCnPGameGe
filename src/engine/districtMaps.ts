@@ -35,6 +35,11 @@ export type PropKind =
   | 'notice_board'
   | 'fountain'
   | 'bollard'
+  | 'merchant_stall'
+  | 'iron_fence'
+  | 'mail_pillar'
+  | 'cask_rack'
+  | 'barrel_cluster'
   | 'puddle';
 
 export interface IsoProp {
@@ -52,7 +57,19 @@ export interface IsoProp {
   wallColor?: string;
   litWindows?: boolean;
   /** Optional explicit architecture sprite variant */
-  spriteVariant?: 'townhouse' | 'clocktower' | 'warehouse' | 'cellar_arch' | 'freighter';
+  spriteVariant?:
+    | 'townhouse'
+    | 'gabled_shop'
+    | 'clocktower'
+    | 'warehouse'
+    | 'cellar_arch'
+    | 'cellar_vault_wall'
+    | 'cellar_archive_bay'
+    | 'freighter';
+  /** Optional tree silhouette variant */
+  treeVariant?: 'birch' | 'chestnut';
+  /** Optional gaslamp fixture variant */
+  lampVariant?: 'single' | 'double';
   /** Label shown if interactive (e.g. bench) */
   label?: string;
 }
@@ -170,25 +187,26 @@ function buildYardDistrict(): DistrictGridBlueprint {
   const props: IsoProp[] = [
     // North-west townhouse facade (neighbor's house)
     { id: 'y_house_nw', kind: 'house', gx: 3, gy: 1, w: 5, d: 3, h: 98, roofColor: '#252b34', wallColor: '#363b42', litWindows: true, spriteVariant: 'townhouse' },
-    // North townhouse
-    { id: 'y_house_n', kind: 'house', gx: 9, gy: 1, w: 5, d: 3, h: 112, roofColor: '#2b282b', wallColor: '#3d3a39', litWindows: true, spriteVariant: 'townhouse' },
+    // North gabled bookshop with striped awning
+    { id: 'y_house_n', kind: 'house', gx: 9, gy: 1, w: 5, d: 3, h: 112, roofColor: '#2b282b', wallColor: '#3d3a39', litWindows: true, spriteVariant: 'gabled_shop' },
     // North-east corner clocktower base
     { id: 'y_house_ne', kind: 'house', gx: 16, gy: 1, w: 4, d: 3, h: 126, roofColor: '#1f2630', wallColor: '#313740', litWindows: true, spriteVariant: 'clocktower' },
     // West courtyard brick wall & shed
     { id: 'y_house_sw', kind: 'house', gx: 3, gy: 15, w: 4, d: 5, h: 82, roofColor: '#272c33', wallColor: '#393d42', litWindows: false, spriteVariant: 'warehouse' },
-    // Courtyard arched wall divider
-    { id: 'y_wall_mid1', kind: 'wall_block', gx: 12, gy: 9, w: 2, d: 1, h: 38, wallColor: '#45484c' },
+    // Courtyard wrought-iron fence & arched brick divider
+    { id: 'y_wall_mid1', kind: 'iron_fence', gx: 12, gy: 9, w: 2, d: 1, h: 38 },
     { id: 'y_wall_mid2', kind: 'wall_block', gx: 12, gy: 10, w: 1, d: 1, h: 34, wallColor: '#45484c' },
-    // Gaslamps
-    { id: 'y_lamp_1', kind: 'gaslamp', gx: 7, gy: 11, h: 66 },
-    { id: 'y_lamp_2', kind: 'gaslamp', gx: 15, gy: 13, h: 66 },
-    { id: 'y_lamp_3', kind: 'gaslamp', gx: 18, gy: 18, h: 66 },
-    // Autumn trees, crow bulletin board & crates
-    { id: 'y_tree_1', kind: 'tree', gx: 18, gy: 6, h: 74 },
-    { id: 'y_tree_2', kind: 'tree', gx: 4, gy: 12, h: 68 },
+    // Gaslamps (mix of single pole and ornate double-arm wall lantern)
+    { id: 'y_lamp_1', kind: 'gaslamp', gx: 7, gy: 11, h: 66, lampVariant: 'single' },
+    { id: 'y_lamp_2', kind: 'gaslamp', gx: 15, gy: 13, h: 68, lampVariant: 'double' },
+    { id: 'y_lamp_3', kind: 'gaslamp', gx: 18, gy: 18, h: 66, lampVariant: 'single' },
+    // Mixed autumn trees, crimson pillar mailbox, notice board, clue merchant stall & barrel cluster
+    { id: 'y_tree_1', kind: 'tree', gx: 18, gy: 6, h: 78, treeVariant: 'chestnut' },
+    { id: 'y_tree_2', kind: 'tree', gx: 4, gy: 12, h: 68, treeVariant: 'birch' },
+    { id: 'y_mail_1', kind: 'mail_pillar', gx: 8, gy: 12, h: 48 },
     { id: 'y_notice_1', kind: 'notice_board', gx: 14, gy: 8, h: 52 },
-    { id: 'y_crate_1', kind: 'crate', gx: 15, gy: 6, h: 20 },
-    { id: 'y_crate_2', kind: 'crate', gx: 16, gy: 6, h: 24 },
+    { id: 'y_merchant_stall', kind: 'merchant_stall', gx: 15, gy: 7, h: 64, label: '暗巷情报摊' },
+    { id: 'y_crate_2', kind: 'barrel_cluster', gx: 16, gy: 6, h: 24 },
     // Stone rest bench
     { id: 'y_bench', kind: 'bench', gx: 10, gy: 11, h: 14, label: '旧院石凳（静候）' },
     // Puddles reflecting lamplight
@@ -254,26 +272,27 @@ function buildCellarDistrict(): DistrictGridBlueprint {
   paintRect(tiles, 5, 15, 8, 18, 'wood');
 
   const props: IsoProp[] = [
-    // Heavy subterranean brick walls along north/west edges (split cleanly at x=7..10 for Yard->Cellar stairwell)
-    { id: 'c_wall_n1', kind: 'house', gx: 3, gy: 1, w: 4, d: 3, h: 86, roofColor: '#1f1c1d', wallColor: '#3a2d2b', litWindows: false, spriteVariant: 'cellar_arch' },
-    { id: 'c_wall_n2', kind: 'house', gx: 11, gy: 1, w: 9, d: 3, h: 86, roofColor: '#1f1c1d', wallColor: '#3a2d2b', litWindows: false, spriteVariant: 'cellar_arch' },
+    // Distinct subterranean north bays (split cleanly at x=7..10 for Yard->Cellar stairwell)
+    { id: 'c_wall_n1', kind: 'house', gx: 3, gy: 1, w: 4, d: 3, h: 86, roofColor: '#1f2329', wallColor: '#323842', litWindows: false, spriteVariant: 'cellar_vault_wall' },
+    { id: 'c_arch_main', kind: 'house', gx: 11, gy: 1, w: 4, d: 3, h: 86, roofColor: '#1f1c1d', wallColor: '#3a2d2b', litWindows: false, spriteVariant: 'cellar_arch' },
+    { id: 'c_wall_archive', kind: 'house', gx: 15, gy: 1, w: 5, d: 3, h: 84, roofColor: '#1e2228', wallColor: '#2f353d', litWindows: false, spriteVariant: 'cellar_archive_bay' },
     // Brick vaulted columns supporting the cellar ceiling
-    { id: 'c_pil_1', kind: 'pillar', gx: 8, gy: 8, h: 74, wallColor: '#4c3a35' },
-    { id: 'c_pil_2', kind: 'pillar', gx: 16, gy: 8, h: 74, wallColor: '#4c3a35' },
-    { id: 'c_pil_3', kind: 'pillar', gx: 8, gy: 15, h: 74, wallColor: '#4c3a35' },
-    { id: 'c_pil_4', kind: 'pillar', gx: 16, gy: 15, h: 74, wallColor: '#4c3a35' },
+    { id: 'c_pil_1', kind: 'pillar', gx: 8, gy: 8, h: 74, wallColor: '#3f3836' },
+    { id: 'c_pil_2', kind: 'pillar', gx: 16, gy: 8, h: 74, wallColor: '#3f3836' },
+    { id: 'c_pil_3', kind: 'pillar', gx: 8, gy: 15, h: 74, wallColor: '#3f3836' },
+    { id: 'c_pil_4', kind: 'pillar', gx: 16, gy: 15, h: 74, wallColor: '#3f3836' },
     // Long wooden conference table in center
     { id: 'c_table_1', kind: 'table', gx: 11, gy: 11, w: 3, d: 2, h: 20, wallColor: '#4c3829' },
-    // Archive crates, subterranean letterpress printing presses & paper stacks
-    { id: 'c_crate_1', kind: 'crate', gx: 5, gy: 16, h: 24 },
+    // Wine cask rack, shipping crate, barrel cluster, one letterpress & clandestine flyer board
+    { id: 'c_crate_1', kind: 'cask_rack', gx: 5, gy: 16, h: 42 },
     { id: 'c_crate_2', kind: 'crate', gx: 6, gy: 17, h: 18 },
-    { id: 'c_crate_3', kind: 'crate', gx: 18, gy: 6, h: 24 },
+    { id: 'c_crate_3', kind: 'barrel_cluster', gx: 18, gy: 6, h: 26 },
     { id: 'c_press_1', kind: 'printing_press', gx: 17, gy: 17, h: 48 },
-    { id: 'c_press_2', kind: 'printing_press', gx: 5, gy: 18, h: 46 },
+    { id: 'c_notice_1', kind: 'notice_board', gx: 5, gy: 18, h: 52 },
     // Hanging warm cellar lamps mounted on posts
-    { id: 'c_lamp_1', kind: 'gaslamp', gx: 10, gy: 10, h: 58 },
-    { id: 'c_lamp_2', kind: 'gaslamp', gx: 15, gy: 13, h: 58 },
-    { id: 'c_lamp_3', kind: 'gaslamp', gx: 6, gy: 7, h: 56 },
+    { id: 'c_lamp_1', kind: 'gaslamp', gx: 10, gy: 10, h: 58, lampVariant: 'single' },
+    { id: 'c_lamp_2', kind: 'gaslamp', gx: 15, gy: 13, h: 60, lampVariant: 'double' },
+    { id: 'c_lamp_3', kind: 'gaslamp', gx: 6, gy: 7, h: 56, lampVariant: 'single' },
     // Rest bench in quiet alcove
     { id: 'c_bench', kind: 'bench', gx: 6, gy: 13, h: 14, label: '地库长木凳（静候）' },
     { id: 'c_puddle_1', kind: 'puddle', gx: 18, gy: 12 },
@@ -342,20 +361,24 @@ function buildParkDistrict(): DistrictGridBlueprint {
   const props: IsoProp[] = [
     // Distant civic clocktower hall along north border
     { id: 'p_hall_n', kind: 'house', gx: 8, gy: 1, w: 7, d: 3, h: 128, roofColor: '#1f2731', wallColor: '#343c47', litWindows: true, spriteVariant: 'clocktower' },
-    // Park pavilion west (shifted slightly west to leave x=4..6 unobstructed for Park->Harbor storm-drain passage)
-    { id: 'p_pav_w', kind: 'house', gx: 1, gy: 1, w: 3, d: 3, h: 78, roofColor: '#242c33', wallColor: '#373e45', litWindows: true, spriteVariant: 'townhouse' },
+    // Park kiosk/shop pavilion west
+    { id: 'p_pav_w', kind: 'house', gx: 1, gy: 1, w: 3, d: 3, h: 78, roofColor: '#242c33', wallColor: '#373e45', litWindows: true, spriteVariant: 'gabled_shop' },
     // Shattered central statue plinth
     { id: 'p_statue_base', kind: 'statue', gx: 11, gy: 11, w: 2, d: 2, h: 52 },
-    // Bare nocturnal trees
-    { id: 'p_tree_1', kind: 'tree', gx: 3, gy: 6, h: 82 },
-    { id: 'p_tree_2', kind: 'tree', gx: 6, gy: 18, h: 78 },
-    { id: 'p_tree_3', kind: 'tree', gx: 16, gy: 6, h: 84 },
-    { id: 'p_tree_4', kind: 'tree', gx: 16, gy: 18, h: 76 },
-    // Park iron gaslamps
-    { id: 'p_lamp_1', kind: 'gaslamp', gx: 8, gy: 9, h: 68 },
-    { id: 'p_lamp_2', kind: 'gaslamp', gx: 15, gy: 9, h: 68 },
-    { id: 'p_lamp_3', kind: 'gaslamp', gx: 8, gy: 15, h: 68 },
-    { id: 'p_lamp_4', kind: 'gaslamp', gx: 16, gy: 14, h: 68 },
+    // Mixed bare & amber chestnut park trees
+    { id: 'p_tree_1', kind: 'tree', gx: 3, gy: 6, h: 82, treeVariant: 'birch' },
+    { id: 'p_tree_2', kind: 'tree', gx: 6, gy: 18, h: 80, treeVariant: 'chestnut' },
+    { id: 'p_tree_3', kind: 'tree', gx: 16, gy: 6, h: 86, treeVariant: 'chestnut' },
+    { id: 'p_tree_4', kind: 'tree', gx: 16, gy: 18, h: 76, treeVariant: 'birch' },
+    // Wrought-iron Victorian park fence segments & crimson pillar mailbox
+    { id: 'p_fence_1', kind: 'iron_fence', gx: 5, gy: 6, w: 2, d: 1, h: 36 },
+    { id: 'p_fence_2', kind: 'iron_fence', gx: 17, gy: 15, w: 2, d: 1, h: 36 },
+    { id: 'p_mail_1', kind: 'mail_pillar', gx: 9, gy: 15, h: 48 },
+    // Park iron gaslamps (mixed single & double-arm brackets)
+    { id: 'p_lamp_1', kind: 'gaslamp', gx: 8, gy: 9, h: 68, lampVariant: 'single' },
+    { id: 'p_lamp_2', kind: 'gaslamp', gx: 15, gy: 9, h: 70, lampVariant: 'double' },
+    { id: 'p_lamp_3', kind: 'gaslamp', gx: 8, gy: 15, h: 70, lampVariant: 'double' },
+    { id: 'p_lamp_4', kind: 'gaslamp', gx: 16, gy: 14, h: 68, lampVariant: 'single' },
     // Gothic lion fountain & neighborhood notice board
     { id: 'p_fountain_1', kind: 'fountain', gx: 15, gy: 6, h: 52 },
     { id: 'p_notice_1', kind: 'notice_board', gx: 6, gy: 9, h: 52 },
@@ -431,15 +454,15 @@ function buildHarborDistrict(): DistrictGridBlueprint {
     { id: 'h_ware_1', kind: 'house', gx: 2, gy: 4, w: 3, d: 5, h: 96, roofColor: '#1d252e', wallColor: '#313942', litWindows: true, spriteVariant: 'warehouse' },
     // Ship bridge / wheelhouse cabin on north end of freighter
     { id: 'h_cabin', kind: 'ship_cabin', gx: 15, gy: 6, w: 4, d: 3, h: 78, roofColor: '#25313c', wallColor: '#3b4854', litWindows: true, spriteVariant: 'freighter' },
-    // Cargo crates & smuggled soda boxes
-    { id: 'h_crate_1', kind: 'crate', gx: 15, gy: 15, h: 22 },
+    // Varied harbor cargo: barrels/tarp cluster, wine cask rack, and stenciled crates
+    { id: 'h_crate_1', kind: 'barrel_cluster', gx: 15, gy: 15, h: 26 },
     { id: 'h_crate_2', kind: 'crate', gx: 16, gy: 16, h: 26 },
-    { id: 'h_crate_3', kind: 'crate', gx: 7, gy: 16, h: 22 },
-    { id: 'h_crate_4', kind: 'crate', gx: 18, gy: 11, h: 20 },
+    { id: 'h_crate_3', kind: 'barrel_cluster', gx: 7, gy: 16, h: 24 },
+    { id: 'h_crate_4', kind: 'cask_rack', gx: 18, gy: 11, h: 42 },
     // Pier & deck lanterns
-    { id: 'h_lamp_1', kind: 'gaslamp', gx: 8, gy: 10, h: 64 },
-    { id: 'h_lamp_2', kind: 'gaslamp', gx: 14, gy: 10, h: 58 },
-    { id: 'h_lamp_3', kind: 'gaslamp', gx: 18, gy: 15, h: 58 },
+    { id: 'h_lamp_1', kind: 'gaslamp', gx: 8, gy: 10, h: 64, lampVariant: 'single' },
+    { id: 'h_lamp_2', kind: 'gaslamp', gx: 14, gy: 10, h: 62, lampVariant: 'double' },
+    { id: 'h_lamp_3', kind: 'gaslamp', gx: 18, gy: 15, h: 58, lampVariant: 'single' },
     // Cast-iron mooring bollards, coiled hawser rope & rusted ship anchors
     { id: 'h_bollard_1', kind: 'bollard', gx: 9, gy: 14, h: 34 },
     { id: 'h_bollard_2', kind: 'bollard', gx: 12, gy: 9, h: 34 },
@@ -642,12 +665,12 @@ function buildUnifiedWorldBlueprint(): UnifiedWorldBlueprint {
 
   // Corridor flanking gaslamps & lighting accents
   const corridorProps: IsoProp[] = [
-    { id: 'cor_lamp_yc_1', kind: 'gaslamp', gx: 7, gy: 23, h: 64 },
-    { id: 'cor_lamp_yc_2', kind: 'gaslamp', gx: 11, gy: 25, h: 64 },
-    { id: 'cor_lamp_cp_1', kind: 'gaslamp', gx: 23, gy: 36, h: 64 },
-    { id: 'cor_lamp_cp_2', kind: 'gaslamp', gx: 26, gy: 40, h: 64 },
-    { id: 'cor_lamp_ph_1', kind: 'gaslamp', gx: 29, gy: 23, h: 64 },
-    { id: 'cor_lamp_ph_2', kind: 'gaslamp', gx: 33, gy: 25, h: 64 },
+    { id: 'cor_lamp_yc_1', kind: 'gaslamp', gx: 7, gy: 23, h: 64, lampVariant: 'single' },
+    { id: 'cor_lamp_yc_2', kind: 'gaslamp', gx: 11, gy: 25, h: 66, lampVariant: 'double' },
+    { id: 'cor_lamp_cp_1', kind: 'gaslamp', gx: 23, gy: 36, h: 66, lampVariant: 'double' },
+    { id: 'cor_lamp_cp_2', kind: 'gaslamp', gx: 26, gy: 40, h: 64, lampVariant: 'single' },
+    { id: 'cor_lamp_ph_1', kind: 'gaslamp', gx: 29, gy: 23, h: 64, lampVariant: 'single' },
+    { id: 'cor_lamp_ph_2', kind: 'gaslamp', gx: 33, gy: 25, h: 66, lampVariant: 'double' },
   ];
   props.push(...corridorProps);
 

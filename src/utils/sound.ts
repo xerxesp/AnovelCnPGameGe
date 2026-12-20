@@ -1504,3 +1504,509 @@ export function playErrorTone() {
     // ignore
   }
 }
+
+// =====================================================================
+// CONTINUOUS SIMULATED NPC SPEECH ENGINE (Formant-Filtered Noir Voices)
+// =====================================================================
+
+interface NpcVoiceProfile {
+  baseFreq: number;
+  pitchSpan: number;
+  syllableMs: number;
+  wave: 'triangle' | 'sawtooth';
+  f1Base: number;
+  f2Base: number;
+  q: number;
+  gain: number;
+  radioFilter?: boolean;
+  whisper?: boolean;
+}
+
+const VOWEL_FORMANTS: ReadonlyArray<readonly [number, number]> = [
+  [1.0, 1.0],   // warm open "a"
+  [0.78, 1.32], // forward "e"
+  [0.64, 1.56], // bright "i"
+  [0.82, 0.78], // rounded "o"
+  [0.66, 0.64], // hushed "u"
+];
+
+const NON_NPC_SPEAKER_PREFIXES = ['现场勘查', '下水道检修闸', '暗渠向导'];
+
+export function resolveNpcVoiceProfile(
+  speaker?: string,
+  npcName?: string
+): NpcVoiceProfile | null {
+  const s = (speaker ?? '').trim();
+  const n = (npcName ?? '').trim();
+  const combined = `${n} ${s}`;
+
+  if (!combined.trim()) return null;
+
+  const isPhoneOrRadio =
+    s.includes('电话') ||
+    s.includes('听筒') ||
+    s.includes('短波') ||
+    s.includes('电台') ||
+    s.includes('电视') ||
+    s.includes('播报');
+
+  if (!isPhoneOrRadio && NON_NPC_SPEAKER_PREFIXES.some((p) => s.startsWith(p))) {
+    // Keep non-NPC object inspection distinctly quiet unless it's the guide speaking
+    if (!s.includes('暗渠向导')) return null;
+  }
+
+  if (combined.includes('候补法官') || combined.includes('书记员')) {
+    return {
+      baseFreq: 118,
+      pitchSpan: 34,
+      syllableMs: 76,
+      wave: 'sawtooth',
+      f1Base: 410,
+      f2Base: 1080,
+      q: 3.1,
+      gain: 0.088,
+      radioFilter: isPhoneOrRadio,
+    };
+  }
+  if (combined.includes('船长')) {
+    return {
+      baseFreq: 96,
+      pitchSpan: 28,
+      syllableMs: 82,
+      wave: 'sawtooth',
+      f1Base: 360,
+      f2Base: 940,
+      q: 2.8,
+      gain: 0.095,
+      radioFilter: isPhoneOrRadio,
+    };
+  }
+  if (combined.includes('邻居')) {
+    return {
+      baseFreq: 126,
+      pitchSpan: 38,
+      syllableMs: 70,
+      wave: 'sawtooth',
+      f1Base: 440,
+      f2Base: 1160,
+      q: 3.2,
+      gain: 0.084,
+      radioFilter: isPhoneOrRadio,
+    };
+  }
+  if (combined.includes('哲学博士') || combined.includes('博士')) {
+    return {
+      baseFreq: 138,
+      pitchSpan: 44,
+      syllableMs: 74,
+      wave: 'triangle',
+      f1Base: 430,
+      f2Base: 1180,
+      q: 3.0,
+      gain: 0.096,
+      radioFilter: isPhoneOrRadio,
+    };
+  }
+  if (combined.includes('占星师')) {
+    return {
+      baseFreq: 184,
+      pitchSpan: 64,
+      syllableMs: 60,
+      wave: 'sawtooth',
+      f1Base: 510,
+      f2Base: 1460,
+      q: 3.6,
+      gain: 0.072,
+      radioFilter: isPhoneOrRadio,
+    };
+  }
+  if (combined.includes('游戏主播') || combined.includes('主播')) {
+    return {
+      baseFreq: 256,
+      pitchSpan: 78,
+      syllableMs: 50,
+      wave: 'triangle',
+      f1Base: 620,
+      f2Base: 1720,
+      q: 3.4,
+      gain: 0.086,
+      radioFilter: isPhoneOrRadio,
+    };
+  }
+  if (combined.includes('线索商人') || combined.includes('商人')) {
+    return {
+      baseFreq: 152,
+      pitchSpan: 50,
+      syllableMs: 64,
+      wave: 'sawtooth',
+      f1Base: 465,
+      f2Base: 1280,
+      q: 3.3,
+      gain: 0.082,
+      radioFilter: isPhoneOrRadio,
+    };
+  }
+  if (combined.includes('好友')) {
+    return {
+      baseFreq: 156,
+      pitchSpan: 48,
+      syllableMs: 66,
+      wave: 'triangle',
+      f1Base: 470,
+      f2Base: 1310,
+      q: 2.9,
+      gain: isPhoneOrRadio ? 0.082 : 0.095,
+      radioFilter: isPhoneOrRadio,
+    };
+  }
+  if (combined.includes('母亲')) {
+    return {
+      baseFreq: 188,
+      pitchSpan: 40,
+      syllableMs: 74,
+      wave: 'triangle',
+      f1Base: 520,
+      f2Base: 1480,
+      q: 3.1,
+      gain: 0.082,
+      radioFilter: isPhoneOrRadio,
+    };
+  }
+  if (combined.includes('Anta') || combined.includes('短波')) {
+    return {
+      baseFreq: 128,
+      pitchSpan: 42,
+      syllableMs: 68,
+      wave: 'sawtooth',
+      f1Base: 420,
+      f2Base: 1120,
+      q: 3.4,
+      gain: 0.078,
+      radioFilter: true,
+    };
+  }
+  if (combined.includes('博客') || combined.includes('牙医')) {
+    return {
+      baseFreq: 172,
+      pitchSpan: 56,
+      syllableMs: 62,
+      wave: 'triangle',
+      f1Base: 495,
+      f2Base: 1380,
+      q: 3.1,
+      gain: 0.088,
+      radioFilter: isPhoneOrRadio,
+    };
+  }
+  if (s.includes('暗渠向导')) {
+    return {
+      baseFreq: 112,
+      pitchSpan: 24,
+      syllableMs: 72,
+      wave: 'sawtooth',
+      f1Base: 375,
+      f2Base: 980,
+      q: 2.7,
+      gain: 0.068,
+      whisper: true,
+    };
+  }
+
+  // Fallback warm detective/NPC voice for custom config NPCs
+  return {
+    baseFreq: 148,
+    pitchSpan: 42,
+    syllableMs: 68,
+    wave: 'triangle',
+    f1Base: 460,
+    f2Base: 1260,
+    q: 3.0,
+    gain: 0.086,
+    radioFilter: isPhoneOrRadio,
+  };
+}
+
+export function hasNpcVoiceProfile(speaker?: string, npcName?: string): boolean {
+  return resolveNpcVoiceProfile(speaker, npcName) !== null;
+}
+
+let speechTimer: number | null = null;
+let speechSessionId = 0;
+let speechBusGain: GainNode | null = null;
+let speechRadioFilter: BiquadFilterNode | null = null;
+let speechText = '';
+let speechCursor = 0;
+let speechNextAt = 0;
+let speechProfile: NpcVoiceProfile | null = null;
+
+function ensureSpeechBus(ctx: AudioContext, useRadioFilter: boolean): AudioNode {
+  if (!speechBusGain || !speechRadioFilter) {
+    const gain = ctx.createGain();
+    gain.gain.value = 1;
+    const radio = ctx.createBiquadFilter();
+    radio.type = 'bandpass';
+    radio.frequency.value = 1120;
+    radio.Q.value = 0.85;
+    radio.connect(gain);
+    gain.connect(ctx.destination);
+    speechBusGain = gain;
+    speechRadioFilter = radio;
+  }
+  return useRadioFilter ? speechRadioFilter : speechBusGain;
+}
+
+function scheduleSpeechSyllable(
+  ctx: AudioContext,
+  dest: AudioNode,
+  profile: NpcVoiceProfile,
+  ch: string,
+  index: number,
+  when: number,
+  durationSec: number,
+  isQuestionTail: boolean,
+  isPeriodTail: boolean,
+  volScale: number
+): void {
+  const code = ch.charCodeAt(0);
+  const hashA = ((code * 37 + index * 17) % 100) / 100; // 0..0.99
+  const hashB = ((code * 53 + index * 29) % 100) / 100;
+  const [f1Mul, f2Mul] = VOWEL_FORMANTS[(code + index) % VOWEL_FORMANTS.length];
+
+  // Smooth intonation wave across the sentence
+  const cadence = Math.sin(index * 0.62) * 0.32 + (hashA - 0.5) * 0.68;
+  let pitch = profile.baseFreq + profile.pitchSpan * cadence * 0.58;
+  if (isQuestionTail) pitch *= 1.16;
+  if (isPeriodTail) pitch *= 0.91;
+
+  const endPitch = isQuestionTail
+    ? pitch * 1.14
+    : isPeriodTail
+    ? pitch * 0.88
+    : pitch * (0.94 + hashB * 0.14);
+
+  const osc = ctx.createOscillator();
+  osc.type = profile.wave;
+  osc.frequency.setValueAtTime(Math.max(68, pitch), when);
+  osc.frequency.linearRampToValueAtTime(Math.max(62, endPitch), when + durationSec);
+
+  // Subtle glottal sub-harmonic for warm chest body
+  const sub = ctx.createOscillator();
+  sub.type = 'sine';
+  sub.frequency.setValueAtTime(Math.max(45, pitch * 0.5), when);
+  const subGain = ctx.createGain();
+  subGain.gain.setValueAtTime(profile.whisper ? 0.08 : 0.24, when);
+
+  // Parallel F1 + F2 vowel formants for natural continuous mumbling
+  const f1 = ctx.createBiquadFilter();
+  f1.type = 'bandpass';
+  f1.frequency.setValueAtTime(profile.f1Base * f1Mul, when);
+  f1.frequency.linearRampToValueAtTime(profile.f1Base * f1Mul * (0.92 + hashB * 0.16), when + durationSec);
+  f1.Q.value = profile.q;
+
+  const f2 = ctx.createBiquadFilter();
+  f2.type = 'bandpass';
+  f2.frequency.setValueAtTime(profile.f2Base * f2Mul, when);
+  f2.Q.value = profile.q * 1.15;
+
+  const f2Mix = ctx.createGain();
+  f2Mix.gain.setValueAtTime(profile.radioFilter ? 0.55 : 0.34, when);
+
+  const env = ctx.createGain();
+  const peak = profile.gain * volScale * (0.78 + hashA * 0.32);
+  const attack = Math.min(0.014, durationSec * 0.22);
+  const release = Math.min(0.032, durationSec * 0.42);
+  env.gain.setValueAtTime(0.0003, when);
+  env.gain.linearRampToValueAtTime(peak, when + attack);
+  env.gain.setValueAtTime(peak * 0.86, Math.max(when + attack, when + durationSec - release));
+  env.gain.exponentialRampToValueAtTime(0.0003, when + durationSec + 0.016);
+
+  osc.connect(f1);
+  sub.connect(subGain);
+  subGain.connect(f1);
+  osc.connect(f2);
+  f2.connect(f2Mix);
+  f1.connect(env);
+  f2Mix.connect(env);
+  env.connect(dest);
+
+  osc.start(when);
+  sub.start(when);
+  osc.stop(when + durationSec + 0.03);
+  sub.stop(when + durationSec + 0.03);
+
+  // Subtle consonant breath puff on every other syllable for natural articulation
+  if (profile.whisper || (code + index) % 2 === 0) {
+    const src = ctx.createBufferSource();
+    src.buffer = getNoiseBuffer(ctx);
+    const nf = ctx.createBiquadFilter();
+    nf.type = 'bandpass';
+    nf.frequency.value = profile.f2Base * (0.95 + hashB * 0.4);
+    nf.Q.value = 1.8;
+    const ng = ctx.createGain();
+    const nPeak = (profile.whisper ? 0.032 : 0.014) * volScale;
+    ng.gain.setValueAtTime(0.0002, when);
+    ng.gain.linearRampToValueAtTime(nPeak, when + 0.004);
+    ng.gain.exponentialRampToValueAtTime(0.0002, when + 0.022);
+    src.connect(nf);
+    nf.connect(ng);
+    ng.connect(dest);
+    src.start(when);
+    src.stop(when + 0.026);
+  }
+}
+
+export function stopNpcSpeech(): void {
+  speechSessionId++;
+  if (speechTimer !== null) {
+    window.clearInterval(speechTimer);
+    speechTimer = null;
+  }
+  speechText = '';
+  speechCursor = 0;
+  speechProfile = null;
+
+  if (audioCtx && speechBusGain) {
+    const now = audioCtx.currentTime;
+    try {
+      speechBusGain.gain.cancelScheduledValues(now);
+      speechBusGain.gain.setTargetAtTime(0.0001, now, 0.022);
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export interface StartNpcSpeechOptions {
+  speaker?: string;
+  npcName?: string;
+  /** Cap total syllables voiced so very long paragraphs stay pleasant */
+  maxSyllables?: number;
+}
+
+/**
+ * Plays a continuous, formant-synthesized simulated NPC voice synchronized with dialogue playback.
+ * Uses Web Audio lookahead scheduling for smooth, uninterrupted cadence with natural punctuation pauses.
+ */
+export function startNpcSpeech(
+  text: string,
+  options: StartNpcSpeechOptions = {}
+): (() => void) {
+  stopNpcSpeech();
+  if (settings.muted || settings.uiClicks <= 0.001) return () => {};
+  const profile = resolveNpcVoiceProfile(options.speaker, options.npcName);
+  if (!profile) return () => {};
+  const ctx = getCtx();
+  if (!ctx) return () => {};
+
+  const mySession = ++speechSessionId;
+  const maxSyllables = options.maxSyllables ?? 72;
+  speechText = text.trim();
+  speechCursor = 0;
+  speechProfile = profile;
+  speechNextAt = ctx.currentTime + 0.02;
+
+  const dest = ensureSpeechBus(ctx, Boolean(profile.radioFilter));
+  if (speechBusGain) {
+    try {
+      const now = ctx.currentTime;
+      speechBusGain.gain.cancelScheduledValues(now);
+      speechBusGain.gain.setValueAtTime(1, now);
+    } catch {
+      // ignore
+    }
+  }
+
+  let spokenSyllables = 0;
+  const lookahead = 0.11;
+
+  const tick = () => {
+    if (mySession !== speechSessionId || !speechProfile) {
+      if (speechTimer !== null) {
+        window.clearInterval(speechTimer);
+        speechTimer = null;
+      }
+      return;
+    }
+    if (settings.muted || settings.uiClicks <= 0.001 || ctx.state !== 'running') {
+      stopNpcSpeech();
+      return;
+    }
+
+    while (
+      speechNextAt < ctx.currentTime + lookahead &&
+      speechCursor < speechText.length &&
+      spokenSyllables < maxSyllables
+    ) {
+      const ch = speechText[speechCursor++];
+      // Natural breath / phrase pauses on punctuation & whitespace
+      if (/\s/.test(ch)) {
+        speechNextAt += 0.032;
+        continue;
+      }
+      if (/[，、；：,:;]/.test(ch)) {
+        speechNextAt += 0.11;
+        continue;
+      }
+      if (/[。！？.!?…—]/.test(ch)) {
+        speechNextAt += 0.19;
+        continue;
+      }
+      if (/[“”"‘’'（）()【】\[\]《》「」]/.test(ch)) {
+        continue;
+      }
+
+      const nextCh = speechText[speechCursor] ?? '';
+      const nextNextCh = speechText[speechCursor + 1] ?? '';
+      const isQuestionTail = nextCh === '？' || nextCh === '?' || nextNextCh === '？';
+      const isPeriodTail =
+        nextCh === '。' || nextCh === '.' || nextCh === '！' || nextCh === '!';
+
+      // Every other ASCII letter collapses slightly so English words flow smoothly
+      const isAscii = ch.charCodeAt(0) < 128;
+      if (isAscii && spokenSyllables > 0 && speechCursor % 2 === 0) {
+        speechNextAt += 0.022;
+        continue;
+      }
+
+      const jitter = 0.88 + ((ch.charCodeAt(0) * 19 + spokenSyllables * 7) % 25) / 100;
+      const durSec = (speechProfile.syllableMs / 1000) * jitter;
+      const overlap = 0.84; // slight legato overlap for continuous speech feel
+
+      scheduleSpeechSyllable(
+        ctx,
+        dest,
+        speechProfile,
+        ch,
+        spokenSyllables,
+        speechNextAt,
+        durSec * 1.12,
+        isQuestionTail,
+        isPeriodTail,
+        Math.min(1, settings.uiClicks * 1.05)
+      );
+
+      speechNextAt += durSec * overlap;
+      spokenSyllables++;
+    }
+
+    if (
+      (speechCursor >= speechText.length || spokenSyllables >= maxSyllables) &&
+      ctx.currentTime >= speechNextAt + 0.04
+    ) {
+      if (speechTimer !== null) {
+        window.clearInterval(speechTimer);
+        speechTimer = null;
+      }
+    }
+  };
+
+  tick();
+  speechTimer = window.setInterval(tick, 42);
+
+  return () => {
+    if (mySession === speechSessionId) {
+      stopNpcSpeech();
+    }
+  };
+}
+

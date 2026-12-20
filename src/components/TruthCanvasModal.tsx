@@ -100,9 +100,38 @@ const DEFAULT_CORE_H = 440;
 const DEFAULT_SUB_H = 380;
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 1.85;
+const SOFT_MIN_ZOOM = MIN_ZOOM * 0.84;
+const SOFT_MAX_ZOOM = MAX_ZOOM * 1.12;
 
 function clampZoom(z: number): number {
   return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z));
+}
+
+function clampRange(val: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, val));
+}
+
+/**
+ * Tactile hyperbolic rubber-band overscroll resistance when dragging or pinching past bounds.
+ */
+function applyRubberBand(
+  value: number,
+  min: number,
+  max: number,
+  maxOverscroll = 220,
+  resistance = 0.42
+): number {
+  if (value < min) {
+    const over = min - value;
+    const damped = (over * resistance) / (1 + over / (maxOverscroll * 1.85));
+    return min - Math.min(maxOverscroll, damped);
+  }
+  if (value > max) {
+    const over = value - max;
+    const damped = (over * resistance) / (1 + over / (maxOverscroll * 1.85));
+    return max + Math.min(maxOverscroll, damped);
+  }
+  return value;
 }
 
 function getCardWidth(node: TruthNodeDef): number {
@@ -497,6 +526,8 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
   const camRafRef = useRef<number | null>(null);
   const lastFrameRef = useRef<number>(0);
   const inertiaVelRef = useRef({ vx: 0, vy: 0 });
+  const worldBoundsRef = useRef({ minX: 0, minY: 0, maxX: 1600, maxY: 1100 });
+  const pointerSamplesRef = useRef<Array<{ x: number; y: number; t: number }>>([]);
   const panStart = useRef({ x: 0, y: 0, px: 0, py: 0, lastX: 0, lastY: 0, lastT: 0, pointerId: -1 });
   const activeTouchesRef = useRef<Map<number, { x: number; y: number }>>(new Map());
   const pinchStateRef = useRef<{ dist: number; midX: number; midY: number; zoom: number; worldX: number; worldY: number } | null>(null);
@@ -508,6 +539,31 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
   const [draggingNodeId, setDraggingNodeId] = useState<TruthId | null>(null);
   const nodeDragStart = useRef({ mouseX: 0, mouseY: 0, origX: 0, origY: 0 });
 
+  const getPanBounds = useCallback((z: number) => {
+    const el = viewportRef.current;
+    const vw = el ? el.clientWidth : 1080;
+    const vh = el ? el.clientHeight : 720;
+    const b = worldBoundsRef.current;
+    // Allow dragging any edge card near viewport center while never losing the board off-screen
+    const marginX = Math.max(220, vw * 0.42);
+    const marginY = Math.max(180, vh * 0.42);
+    const rawMinX = vw - b.maxX * z - marginX;
+    const rawMaxX = -b.minX * z + marginX;
+    const rawMinY = vh - b.maxY * z - marginY;
+    const rawMaxY = -b.minY * z + marginY;
+    // When zoomed out smaller than viewport, center bounds gracefully
+    const cxWorld = (b.minX + b.maxX) * 0.5;
+    const cyWorld = (b.minY + b.maxY) * 0.5;
+    const centerX = vw * 0.5 - cxWorld * z;
+    const centerY = vh * 0.5 - cyWorld * z;
+    return {
+      minX: rawMinX <= rawMaxX ? rawMinX : centerX - 180,
+      maxX: rawMinX <= rawMaxX ? rawMaxX : centerX + 180,
+      minY: rawMinY <= rawMaxY ? rawMinY : centerY - 140,
+      maxY: rawMinY <= rawMaxY ? rawMaxY : centerY + 140,
+    };
+  }, []);
+
   const stopCameraLoop = useCallback(() => {
     if (camRafRef.current !== null) {
       window.cancelAnimationFrame(camRafRef.current);
@@ -516,10 +572,14 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
     setIsCameraAnimating(false);
   }, []);
 
-  const commitCamera = useCallback((nextZoom: number, nextX: number, nextY: number) => {
+  const commitCamera = useCallback((nextZoom: number, nextX: number, nextY: number, settled = false) => {
     camRef.current = { zoom: nextZoom, x: nextX, y: nextY };
     setZoom(nextZoom);
-    setPan({ x: Math.round(nextX), y: Math.round(nextY) });
+    if (settled) {
+      setPan({ x: Math.round(nextX), y: Math.round(nextY) });
+    } else {
+      setPan({ x: Math.round(nextX * 10) / 10, y: Math.round(nextY * 10) / 10 });
+    }
   }, []);
 
   const runCameraLoop = useCallback(() => {
@@ -535,42 +595,82 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
       const tgt = targetCamRef.current;
       const vel = inertiaVelRef.current;
 
-      // Apply kinetic inertia decay to target camera when not actively dragging
+      // Softly rebound target zoom back inside [MIN_ZOOM, MAX_ZOOM] when released from elastic pinch/wheel
+      const clampedTgtZoom = clampZoom(tgt.zoom);
+      if (Math.abs(clampedTgtZoom - tgt.zoom) > 0.0005) {
+        const zRebound = 1 - Math.exp(-dt * 12.5);
+        tgt.zoom += (clampedTgtZoom - tgt.zoom) * zRebound;
+      } else {
+        tgt.zoom = clampedTgtZoom;
+      }
+
+      const bounds = getPanBounds(tgt.zoom);
+      const isOutX = tgt.x < bounds.minX - 0.5 || tgt.x > bounds.maxX + 0.5;
+      const isOutY = tgt.y < bounds.minY - 0.5 || tgt.y > bounds.maxY + 0.5;
+
+      // Kinetic inertial scrolling with smooth free-glide friction and heavy viscous edge braking
       const speed = Math.hypot(vel.vx, vel.vy);
-      if (speed > 0.03) {
+      if (speed > 0.015) {
         const dtMs = dt * 1000;
-        tgt.x += vel.vx * dtMs;
-        tgt.y += vel.vy * dtMs;
-        const decay = Math.exp(-dt * 7.2);
-        vel.vx *= decay;
-        vel.vy *= decay;
+        tgt.x += vel.vx * dtMs * (isOutX ? 0.36 : 1);
+        tgt.y += vel.vy * dtMs * (isOutY ? 0.36 : 1);
+        const decayX = Math.exp(-dt * (isOutX ? 14.5 : 4.5));
+        const decayY = Math.exp(-dt * (isOutY ? 14.5 : 4.5));
+        vel.vx *= decayX;
+        vel.vy *= decayY;
+        if (Math.abs(vel.vx) < 0.01) vel.vx = 0;
+        if (Math.abs(vel.vy) < 0.01) vel.vy = 0;
       } else {
         vel.vx = 0;
         vel.vy = 0;
       }
 
-      const factor = 1 - Math.exp(-dt * 15);
-      const nextZoom = cur.zoom + (tgt.zoom - cur.zoom) * factor;
-      const nextX = cur.x + (tgt.x - cur.x) * factor;
-      const nextY = cur.y + (tgt.y - cur.y) * factor;
+      // Critically-damped smooth spring rebound back inside pan bounds whenever overscrolled
+      const clampedX = clampRange(tgt.x, bounds.minX, bounds.maxX);
+      const clampedY = clampRange(tgt.y, bounds.minY, bounds.maxY);
+      const overX = tgt.x - clampedX;
+      const overY = tgt.y - clampedY;
+      const springBack = 1 - Math.exp(-dt * 11.2);
+      if (Math.abs(overX) > 0.4) {
+        tgt.x -= overX * springBack;
+      } else {
+        tgt.x = clampedX;
+      }
+      if (Math.abs(overY) > 0.4) {
+        tgt.y -= overY * springBack;
+      } else {
+        tgt.y = clampedY;
+      }
+
+      // Responsive damped follow curve for silky smooth zoom & pan settling
+      const follow = 1 - Math.exp(-dt * 15.5);
+      const nextZoom = cur.zoom + (tgt.zoom - cur.zoom) * follow;
+      const nextX = cur.x + (tgt.x - cur.x) * follow;
+      const nextY = cur.y + (tgt.y - cur.y) * follow;
 
       const dz = Math.abs(tgt.zoom - nextZoom);
       const dx = Math.abs(tgt.x - nextX);
       const dy = Math.abs(tgt.y - nextY);
-      const moving = speed > 0.03 || dz > 0.0008 || dx > 0.35 || dy > 0.35;
+      const rebounding = Math.abs(overX) > 0.4 || Math.abs(overY) > 0.4 || Math.abs(clampedTgtZoom - tgt.zoom) > 0.0005;
+      const moving = speed > 0.015 || rebounding || dz > 0.0007 || dx > 0.3 || dy > 0.3;
 
       if (moving) {
-        commitCamera(nextZoom, nextX, nextY);
+        commitCamera(nextZoom, nextX, nextY, false);
         camRafRef.current = window.requestAnimationFrame(tick);
       } else {
-        commitCamera(Number(tgt.zoom.toFixed(3)), tgt.x, tgt.y);
+        const finalZ = Number(clampZoom(tgt.zoom).toFixed(3));
+        const finalB = getPanBounds(finalZ);
+        const finalX = clampRange(tgt.x, finalB.minX, finalB.maxX);
+        const finalY = clampRange(tgt.y, finalB.minY, finalB.maxY);
+        targetCamRef.current = { zoom: finalZ, x: finalX, y: finalY };
+        commitCamera(finalZ, finalX, finalY, true);
         camRafRef.current = null;
         setIsCameraAnimating(false);
       }
     };
 
     camRafRef.current = window.requestAnimationFrame(tick);
-  }, [commitCamera]);
+  }, [commitCamera, getPanBounds]);
 
   const animateCameraTo = useCallback(
     (nextZoom: number, nextPan: { x: number; y: number }, immediate = false) => {
@@ -582,7 +682,7 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
         window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
       if (immediate || prefersReduced) {
         stopCameraLoop();
-        commitCamera(Number(clampedZ.toFixed(3)), nextPan.x, nextPan.y);
+        commitCamera(Number(clampedZ.toFixed(3)), nextPan.x, nextPan.y, true);
         return;
       }
       runCameraLoop();
@@ -717,6 +817,33 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
     [unlockedTruths, contentVersion]
   );
 
+  // Keep worldBoundsRef synced with live card positions and measured heights for accurate spring bounds
+  useEffect(() => {
+    if (visibleNodes.length === 0) {
+      worldBoundsRef.current = { minX: 0, minY: 0, maxX: 1200, maxY: 820 };
+      return;
+    }
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const n of visibleNodes) {
+      const pos = nodePositions[n.id] ?? n.position;
+      const w = getCardWidth(n);
+      const h = cardHeights[n.id] ?? getDefaultCardHeight(n);
+      minX = Math.min(minX, pos.x);
+      minY = Math.min(minY, pos.y);
+      maxX = Math.max(maxX, pos.x + w);
+      maxY = Math.max(maxY, pos.y + h);
+    }
+    worldBoundsRef.current = {
+      minX: minX - 80,
+      minY: minY - 80,
+      maxX: maxX + 80,
+      maxY: maxY + 80,
+    };
+  }, [visibleNodes, nodePositions, cardHeights]);
+
   const unlockedCoreNodes = useMemo(
     () => CORE_TRUTH_NODES.filter((n) => unlockedTruths.has(n.id)),
     [unlockedTruths, contentVersion]
@@ -843,36 +970,61 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
     const onWheelNative = (e: WheelEvent) => {
       if ((e.target as HTMLElement | null)?.closest('[data-scroll-inner="true"]')) return;
       e.preventDefault();
-      inertiaVelRef.current = { vx: 0, vy: 0 };
 
       // Normalize deltaMode (lines/pages -> px)
       const scaleFactor = e.deltaMode === 1 ? 18 : e.deltaMode === 2 ? 400 : 1;
       const dx = e.deltaX * scaleFactor;
       const dy = e.deltaY * scaleFactor;
 
-      // Shift+Wheel or predominantly horizontal trackpad gesture => free pan
+      // Shift+Wheel or predominantly horizontal trackpad gesture => inertial free pan with soft rubber bounds
       if (!e.ctrlKey && !e.metaKey && (e.shiftKey || (Math.abs(dx) > Math.abs(dy) * 1.15 && Math.abs(dx) > 4))) {
         const tgt = targetCamRef.current;
         const panDx = e.shiftKey && Math.abs(dx) < 2 ? -dy : -dx;
         const panDy = e.shiftKey && Math.abs(dx) < 2 ? 0 : -dy;
-        targetCamRef.current = { zoom: tgt.zoom, x: tgt.x + panDx, y: tgt.y + panDy };
+        const bounds = getPanBounds(tgt.zoom);
+        const dampedX = applyRubberBand(tgt.x + panDx, bounds.minX, bounds.maxX, 180, 0.4);
+        const dampedY = applyRubberBand(tgt.y + panDy, bounds.minY, bounds.maxY, 160, 0.4);
+        targetCamRef.current = { zoom: tgt.zoom, x: dampedX, y: dampedY };
+
+        // Inject subtle inertial momentum impulse for smooth wheel glide
+        const vel = inertiaVelRef.current;
+        vel.vx = Math.max(-1.8, Math.min(1.8, vel.vx * 0.45 + panDx * 0.0085));
+        vel.vy = Math.max(-1.8, Math.min(1.8, vel.vy * 0.45 + panDy * 0.0085));
         runCameraLoop();
         return;
       }
 
-      // Exponential smooth zoom anchored at pointer position
+      // Exponential smooth zoom anchored at pointer position with subtle elastic boundary bounce
+      inertiaVelRef.current = { vx: 0, vy: 0 };
       const rect = el.getBoundingClientRect();
       const mx = e.clientX - rect.left;
       const my = e.clientY - rect.top;
-      const sensitivity = e.ctrlKey || e.metaKey ? 0.0045 : 0.00145;
+      const sensitivity = e.ctrlKey || e.metaKey ? 0.0046 : 0.00155;
       const zoomFactor = Math.exp(-dy * sensitivity);
-      const nextZoom = clampZoom(targetCamRef.current.zoom * zoomFactor);
-      zoomAroundScreenPoint(nextZoom, mx, my);
+      const tgt = targetCamRef.current;
+      const rawNextZ = tgt.zoom * zoomFactor;
+      const elasticZ = Math.max(SOFT_MIN_ZOOM, Math.min(SOFT_MAX_ZOOM, rawNextZ));
+      const worldX = (mx - tgt.x) / tgt.zoom;
+      const worldY = (my - tgt.y) / tgt.zoom;
+      targetCamRef.current = {
+        zoom: elasticZ,
+        x: mx - worldX * elasticZ,
+        y: my - worldY * elasticZ,
+      };
+      const prefersReduced =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      if (prefersReduced) {
+        const cz = clampZoom(elasticZ);
+        commitCamera(cz, mx - worldX * cz, my - worldY * cz, true);
+      } else {
+        runCameraLoop();
+      }
     };
 
     el.addEventListener('wheel', onWheelNative, { passive: false });
     return () => el.removeEventListener('wheel', onWheelNative);
-  }, [open, runCameraLoop, zoomAroundScreenPoint]);
+  }, [open, commitCamera, getPanBounds, runCameraLoop]);
 
   const handleResetLayout = () => {
     playClick(540);
@@ -1217,6 +1369,8 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
 
     stopCameraLoop();
     inertiaVelRef.current = { vx: 0, vy: 0 };
+    const startT = performance.now();
+    pointerSamplesRef.current = [{ x: e.clientX, y: e.clientY, t: startT }];
     setOpenTargetPicker(null);
     setIsPanning(true);
     panStart.current = {
@@ -1226,7 +1380,7 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
       py: camRef.current.y,
       lastX: e.clientX,
       lastY: e.clientY,
-      lastT: performance.now(),
+      lastT: startT,
       pointerId: e.pointerId,
     };
     try {
@@ -1264,11 +1418,13 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
         const midY = (pts[0].y + pts[1].y) / 2 - (rect?.top ?? 0);
         const dist = Math.max(12, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
         const ps = pinchStateRef.current;
-        const nextZ = clampZoom(ps.zoom * (dist / ps.dist));
-        const nextX = midX - ps.worldX * nextZ;
-        const nextY = midY - ps.worldY * nextZ;
-        targetCamRef.current = { zoom: nextZ, x: nextX, y: nextY };
-        commitCamera(nextZ, nextX, nextY);
+        const rawZ = ps.zoom * (dist / ps.dist);
+        const elasticZ = Math.max(SOFT_MIN_ZOOM, Math.min(SOFT_MAX_ZOOM, rawZ));
+        const bounds = getPanBounds(elasticZ);
+        const nextX = applyRubberBand(midX - ps.worldX * elasticZ, bounds.minX, bounds.maxX, 180, 0.4);
+        const nextY = applyRubberBand(midY - ps.worldY * elasticZ, bounds.minY, bounds.maxY, 160, 0.4);
+        targetCamRef.current = { zoom: elasticZ, x: nextX, y: nextY };
+        commitCamera(elasticZ, nextX, nextY, false);
         return;
       }
     }
@@ -1278,21 +1434,23 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
     }
 
     const now = performance.now();
-    const dtMs = Math.max(1, now - panStart.current.lastT);
-    const instVx = (e.clientX - panStart.current.lastX) / dtMs;
-    const instVy = (e.clientY - panStart.current.lastY) / dtMs;
-    inertiaVelRef.current = {
-      vx: inertiaVelRef.current.vx * 0.45 + instVx * 0.55,
-      vy: inertiaVelRef.current.vy * 0.45 + instVy * 0.55,
-    };
+    const samples = pointerSamplesRef.current;
+    samples.push({ x: e.clientX, y: e.clientY, t: now });
+    // Keep only recent 95ms sample window for crisp, jitter-free release velocity
+    while (samples.length > 2 && now - samples[0].t > 95) {
+      samples.shift();
+    }
     panStart.current.lastX = e.clientX;
     panStart.current.lastY = e.clientY;
     panStart.current.lastT = now;
 
-    const nextX = panStart.current.px + (e.clientX - panStart.current.x);
-    const nextY = panStart.current.py + (e.clientY - panStart.current.y);
+    const bounds = getPanBounds(camRef.current.zoom);
+    const rawX = panStart.current.px + (e.clientX - panStart.current.x);
+    const rawY = panStart.current.py + (e.clientY - panStart.current.y);
+    const nextX = applyRubberBand(rawX, bounds.minX, bounds.maxX, 220, 0.42);
+    const nextY = applyRubberBand(rawY, bounds.minY, bounds.maxY, 190, 0.42);
     targetCamRef.current = { zoom: camRef.current.zoom, x: nextX, y: nextY };
-    commitCamera(camRef.current.zoom, nextX, nextY);
+    commitCamera(camRef.current.zoom, nextX, nextY, false);
   };
 
   const handleBoardPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1303,16 +1461,24 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
       }
     }
     if (isPanning) {
-      const staleMs = performance.now() - panStart.current.lastT;
-      if (staleMs > 65) {
+      const now = performance.now();
+      const staleMs = now - panStart.current.lastT;
+      const samples = pointerSamplesRef.current;
+      if (staleMs > 75 || samples.length < 2) {
         inertiaVelRef.current = { vx: 0, vy: 0 };
       } else {
-        // Clamp fling velocity for calm, controllable glide
+        const first = samples[0];
+        const last = samples[samples.length - 1];
+        const dtMs = Math.max(8, last.t - first.t);
+        const rawVx = (last.x - first.x) / dtMs;
+        const rawVy = (last.y - first.y) / dtMs;
+        // Calm, controllable fling speed cap
         inertiaVelRef.current = {
-          vx: Math.max(-1.6, Math.min(1.6, inertiaVelRef.current.vx)),
-          vy: Math.max(-1.6, Math.min(1.6, inertiaVelRef.current.vy)),
+          vx: Math.max(-2.1, Math.min(2.1, rawVx)),
+          vy: Math.max(-2.1, Math.min(2.1, rawVy)),
         };
       }
+      pointerSamplesRef.current = [];
       setIsPanning(false);
       panStart.current.pointerId = -1;
       try {
@@ -1322,8 +1488,23 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
       } catch {
         // Ignore
       }
-      if (Math.hypot(inertiaVelRef.current.vx, inertiaVelRef.current.vy) > 0.06) {
+      const bounds = getPanBounds(targetCamRef.current.zoom);
+      const outOfBounds =
+        targetCamRef.current.x < bounds.minX - 0.5 ||
+        targetCamRef.current.x > bounds.maxX + 0.5 ||
+        targetCamRef.current.y < bounds.minY - 0.5 ||
+        targetCamRef.current.y > bounds.maxY + 0.5 ||
+        targetCamRef.current.zoom < MIN_ZOOM - 0.001 ||
+        targetCamRef.current.zoom > MAX_ZOOM + 0.001;
+      if (outOfBounds || Math.hypot(inertiaVelRef.current.vx, inertiaVelRef.current.vy) > 0.04) {
         runCameraLoop();
+      } else {
+        commitCamera(
+          clampZoom(camRef.current.zoom),
+          camRef.current.x,
+          camRef.current.y,
+          true
+        );
       }
     }
     setDraggingNodeId(null);

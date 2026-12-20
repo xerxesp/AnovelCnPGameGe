@@ -26,7 +26,7 @@ import {
   getClueSellPrice,
   type TruthBondSummary,
 } from '../data/truthBond';
-import menuBlackmarketUrl from '../assets/images/menu_blackmarket_counter_1797332637035.jpg';
+import menuMerchantStallUrl from '../assets/images/menu_clue_merchant_stall_1797689181312.jpg';
 import { playClick, playDiceRoll } from '../utils/sound';
 import { CrpgClueIcon, CrpgCoinIcon, CrpgSatchelIcon } from './CrpgIcons';
 
@@ -192,19 +192,19 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
           {/* Compact Illustrated Merchant Hero */}
           <div className="relative overflow-hidden border-2 border-[#191714] bg-[#14110e] shadow-[4px_4px_0_rgba(25,23,20,0.28)]">
             <img
-              src={menuBlackmarketUrl}
+              src={menuMerchantStallUrl}
               alt="雾钟镇暗巷情报铺与线索商人柜台"
               referrerPolicy="no-referrer"
-              className="w-full h-28 sm:h-32 object-cover object-center opacity-70"
+              className="w-full h-32 sm:h-36 object-cover object-center opacity-85"
             />
             <div
-              className="absolute inset-0 bg-gradient-to-r from-[#120f0c]/95 via-[#161310]/70 to-[#120f0c]/88"
+              className="absolute inset-0 bg-gradient-to-r from-[#120f0c]/92 via-[#161310]/62 to-[#120f0c]/45"
               aria-hidden="true"
             />
             <div className="absolute inset-0 p-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="space-y-1 max-w-xl">
-                <div className="text-[10px] font-mono-num tracking-[0.2em] text-[#d9b66c] uppercase">
-                  FOGBELL CLUE MERCHANT · 购销阵营情报与产业门路
+              <div className="space-y-1.5 max-w-xl">
+                <div className="text-[11px] font-bold tracking-[0.14em] text-[#e6c678]">
+                  旧院暗巷情报铺 · 购销阵营情报与产业门路
                 </div>
                 <p className="font-display italic text-base sm:text-lg font-bold text-[#f5eedc]">
                   “每张线索都带着阵营底色。想要解锁更高层的买卖门路，就去真相图谱里凑齐经济结局卡吧。”

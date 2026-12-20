@@ -14,6 +14,10 @@ import sceneDetailsAtlasUrl from '../assets/images/iso_scene_details_atlas_17973
 import itemsCellarAtlasUrl from '../assets/images/iso_items_cellar_atlas_1797345557097.jpg';
 import itemsParkYardAtlasUrl from '../assets/images/iso_items_park_yard_atlas_1797345535899.jpg';
 import itemsHarborAtlasUrl from '../assets/images/iso_items_harbor_atlas_1797345534484.jpg';
+import urbanVariantsAtlasUrl from '../assets/images/iso_urban_variants_atlas_1797689182145.jpg';
+import storyPropsAtlasUrl from '../assets/images/iso_story_props_atlas_1797689183992.jpg';
+import merchantSpriteUrl from '../assets/images/sprite_clue_merchant_1797689180941.jpg';
+import cellarArchV2Url from '../assets/images/sprite_cellar_arch_v2_1797737223562.jpg';
 import walkProtagonistSheetUrl from '../assets/images/walk_sheet_protagonist_1797330245466.jpg';
 import walkProtagonistBackSheetUrl from '../assets/images/walk_protagonist_back_1797332633343.jpg';
 import walkFriendJudgeSheetUrl from '../assets/images/walk_sheet_friend_judge_1797330244806.jpg';
@@ -35,7 +39,8 @@ export type CharacterSpriteKey =
   | 'char_astro'
   | 'char_streamer'
   | 'char_captain'
-  | 'char_blogger';
+  | 'char_blogger'
+  | 'char_merchant';
 
 export type RiggedCharacterKey = CharacterSpriteKey | 'char_protagonist_back';
 
@@ -74,7 +79,16 @@ export type IsoSpriteKey =
   | 'prop_shortwave_radio'
   | 'prop_smuggler_ledger'
   | 'prop_secret_strongbox'
-  | 'prop_bollard_anchor';
+  | 'prop_bollard_anchor'
+  // Variety & District-Specific Architecture/Street Props (8)
+  | 'prop_gabled_shop'
+  | 'prop_chestnut_tree'
+  | 'prop_double_lamp'
+  | 'prop_barrel_cluster'
+  | 'prop_merchant_stall'
+  | 'prop_iron_fence'
+  | 'prop_mail_pillar'
+  | 'prop_cask_rack';
 
 export interface ProcessedSprite {
   canvas: HTMLCanvasElement;
@@ -164,7 +178,14 @@ const SHEET_SPECS: SheetSpec[] = [
       { key: 'prop_townhouse', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: true },
       { key: 'prop_clocktower', col: 1, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 140 },
       { key: 'prop_freighter', col: 0, row: 1, defaultFacing: 1, removeAllInteriorWhite: true },
-      { key: 'prop_cellar_arch', col: 1, row: 1, defaultFacing: 1, removeAllInteriorWhite: true },
+    ],
+  },
+  {
+    url: cellarArchV2Url,
+    cols: 1,
+    rows: 1,
+    cells: [
+      { key: 'prop_cellar_arch', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 28 },
     ],
   },
   {
@@ -231,6 +252,36 @@ const SHEET_SPECS: SheetSpec[] = [
       { key: 'prop_smuggler_ledger', col: 1, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 90 },
       { key: 'prop_secret_strongbox', col: 0, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 90 },
       { key: 'prop_bollard_anchor', col: 1, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 45 },
+    ],
+  },
+  {
+    url: merchantSpriteUrl,
+    cols: 1,
+    rows: 1,
+    cells: [
+      { key: 'char_merchant', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 30 },
+    ],
+  },
+  {
+    url: urbanVariantsAtlasUrl,
+    cols: 2,
+    rows: 2,
+    cells: [
+      { key: 'prop_gabled_shop', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: true },
+      { key: 'prop_chestnut_tree', col: 1, row: 0, defaultFacing: 1, removeAllInteriorWhite: true },
+      { key: 'prop_double_lamp', col: 0, row: 1, defaultFacing: 1, removeAllInteriorWhite: true },
+      { key: 'prop_barrel_cluster', col: 1, row: 1, defaultFacing: 1, removeAllInteriorWhite: true },
+    ],
+  },
+  {
+    url: storyPropsAtlasUrl,
+    cols: 2,
+    rows: 2,
+    cells: [
+      { key: 'prop_merchant_stall', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 65 },
+      { key: 'prop_iron_fence', col: 1, row: 0, defaultFacing: 1, removeAllInteriorWhite: true },
+      { key: 'prop_mail_pillar', col: 0, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 45 },
+      { key: 'prop_cask_rack', col: 1, row: 1, defaultFacing: 1, removeAllInteriorWhite: true },
     ],
   },
 ];
@@ -414,6 +465,18 @@ const CHARACTER_RIG_SPECS: Record<RiggedCharacterKey, CharacterRigSpec> = {
     trouserShadow: '#222529',
     bootColor: '#17181a',
     coatShear: 0.052,
+  },
+  char_merchant: {
+    legCutY: 0.69,
+    legBandX: [0.36, 0.72],
+    fullCutBelowY: 0.84,
+    hipCenterX: 0.54,
+    hipSpacingRatio: 0.072,
+    hipHeightRatio: 0.34,
+    trouserColor: '#48453d',
+    trouserShadow: '#2f2c27',
+    bootColor: '#2d2219',
+    coatShear: 0.044,
   },
 };
 
@@ -824,8 +887,9 @@ export function resolveEntitySpriteKey(entityId: string): IsoSpriteKey | null {
     case 'ent_park_blogger':
       return 'char_blogger';
     case 'ent_harbor_captain':
-    case 'ent_yard_clue_merchant':
       return 'char_captain';
+    case 'ent_yard_clue_merchant':
+      return 'char_merchant';
 
     // Iconic Interactive Scene Objects
     case 'ent_yard_friend_phone':

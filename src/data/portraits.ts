@@ -4,12 +4,13 @@ import streamerPrintImg from '../assets/images/print_streamer_1796545570235.jpg'
 import bloggerPrintImg from '../assets/images/print_blogger_1796545576217.jpg';
 import motherPrintImg from '../assets/images/print_mother_1796545573671.jpg';
 import antaPrintImg from '../assets/images/print_anta_1796545572736.jpg';
+import merchantPrintImg from '../assets/images/print_clue_merchant_1797689180166.jpg';
 
-import friendImg from '../assets/images/portrait_friend_1796489855442.jpg';
-import judgeImg from '../assets/images/portrait_judge_1796489858089.jpg';
-import phdImg from '../assets/images/portrait_phd_1796489855983.jpg';
-import captainImg from '../assets/images/portrait_captain_1796489858884.jpg';
-import astrologerImg from '../assets/images/portrait_astrologer_1796489858938.jpg';
+import friendImg from '../assets/images/print_friend_1797690803971.jpg';
+import judgeImg from '../assets/images/print_judge_1797690802936.jpg';
+import phdImg from '../assets/images/print_phd_1797690803789.jpg';
+import captainImg from '../assets/images/print_captain_1797690804458.jpg';
+import astrologerImg from '../assets/images/print_astrologer_1797690805644.jpg';
 
 export interface PortraitAsset {
   src?: string;
@@ -33,27 +34,27 @@ export const PROTAGONIST_PORTRAIT: PortraitAsset = {
 const PORTRAIT_BY_ENTITY: Record<string, PortraitAsset> = {
   ent_yard_friend_phone: {
     src: friendImg,
-    alt: '好友立绘',
+    alt: '好友 1940s 版画拼贴立绘',
     monogram: '友',
     accent: '#8c2e26',
     title: '好友',
-    harmonizePrint: true,
+    harmonizePrint: false,
   },
   ent_cel_friend: {
     src: friendImg,
-    alt: '好友立绘',
+    alt: '好友 1940s 版画拼贴立绘',
     monogram: '友',
     accent: '#8c2e26',
     title: '好友',
-    harmonizePrint: true,
+    harmonizePrint: false,
   },
   ent_harbor_friend: {
     src: friendImg,
-    alt: '好友立绘',
+    alt: '好友 1940s 版画拼贴立绘',
     monogram: '友',
     accent: '#8c2e26',
     title: '好友',
-    harmonizePrint: true,
+    harmonizePrint: false,
   },
   ent_yard_neighbor: {
     src: neighborPrintImg,
@@ -65,35 +66,35 @@ const PORTRAIT_BY_ENTITY: Record<string, PortraitAsset> = {
   },
   ent_cel_judge: {
     src: judgeImg,
-    alt: '59岁候补法官立绘',
+    alt: '59岁候补法官 1940s 版画拼贴立绘',
     monogram: '法',
     accent: '#3e5e6d',
     title: '59岁候补法官',
-    harmonizePrint: true,
+    harmonizePrint: false,
   },
   ent_cel_phd: {
     src: phdImg,
-    alt: '42岁失业哲学博士立绘',
+    alt: '42岁失业哲学博士 1940s 版画拼贴立绘',
     monogram: '哲',
     accent: '#3c6652',
     title: '42岁失业哲学博士',
-    harmonizePrint: true,
+    harmonizePrint: false,
   },
   ent_harbor_captain: {
     src: captainImg,
-    alt: '货船船长立绘',
+    alt: '货船船长 1940s 版画拼贴立绘',
     monogram: '船',
     accent: '#3e5e6d',
     title: '货船船长',
-    harmonizePrint: true,
+    harmonizePrint: false,
   },
   ent_cel_astro: {
     src: astrologerImg,
-    alt: '37岁职业占星师立绘',
+    alt: '37岁职业占星师 1940s 版画拼贴立绘',
     monogram: '星',
     accent: '#6d4e7d',
     title: '37岁职业占星师',
-    harmonizePrint: true,
+    harmonizePrint: false,
   },
   ent_cel_streamer: {
     src: streamerPrintImg,
@@ -128,12 +129,12 @@ const PORTRAIT_BY_ENTITY: Record<string, PortraitAsset> = {
     harmonizePrint: false,
   },
   ent_yard_clue_merchant: {
-    src: captainImg,
-    alt: '线索商人 1940s 版画立绘',
+    src: merchantPrintImg,
+    alt: '线索商人 1940s 版画拼贴立绘',
     monogram: '商',
     accent: '#8a5d14',
     title: '线索商人',
-    harmonizePrint: true,
+    harmonizePrint: false,
   },
 };
 

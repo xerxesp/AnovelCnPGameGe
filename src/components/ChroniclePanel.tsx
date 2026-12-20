@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -23,6 +23,25 @@ import { resolveSpeakerPortrait } from '../data/portraits';
 import type { TimePhaseId } from '../engine/clockSchedule';
 import type { FactionStandingRecord } from '../engine/rpgSystems';
 import type { NpcAttitudeResult } from '../engine/worldEchoEngine';
+import { hasNpcVoiceProfile, startNpcSpeech, stopNpcSpeech } from '../utils/sound';
+
+/** Pure exit or modal-open choices remain repeatable; story/reward/branch choices lock after selection. */
+export function isRepeatableChoice(choice: DialogueChoice): boolean {
+  if (choice.check) return false;
+  if (
+    choice.nextNodeId ||
+    choice.costCoins ||
+    choice.grantCoins ||
+    choice.grantClues?.length ||
+    choice.unlockTruth !== undefined ||
+    choice.unlockMap ||
+    choice.factionShifts ||
+    choice.completeBranchKey
+  ) {
+    return false;
+  }
+  return Boolean(choice.endConversation || choice.openModal);
+}
 
 export interface ChronicleEntry {
   id: string;
@@ -78,6 +97,7 @@ interface EvaluatedChoice {
   effectiveDiff?: number;
   checkChance?: number;
   isWhiteRetryUnlocked?: boolean;
+  isUsedLocked?: boolean;
 }
 
 /**
@@ -112,12 +132,33 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
 }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [portraitFailed, setPortraitFailed] = useState(false);
+  const lastSpokenIdRef = useRef<string | null>(null);
+  const typeTimerRef = useRef<number | null>(null);
+  const [typingState, setTypingState] = useState<{
+    entryId: string;
+    shown: number;
+    done: boolean;
+  } | null>(null);
 
   const portrait = resolveSpeakerPortrait(
     activeEntityId,
     activeNode?.npcName,
     activeNode?.speaker
   );
+
+  const latestSpeechEntry = useMemo(() => {
+    for (let i = entries.length - 1; i >= 0; i--) {
+      if (entries[i].kind === 'speech') return entries[i];
+    }
+    return null;
+  }, [entries]);
+
+  const stopTypewriter = () => {
+    if (typeTimerRef.current !== null) {
+      window.clearTimeout(typeTimerRef.current);
+      typeTimerRef.current = null;
+    }
+  };
 
   useEffect(() => {
     setPortraitFailed(false);
@@ -130,6 +171,106 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
       el.scrollTop = el.scrollHeight;
     }
   }, [open, entries.length, activeNode?.id]);
+
+  // Synchronized continuous simulated NPC speech + crisp typewriter reveal
+  useEffect(() => {
+    if (!open || !activeNode) {
+      stopTypewriter();
+      stopNpcSpeech();
+      setTypingState(null);
+      if (!open) {
+        lastSpokenIdRef.current = latestSpeechEntry?.id ?? null;
+      }
+      return;
+    }
+
+    if (!latestSpeechEntry || latestSpeechEntry.id === lastSpokenIdRef.current) {
+      return;
+    }
+
+    lastSpokenIdRef.current = latestSpeechEntry.id;
+    stopTypewriter();
+    stopNpcSpeech();
+
+    const fullText = latestSpeechEntry.text;
+    const shouldVoice = hasNpcVoiceProfile(activeNode.speaker, activeNode.npcName);
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+
+    if (shouldVoice) {
+      startNpcSpeech(fullText, {
+        speaker: activeNode.speaker,
+        npcName: activeNode.npcName,
+      });
+    }
+
+    if (!shouldVoice || reducedMotion || fullText.length === 0) {
+      setTypingState({ entryId: latestSpeechEntry.id, shown: fullText.length, done: true });
+      return;
+    }
+
+    let cursor = 0;
+    const entryId = latestSpeechEntry.id;
+    setTypingState({ entryId, shown: 0, done: false });
+
+    const step = () => {
+      cursor = Math.min(fullText.length, cursor + 1);
+      const finished = cursor >= fullText.length;
+      setTypingState({ entryId, shown: cursor, done: finished });
+
+      const el = scrollRef.current;
+      if (el) {
+        el.scrollTop = el.scrollHeight;
+      }
+
+      if (finished) {
+        typeTimerRef.current = null;
+        return;
+      }
+
+      const ch = fullText[cursor - 1];
+      const delay = /[。！？.!?…—]/.test(ch)
+        ? 110
+        : /[，、；：,:;]/.test(ch)
+        ? 68
+        : 36;
+      typeTimerRef.current = window.setTimeout(step, delay);
+    };
+
+    typeTimerRef.current = window.setTimeout(step, 28);
+
+    return () => {
+      stopTypewriter();
+    };
+  }, [open, activeNode?.id, activeNode?.speaker, activeNode?.npcName, latestSpeechEntry?.id]);
+
+  // Stop speech cleanly on unmount
+  useEffect(() => {
+    return () => {
+      stopTypewriter();
+      stopNpcSpeech();
+    };
+  }, []);
+
+  const isNpcSpeaking = Boolean(
+    open && activeNode && typingState && !typingState.done
+  );
+
+  const finishActiveSpeechImmediately = () => {
+    if (!typingState || typingState.done) return;
+    stopTypewriter();
+    stopNpcSpeech();
+    if (latestSpeechEntry && latestSpeechEntry.id === typingState.entryId) {
+      setTypingState({
+        entryId: latestSpeechEntry.id,
+        shown: latestSpeechEntry.text.length,
+        done: true,
+      });
+    } else {
+      setTypingState(null);
+    }
+  };
 
   // Filter and evaluate choices against Truth targets, gear tags, time phase, factions, links, and Red/White check locks
   const evaluatedChoices: EvaluatedChoice[] = (activeNode?.choices ?? [])
@@ -158,8 +299,13 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
       let effectiveDiff: number | undefined;
       let checkChance: number | undefined;
       let isWhiteRetryUnlocked = false;
+      let isUsedLocked = false;
 
-      if (choice.costCoins && coins < choice.costCoins) {
+      if (!choice.check && !isRepeatableChoice(choice) && usedChoiceIds.has(choice.id)) {
+        disabled = true;
+        isUsedLocked = true;
+        disabledReason = '已选择过';
+      } else if (choice.costCoins && coins < choice.costCoins) {
         disabled = true;
         disabledReason = `需 ${choice.costCoins} 金币（不足）`;
       }
@@ -199,6 +345,7 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
         effectiveDiff,
         checkChance,
         isWhiteRetryUnlocked,
+        isUsedLocked,
       };
     });
 
@@ -262,8 +409,18 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
               <span aria-hidden="true">·</span>
               <span>{activeNode ? '数字键 1–6' : '夜行日志'}</span>
             </div>
-            <h2 className="font-display text-lg font-bold text-[#f4ede0] truncate mt-0.5 tracking-wide">
-              {activeNode ? activeNode.speaker : '深夜行记'}
+            <h2 className="font-display text-lg font-bold text-[#f4ede0] truncate mt-0.5 tracking-wide inline-flex items-center gap-2 max-w-full">
+              <span className="truncate">{activeNode ? activeNode.speaker : '深夜行记'}</span>
+              {isNpcSpeaking && (
+                <span
+                  aria-label="正在说话"
+                  className="inline-flex items-end gap-[2px] h-3.5 shrink-0"
+                >
+                  <span className="w-[2px] h-2 bg-[#c59b45] animate-pulse" />
+                  <span className="w-[2px] h-3.5 bg-[#e6c273] animate-pulse [animation-delay:120ms]" />
+                  <span className="w-[2px] h-2.5 bg-[#c59b45] animate-pulse [animation-delay:240ms]" />
+                </span>
+              )}
             </h2>
             {activeScheduleNote && (
               <p className="text-[11px] text-[#c7bca7] truncate mt-0.5">
@@ -401,10 +558,21 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
               );
             }
 
+            const isTypingThis = Boolean(
+              typingState && !typingState.done && typingState.entryId === entry.id
+            );
+            const shownText = isTypingThis
+              ? entry.text.slice(0, typingState!.shown)
+              : entry.text;
+
             return (
               <div
                 key={entry.id}
-                className={`${opacityClass} px-3.5 py-3 bg-[#f5eedc] border-2 border-[#191714] shadow-[3px_3px_0_rgba(25,23,20,0.2)] space-y-1`}
+                onClick={isTypingThis ? finishActiveSpeechImmediately : undefined}
+                title={isTypingThis ? '点击跳过当前语音与打字效果' : undefined}
+                className={`${opacityClass} px-3.5 py-3 bg-[#f5eedc] border-2 border-[#191714] shadow-[3px_3px_0_rgba(25,23,20,0.2)] space-y-1 ${
+                  isTypingThis ? 'cursor-pointer' : ''
+                }`}
               >
                 {entry.speaker && (
                   <div className="text-xs font-bold text-[#8c2e26] tracking-wide">
@@ -412,7 +580,13 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
                   </div>
                 )}
                 <p className="text-[14px] leading-[1.7] tracking-[0.01em] text-[#191714]">
-                  {entry.text}
+                  {shownText}
+                  {isTypingThis && (
+                    <span
+                      aria-hidden="true"
+                      className="inline-block w-1.5 h-3.5 ml-0.5 align-middle bg-[#8c2e26]/80 animate-pulse"
+                    />
+                  )}
                 </p>
               </div>
             );
@@ -425,7 +599,15 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
         {activeNode ? (
           <div className="space-y-1.5">
             {evaluatedChoices.map((item, index) => {
-              const { choice, disabled, disabledReason, effectiveDiff, checkChance, isWhiteRetryUnlocked } = item;
+              const {
+                choice,
+                disabled,
+                disabledReason,
+                effectiveDiff,
+                checkChance,
+                isWhiteRetryUnlocked,
+                isUsedLocked,
+              } = item;
               const used = usedChoiceIds.has(choice.id);
               const isBranchExclusive = Boolean(choice.requireTargetId);
               const isTruthLinkChoice = choice.requireMinConsistentLinks !== undefined;
@@ -440,8 +622,9 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
               let toneClass =
                 'bg-[#231f1a] border-[#524a3e] text-[#f1e7d2] hover:bg-[#f1e7d2] hover:text-[#191714] hover:border-[#f1e7d2]';
               if (disabled) {
-                toneClass =
-                  'bg-[#161411] border-[#332e27] text-[#6d6559] cursor-not-allowed';
+                toneClass = isUsedLocked
+                  ? 'bg-[#181512] border-[#39332b] text-[#7a7164] cursor-not-allowed'
+                  : 'bg-[#161411] border-[#332e27] text-[#6d6559] cursor-not-allowed';
               } else if (isRedCheck) {
                 toneClass =
                   'bg-[#3b1815] border-[#b8473e] text-[#fce0dc] hover:bg-[#8c2e26] hover:text-[#f8efe0] font-semibold';
@@ -464,7 +647,12 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
                   key={choice.id}
                   type="button"
                   disabled={disabled}
-                  onClick={() => !disabled && onSelectChoice(choice, effectiveDiff)}
+                  onClick={() => {
+                    if (disabled) return;
+                    stopTypewriter();
+                    stopNpcSpeech();
+                    onSelectChoice(choice, effectiveDiff);
+                  }}
                   className={`group w-full text-left px-3 py-2 border text-xs leading-snug transition-colors flex flex-col gap-1 ${
                     disabled ? '' : 'cursor-pointer'
                   } ${toneClass}`}
@@ -523,7 +711,11 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
                     <div className="pl-5 text-[11px] flex items-center gap-1.5 opacity-85">
                       {disabledReason ? (
                         <>
-                          <Lock className="w-3 h-3 shrink-0" />
+                          {isUsedLocked ? (
+                            <Check className="w-3 h-3 shrink-0" />
+                          ) : (
+                            <Lock className="w-3 h-3 shrink-0" />
+                          )}
                           <span>{disabledReason}</span>
                         </>
                       ) : isRedCheck ? (

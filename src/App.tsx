@@ -44,7 +44,11 @@ import {
 } from './components/AcquisitionAlertBanner';
 import { AudioSettingsModal } from './components/AudioSettingsModal';
 import { CanvasIsoWorld } from './components/CanvasIsoWorld';
-import { ChroniclePanel, type ChronicleEntry } from './components/ChroniclePanel';
+import {
+  ChroniclePanel,
+  isRepeatableChoice,
+  type ChronicleEntry,
+} from './components/ChroniclePanel';
 import { ConfigStudioModal } from './components/ConfigStudioModal';
 import { CrpgCaseTracker, CrpgHudDock } from './components/CrpgHudDock';
 import { CrpgFogbellIcon } from './components/CrpgIcons';
@@ -1237,6 +1241,17 @@ export default function App() {
   // Selecting a branching choice in the contextual CRPG Dialogue Drawer (Phase 3: Red/White Checks + Multi-Solutions)
   const handleSelectChoice = useCallback(
     (choice: DialogueChoice, effectiveDifficulty?: number) => {
+      if (!choice.check && !isRepeatableChoice(choice) && usedChoiceIds.has(choice.id)) {
+        return;
+      }
+      if (choice.check) {
+        if (choice.check.kind === 'red' && attemptedRedChecks.has(choice.id)) {
+          return;
+        }
+        if (choice.check.kind === 'white' && passedChecks.has(choice.id)) {
+          return;
+        }
+      }
       if (choice.costCoins) {
         if (coins < choice.costCoins) {
           playErrorTone();
@@ -1371,6 +1386,9 @@ export default function App() {
       showNotice,
       appendChronicle,
       enterDialogueNode,
+      usedChoiceIds,
+      attemptedRedChecks,
+      passedChecks,
     ]
   );
 
