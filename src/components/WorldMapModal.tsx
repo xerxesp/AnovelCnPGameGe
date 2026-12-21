@@ -191,7 +191,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
               <h2 className="font-display text-lg sm:text-xl font-bold tracking-wide truncate text-[#f6eedb]">
                 雾钟港全城勘查图
               </h2>
-              <div className="flex items-center gap-2 text-[11px] font-mono-num text-[#b8ae99] whitespace-nowrap">
+              <div className="flex items-center gap-2 text-[11px] font-mono-num font-medium tracking-[0.06em] text-[#c4b89f] whitespace-nowrap">
                 <span>手绘城区舆图</span>
                 <span aria-hidden="true">·</span>
                 <span className="text-[#dfb868] inline-flex items-center gap-1">

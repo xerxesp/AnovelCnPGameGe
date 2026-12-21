@@ -302,7 +302,9 @@ export const ModalShell: React.FC<ModalShellProps> = ({
               {title}
             </h2>
             {subtitle && (
-              <p className="text-xs text-[#b8ae99] mt-0.5 truncate">{subtitle}</p>
+              <p className="text-xs font-medium tracking-[0.06em] leading-[1.45] text-[#c4b89f] mt-0.5 truncate">
+                {subtitle}
+              </p>
             )}
           </div>
         </div>
@@ -319,7 +321,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
         editionLabel={editionLabel ?? `${title} · 一九四八`}
         stampLabel={stampLabel ?? title.slice(0, 2)}
       />
-      <div className="p-5 sm:p-6 overflow-y-auto flex-1">{children}</div>
+      <div className="p-6 sm:p-7 overflow-y-auto flex-1">{children}</div>
     </section>
   </div>
 );
@@ -437,7 +439,7 @@ export const TasksModal: React.FC<TasksModalProps> = ({
         </div>
 
         {/* Double-Column Broadsheet Split: Branch Quests (Left) + Truth Ledger Index (Right) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-9 lg:gap-10 items-start">
           {/* Left (7 cols): Clean Hairline Branch Quests */}
           <section className="lg:col-span-7 space-y-3">
             <div className="space-y-2">
@@ -526,7 +528,7 @@ export const TasksModal: React.FC<TasksModalProps> = ({
           </section>
 
           {/* Right (5 cols): Dot-Leader Core & Extended Truth Index */}
-          <section className="lg:col-span-5 lg:border-l lg:border-[#191612]/16 lg:pl-8 space-y-5">
+          <section className="lg:col-span-5 lg:border-l lg:border-[#191612]/16 lg:pl-10 space-y-6">
             <div className="space-y-2.5">
               <div className="space-y-2">
                 <div className="flex items-baseline justify-between">
@@ -639,7 +641,7 @@ export const TasksModal: React.FC<TasksModalProps> = ({
               暂无局势号外。
             </p>
           ) : (
-            <div className="relative grid grid-cols-1 md:grid-cols-2 gap-x-10">
+            <div className="relative grid grid-cols-1 md:grid-cols-2 gap-x-12">
               <div
                 className="hidden md:block absolute left-1/2 top-0 bottom-0 w-px bg-[#191612]/16"
                 aria-hidden="true"
@@ -936,7 +938,11 @@ export const DictionaryModal: React.FC<DictionaryModalProps> = ({
 
         {/* TAB 1: Clean Broadsheet Patrol Directory */}
         {tab === 'schedule' && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 divide-y md:divide-y-0">
+          <div className="relative grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-1 divide-y md:divide-y-0">
+            <div
+              className="hidden md:block absolute left-1/2 top-0 bottom-0 w-px bg-[#191612]/16"
+              aria-hidden="true"
+            />
             {SCHEDULED_NPC_META.map((npc) => {
               const live = resolveEntityScheduleSlot(
                 npc.entityId,
@@ -953,18 +959,18 @@ export const DictionaryModal: React.FC<DictionaryModalProps> = ({
               return (
                 <article
                   key={npc.entityId}
-                  className="py-4 border-b border-dashed border-[#b8aa90] flex flex-col justify-between gap-2.5"
+                  className="py-4.5 border-b border-dashed border-[#b8aa90] flex flex-col justify-between gap-3"
                 >
-                  <div className="flex items-start gap-3">
+                  <div className="flex items-start gap-3.5">
                     <PortraitFrame portrait={portrait} sizeClass="w-12 h-16" />
-                    <div className="min-w-0 flex-1 space-y-1">
+                    <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex items-baseline justify-between gap-2">
-                        <h3 className="font-display text-base font-bold text-[#191612]">
+                        <h3 className="font-display text-base font-bold text-[#191612] broadsheet-heading">
                           {npc.npcName}
                         </h3>
                         {att && (
                           <span
-                            className="text-[10px] font-bold shrink-0"
+                            className="text-[10px] font-bold tracking-[0.08em] shrink-0"
                             style={{
                               color:
                                 att.level === 'hostile'
@@ -979,7 +985,7 @@ export const DictionaryModal: React.FC<DictionaryModalProps> = ({
                         )}
                       </div>
 
-                      <div className="flex items-center gap-1.5 text-[11px] font-mono-num text-[#8c2e26] font-semibold">
+                      <div className="flex items-center gap-1.5 text-[11px] font-mono-num text-[#8c2e26] font-semibold tracking-[0.055em]">
                         <CrpgDistrictIcon mapId={live.activeMap} className="w-3 h-3 shrink-0" />
                         <span>{DISTRICT_SHORT_LABEL[live.activeMap]}</span>
                         {isHere && <span className="text-[#8c2e26]">· 同区</span>}
@@ -987,7 +993,10 @@ export const DictionaryModal: React.FC<DictionaryModalProps> = ({
                         {!unlockedMaps.has(live.activeMap) && <span className="text-[#6d6354]">· 未解锁</span>}
                       </div>
 
-                      <p className="text-xs text-[#4f473c] leading-snug" title={npc.scheduleHint}>
+                      <p
+                        className="text-xs text-[#4f473c] leading-[1.82] tracking-[0.036em]"
+                        title={npc.scheduleHint}
+                      >
                         {live.statusNote ?? npc.scheduleHint}
                       </p>
                     </div>
@@ -1009,7 +1018,7 @@ export const DictionaryModal: React.FC<DictionaryModalProps> = ({
                           onJumpToMap?.(live.activeMap);
                           onClose();
                         }}
-                        className="px-2.5 py-1 text-[11px] font-bold bg-[#191612] text-[#f3ead8] hover:bg-[#8c2e26] transition-colors inline-flex items-center gap-1"
+                        className="px-3 py-1 text-[11px] font-bold tracking-[0.08em] bg-[#191612] text-[#f3ead8] hover:bg-[#8c2e26] transition-colors inline-flex items-center gap-1"
                       >
                         <Compass className="w-3 h-3 text-[#dfb868]" />
                         <span>前往{DISTRICT_SHORT_LABEL[live.activeMap]}</span>
@@ -1025,9 +1034,15 @@ export const DictionaryModal: React.FC<DictionaryModalProps> = ({
         {/* TAB 2: Clean Editorial Encountered Roster */}
         {tab === 'dossier' &&
           (entries.length === 0 ? (
-            <p className="py-12 text-center text-sm text-[#5c5345]">尚未收录任何人物证词。</p>
+            <p className="py-12 text-center text-sm text-[#5c5345] tracking-[0.04em]">
+              尚未收录任何人物证词。
+            </p>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 divide-y md:divide-y-0">
+            <div className="relative grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-1 divide-y md:divide-y-0">
+              <div
+                className="hidden md:block absolute left-1/2 top-0 bottom-0 w-px bg-[#191612]/16"
+                aria-hidden="true"
+              />
               {entries.map(([name, recent], idx) => {
                 const meta = FOUNTAIN_NPC_META[name] || {
                   intro: '雾钟镇涉案人员。',
@@ -1039,22 +1054,28 @@ export const DictionaryModal: React.FC<DictionaryModalProps> = ({
                 return (
                   <article
                     key={name}
-                    className="py-3.5 border-b border-dashed border-[#b8aa90] flex items-start gap-3"
+                    className="py-4 border-b border-dashed border-[#b8aa90] flex items-start gap-3.5"
                   >
                     <PortraitFrame portrait={portrait} sizeClass="w-11 h-14" />
-                    <div className="min-w-0 flex-1 space-y-1">
+                    <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex items-baseline justify-between gap-2">
-                        <h3 className="font-display text-[15px] font-bold text-[#191612] truncate">
+                        <h3 className="font-display text-[15px] font-bold text-[#191612] broadsheet-heading truncate">
                           {name}
                         </h3>
-                        <span className="text-[10px] font-mono-num text-[#8c2e26] tabular-nums shrink-0">
+                        <span className="text-[10px] font-mono-num text-[#8c2e26] tabular-nums tracking-[0.08em] shrink-0">
                           {String(idx + 1).padStart(2, '0')}
                         </span>
                       </div>
-                      <p className="text-xs text-[#4a4236] leading-snug" title={meta.past}>
+                      <p
+                        className="text-xs text-[#4a4236] leading-[1.82] tracking-[0.036em]"
+                        title={meta.past}
+                      >
                         {meta.intro}
                       </p>
-                      <p className="text-[11px] text-[#6d221c] italic truncate" title={recent}>
+                      <p
+                        className="text-[11px] text-[#6d221c] italic leading-[1.72] tracking-[0.035em] truncate"
+                        title={recent}
+                      >
                         “{recent}”
                       </p>
                     </div>
@@ -1215,7 +1236,7 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
 
         {/* TABS 1 & 2: Left Tailor Mannequin + Right Minimal Instrument Panel */}
         {(tab === 'traits' || tab === 'gear') && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-9 items-start">
             {/* Left (5 cols): Clean Woodcut Mannequin Paper-Doll */}
             <aside className="lg:col-span-5 border border-[#191612]/40 bg-[#14110e] overflow-hidden">
               <div className="relative aspect-[3/4] w-full bg-[#120f0c] overflow-hidden">
@@ -1266,7 +1287,7 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
                     <h3 className="font-display text-base font-bold text-[#f5eedc] tracking-[0.12em] leading-[1.35] truncate">
                       无名调查员
                     </h3>
-                    <div className="text-[11px] font-mono-num text-[#dfb868] tracking-[0.06em] leading-[1.6] truncate">
+                    <div className="text-[11px] font-mono-num font-medium text-[#dfb868] tracking-[0.06em] leading-[1.6] truncate">
                       {activeTags.length > 0 ? activeTags.join(' · ') : '暂无标签'}
                     </div>
                   </div>
@@ -1275,11 +1296,11 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
             </aside>
 
             {/* Right (7 cols): Broadsheet Instrument Panel with Hairline Divider */}
-            <div className="lg:col-span-7 lg:border-l lg:border-[#191612]/16 lg:pl-7 space-y-6">
+            <div className="lg:col-span-7 lg:border-l lg:border-[#191612]/16 lg:pl-9 space-y-7">
               {tab === 'traits' ? (
                 <>
                   {/* Trait Compass + 4 Minimal Gauges (Hover/Click for description) */}
-                  <section className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center pb-6 border-b border-[#191612]/22">
+                  <section className="grid grid-cols-1 md:grid-cols-12 gap-7 items-center pb-6 border-b border-[#191612]/22">
                     <div className="md:col-span-5 flex flex-col items-center justify-center">
                       <TraitCompassSvg base={traits} effective={effective} />
                     </div>
@@ -1381,7 +1402,7 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
                       <BroadsheetFlourishRule tone="ink-on-paper" compact />
                     </div>
 
-                    <div className="relative grid grid-cols-1 sm:grid-cols-2 gap-x-9 gap-y-4">
+                    <div className="relative grid grid-cols-1 sm:grid-cols-2 gap-x-11 gap-y-5">
                       <div
                         className="hidden sm:block absolute left-1/2 top-0 bottom-0 w-px bg-[#191612]/14"
                         aria-hidden="true"
@@ -1603,7 +1624,7 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
 
         {/* TAB 3: Minimal Four-Faction Brass Balance Scales */}
         {tab === 'factions' && (
-          <div className="relative grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-5">
+          <div className="relative grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-6">
             <div
               className="hidden md:block absolute left-1/2 top-0 bottom-0 w-px bg-[#191612]/16"
               aria-hidden="true"
@@ -1917,7 +1938,7 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
     onClose={onClose}
     maxWidthClass="max-w-4xl"
   >
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
       {SAVE_SLOT_META.map((meta, idx) => {
         const snap = slots[meta.id];
         const isAuto = meta.id === 'auto';
@@ -1932,17 +1953,17 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
         return (
           <section
             key={meta.id}
-            className="border border-[#191612]/28 bg-[#f4ebd8] p-4 flex flex-col justify-between gap-3"
+            className="border border-[#191612]/28 bg-[#f4ebd8] p-5 flex flex-col justify-between gap-3.5"
           >
-            <div className="flex items-center justify-between text-[10px] font-mono-num text-[#6d6354] border-b border-dashed border-[#bfb198] pb-1.5">
+            <div className="flex items-center justify-between text-[10px] font-mono-num text-[#6d6354] border-b border-dashed border-[#bfb198] pb-2 broadsheet-kicker">
               <span>槽位 0{idx + 1} · {isAuto ? '自动' : '手动'}</span>
-              <span className="tabular-nums">
+              <span className="tabular-nums tracking-[0.05em]">
                 {snap?.savedAt ? formatSavedTimestamp(snap.savedAt) : '空置'}
               </span>
             </div>
 
-            <div className="space-y-3 flex-1 flex flex-col justify-between">
-              <div className="flex items-start gap-3">
+            <div className="space-y-3.5 flex-1 flex flex-col justify-between">
+              <div className="flex items-start gap-3.5">
                 <div className="w-10 h-10 shrink-0 bg-[#1a1612] border border-[#c59b45]/60 flex items-center justify-center text-[#d9b66c]">
                   {snap ? (
                     <CrpgDistrictIcon mapId={snap.currentMap} className="w-5 h-5" />
@@ -1951,19 +1972,19 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
                   )}
                 </div>
 
-                <div className="min-w-0 flex-1 space-y-1">
+                <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="font-display text-base font-bold text-[#191612]">
+                    <span className="font-display text-base font-bold text-[#191612] broadsheet-heading">
                       {meta.label}
                     </span>
                   </div>
 
                   {snap ? (
-                    <div className="space-y-1.5">
-                      <div className="text-[11px] font-mono-num text-[#8c2e26] font-bold">
+                    <div className="space-y-2">
+                      <div className="text-[11px] font-mono-num text-[#8c2e26] font-bold tracking-[0.05em] leading-[1.55]">
                         {CRPG_MAPS[snap.currentMap]?.name ?? snap.currentMap} · {clockText}
                       </div>
-                      <div className="font-mono-num text-[11px] text-[#544d42]">
+                      <div className="font-mono-num text-[11px] text-[#544d42] tracking-[0.045em] leading-[1.6] tabular-nums">
                         线索 {snap.collectedClues.length}/{CLUES.length} · 真相 {verifiedCount}/
                         {CORE_TRUTH_NODES.length} · {snap.coins ?? 0} 金币
                       </div>
@@ -1972,7 +1993,7 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
                       </div>
                     </div>
                   ) : (
-                    <p className="text-xs text-[#7c7467] italic leading-relaxed">
+                    <p className="text-xs text-[#7c7467] italic broadsheet-prose">
                       抽屉内尚无卷宗，可随时封存当前夜色调查进度。
                     </p>
                   )}
@@ -2169,7 +2190,9 @@ export const EndingScreen: React.FC<EndingScreenProps> = ({
             <h1 className="font-display italic text-3xl md:text-4xl text-[#f4ede0] text-balance">
               {ending.title}
             </h1>
-            <p className="text-sm text-[#c7bca7]">{ending.subtitle}</p>
+            <p className="text-sm font-medium tracking-[0.06em] leading-[1.7] text-[#cfc5b1]">
+              {ending.subtitle}
+            </p>
             <div className="text-[11px] font-mono-num text-[#b8ae99] pt-1 flex flex-wrap justify-center sm:justify-start gap-x-3 gap-y-1">
               <span>线索 {collectedCluesCount}/{CLUES.length}</span>
               <span aria-hidden="true">/</span>
@@ -2184,15 +2207,15 @@ export const EndingScreen: React.FC<EndingScreenProps> = ({
           </div>
         </div>
 
-        <p className="text-sm md:text-base leading-8 text-[#e4dac3] first-letter:float-left first-letter:font-display first-letter:font-bold first-letter:text-4xl first-letter:leading-none first-letter:mr-2 first-letter:text-[#d9b66c]">
+        <p className="text-sm md:text-[15.5px] leading-[2.05] tracking-[0.04em] text-[#e4dac3] first-letter:float-left first-letter:font-display first-letter:font-bold first-letter:text-4xl first-letter:leading-none first-letter:mr-2.5 first-letter:text-[#d9b66c]">
           {ending.epilogue}
         </p>
 
         {/* Aged Newsprint Broadsheet Verdict Proclamation (No 4-box KPI grid) */}
-        <section className="print-paper text-[#191714] border-2 border-[#c59b45]/75 p-5 sm:p-6 space-y-4 shadow-[4px_4px_0_#0c0a08]">
+        <section className="print-paper text-[#191714] border-2 border-[#c59b45]/75 p-5 sm:p-7 space-y-5 shadow-[4px_4px_0_#0c0a08]">
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-3">
-              <span className="font-display italic text-lg font-bold tracking-[0.06em]">
+              <span className="font-display italic text-lg font-bold tracking-[0.08em]">
                 雾钟镇终审定论号外 · 结案公告
               </span>
               <LetterpressStampMark
@@ -2207,16 +2230,16 @@ export const EndingScreen: React.FC<EndingScreenProps> = ({
             <BroadsheetFlourishRule tone="vermilion-on-paper" compact />
           </div>
 
-          <div className="md:columns-2 md:gap-7 broadsheet-columns space-y-3.5">
+          <div className="md:columns-2 md:gap-11 broadsheet-columns space-y-4">
             {CORE_TRUTH_NODES.map((node) => {
               const draft = truthDrafts[node.id];
               const target = node.targets.find((t) => t.id === draft.verifiedTargetId);
               return (
                 <article
                   key={node.id}
-                  className="break-inside-avoid pb-2.5 border-b border-dashed border-[#9e917b] space-y-0.5"
+                  className="break-inside-avoid pb-3 border-b border-dashed border-[#9e917b] space-y-1"
                 >
-                  <div className="flex items-baseline justify-between gap-2">
+                  <div className="flex items-baseline justify-between gap-2 tracking-[0.05em]">
                     <span className="text-[10px] font-mono-num font-bold text-[#8c2e26]">
                       {node.caseCode} · {node.title}
                     </span>
@@ -2224,7 +2247,7 @@ export const EndingScreen: React.FC<EndingScreenProps> = ({
                       {target ? target.label : '未定论'}
                     </span>
                   </div>
-                  <p className="text-xs text-[#3a352d] leading-relaxed italic">
+                  <p className="text-xs text-[#3a352d] leading-[1.88] tracking-[0.036em] italic">
                     {target?.verdictTitle ?? '尚待进一步复核。'}
                   </p>
                 </article>
@@ -2303,7 +2326,7 @@ export const EndingScreen: React.FC<EndingScreenProps> = ({
         )}
 
         {/* World Scars & Investigator Build */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 border-b border-[#524a3e] pb-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-10 border-b border-[#524a3e] pb-6">
           <div className="space-y-2">
             <div className="text-xs font-bold text-[#e5b96c] flex items-center gap-1.5">
               <AlertTriangle className="w-3.5 h-3.5" />
@@ -2359,7 +2382,7 @@ export const EndingScreen: React.FC<EndingScreenProps> = ({
               稳固关系 {ending.verifiedLinksCount}/{RELATION_LINKS.length}
             </span>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2 text-xs">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-11 gap-y-2.5 text-xs">
             {RELATION_LINKS.map((link) => {
               const rel = relationDrafts[link.id];
               const bridgeName = rel.bridgeClueId !== null ? CLUE_MAP[rel.bridgeClueId]?.name : null;

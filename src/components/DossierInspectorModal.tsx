@@ -89,7 +89,7 @@ export const DossierInspectorModal: React.FC<DossierInspectorModalProps> = ({
               <h2 className="font-display text-xl font-bold text-[#f6eedb] tracking-wide">
                 案卷检视台
               </h2>
-              <span className="text-[11px] font-mono-num text-[#b8ae99]">
+              <span className="text-[11px] font-mono-num font-medium tracking-[0.07em] text-[#c4b89f]">
                 已收录 {ownedList.length}/{DOSSIERS.length} 卷
               </span>
             </div>
@@ -127,15 +127,15 @@ export const DossierInspectorModal: React.FC<DossierInspectorModalProps> = ({
           {/* Left: Narrow Archival Index Directory */}
           <aside className="broadsheet-sidebar w-full md:w-60 shrink-0 border-b md:border-b-0 md:border-r border-[#191612] flex flex-col justify-between overflow-y-auto">
             <div className="p-3.5 space-y-1">
-              <div className="text-[10px] font-mono-num text-[#dfb868]/90 px-2 pb-2 mb-1 border-b border-[#c59b45]/20 flex items-center justify-between">
+              <div className="text-[10px] font-mono-num text-[#dfb868]/90 px-2 pb-2 mb-1 border-b border-[#c59b45]/20 flex items-center justify-between broadsheet-kicker">
                 <span>卷宗目录</span>
-                <span className="tabular-nums">
+                <span className="tabular-nums tracking-[0.06em]">
                   {ownedList.length}/{DOSSIERS.length}
                 </span>
               </div>
 
               {ownedList.length === 0 ? (
-                <p className="text-xs text-[#b8ae99] px-2 py-4 leading-relaxed">
+                <p className="text-xs text-[#b8ae99] px-2 py-4 leading-[1.85] tracking-[0.035em]">
                   尚未拾取任何纸质案卷。
                 </p>
               ) : (
@@ -156,13 +156,13 @@ export const DossierInspectorModal: React.FC<DossierInspectorModalProps> = ({
                           playClick(500);
                           setSelectedId(dos.id);
                         }}
-                        className={`w-full text-left px-2.5 py-2.5 transition-colors cursor-pointer space-y-0.5 ${
+                        className={`w-full text-left px-2.5 py-3 transition-colors cursor-pointer space-y-1 ${
                           isSelected
                             ? 'bg-[#e7dac1] text-[#191612]'
                             : 'text-[#dfd5c1] hover:bg-[#2a221a]'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2 text-[10px] font-mono-num tabular-nums">
+                        <div className="flex items-center justify-between gap-2 text-[10px] font-mono-num tabular-nums tracking-[0.08em]">
                           <span className={isSelected ? 'text-[#8c2e26] font-bold' : 'text-[#d9b66c]'}>
                             {dos.code}
                           </span>
@@ -180,7 +180,7 @@ export const DossierInspectorModal: React.FC<DossierInspectorModalProps> = ({
                             {isComplete ? '已全采' : `${extractedCount}/${totalCount}`}
                           </span>
                         </div>
-                        <div className="text-xs font-semibold leading-snug truncate">
+                        <div className="text-xs font-semibold leading-[1.48] tracking-[0.04em] truncate">
                           {dos.title}
                         </div>
                       </button>
@@ -215,16 +215,16 @@ export const DossierInspectorModal: React.FC<DossierInspectorModalProps> = ({
             ) : (
               <article className="max-w-3xl mx-auto bg-[#f4ebd8] border border-[#191612]/40 shadow-[0_12px_32px_rgba(24,18,12,0.18)] grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
                 {/* Left Folio Page: Title, Metadata & Drop-Cap Lead */}
-                <div className="lg:col-span-5 p-5 sm:p-6 flex flex-col justify-between gap-6 border-b lg:border-b-0 lg:border-r border-[#191612]/18 bg-gradient-to-br from-[#f8f1e1] via-[#f2e8d3] to-[#e9dcc1]">
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between gap-2 text-[11px] font-mono-num text-[#6e6454]">
+                <div className="lg:col-span-5 p-6 sm:p-8 flex flex-col justify-between gap-8 border-b lg:border-b-0 lg:border-r border-[#191612]/18 bg-gradient-to-br from-[#f8f1e1] via-[#f2e8d3] to-[#e9dcc1]">
+                  <div className="space-y-5">
+                    <div className="flex items-center justify-between gap-2 text-[11px] font-mono-num font-medium text-[#6a6050] tracking-[0.09em] leading-[1.45]">
                       <span>{activeDossier.code}</span>
                       <span>{activeDossier.locationLabel}</span>
                     </div>
 
                     <div className="space-y-3">
                       <div className="flex items-start justify-between gap-2.5">
-                        <h3 className="font-display text-2xl font-bold text-[#191714] leading-tight text-balance flex-1 min-w-0">
+                        <h3 className="font-display text-2xl font-bold text-[#191714] broadsheet-heading text-balance flex-1 min-w-0">
                           {activeDossier.title}
                         </h3>
                         <LetterpressStampMark
@@ -243,12 +243,12 @@ export const DossierInspectorModal: React.FC<DossierInspectorModalProps> = ({
                       />
                     </div>
 
-                    <p className="text-[13px] text-[#3f382e] leading-[1.85] broadsheet-dropcap">
+                    <p className="text-[13.5px] text-[#3a3329] broadsheet-prose broadsheet-dropcap">
                       {activeDossier.summary}
                     </p>
                   </div>
 
-                  <div className="pt-4 border-t border-dashed border-[#b0a289] flex items-center justify-between gap-2 text-[11px] font-mono-num">
+                  <div className="pt-4 border-t border-dashed border-[#b0a289] flex items-center justify-between gap-2 text-[11px] font-mono-num tracking-[0.05em]">
                     <span className="text-[#5c5345] tabular-nums">
                       已划证 {activeExtractedCount}/{activeDossier.passages.length}
                     </span>
@@ -273,13 +273,13 @@ export const DossierInspectorModal: React.FC<DossierInspectorModalProps> = ({
                 </div>
 
                 {/* Right Folio Page: Clean Numbered Excerpts & Expandable Notes */}
-                <div className="lg:col-span-7 p-5 sm:p-6 bg-[#f7f0e0] space-y-4">
-                  <div className="space-y-2">
+                <div className="lg:col-span-7 p-6 sm:p-8 bg-[#f7f0e0] space-y-5">
+                  <div className="space-y-2.5">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-display font-bold text-[#191714] tracking-[0.1em]">
+                      <span className="font-display font-bold text-[#191714] tracking-[0.14em]">
                         原文节选
                       </span>
-                      <span className="text-[11px] text-[#6d6354]">
+                      <span className="text-[11px] font-medium text-[#685e4f] tracking-[0.07em]">
                         划出疑点即可入库
                       </span>
                     </div>
@@ -295,14 +295,14 @@ export const DossierInspectorModal: React.FC<DossierInspectorModalProps> = ({
                       return (
                         <section
                           key={p.id}
-                          className="py-4 first:pt-1 last:pb-1 space-y-2.5"
+                          className="py-5 first:pt-1 last:pb-1 space-y-3"
                         >
                           <div className="flex items-center justify-between gap-3 flex-wrap">
-                            <div className="flex items-baseline gap-2 text-xs">
+                            <div className="flex items-baseline gap-2.5 text-xs tracking-[0.07em]">
                               <span className="font-mono-num font-bold text-[#8c2e26] tabular-nums">
                                 0{idx + 1}
                               </span>
-                              <span className="font-bold text-[#2f2922]">
+                              <span className="font-semibold text-[#2a241d]">
                                 {p.label}
                               </span>
                             </div>
@@ -342,18 +342,18 @@ export const DossierInspectorModal: React.FC<DossierInspectorModalProps> = ({
                           </div>
 
                           <blockquote
-                            className={`font-display text-[15px] leading-[1.8] transition-colors ${
+                            className={`font-display text-[15px] broadsheet-quote transition-colors ${
                               extracted
-                                ? 'text-[#191714] underline decoration-[#234d37]/55 decoration-1 underline-offset-4'
-                                : 'text-[#241f1a] underline decoration-[#8c2e26]/55 decoration-dashed underline-offset-4'
+                                ? 'text-[#191714] underline decoration-[#234d37]/55 decoration-1 underline-offset-[6px]'
+                                : 'text-[#241f1a] underline decoration-[#8c2e26]/55 decoration-dashed underline-offset-[6px]'
                             }`}
                           >
                             “{p.quote}”
                           </blockquote>
 
                           {extracted && noteOpen && (
-                            <p className="text-xs text-[#234d37] bg-[#eae4d3] border border-[#234d37]/25 px-3 py-2 leading-relaxed">
-                              <strong className="mr-1.5 font-mono-num">批注 ·</strong>
+                            <p className="text-xs text-[#234d37] bg-[#eae4d3] border border-[#234d37]/25 px-3.5 py-2.5 broadsheet-prose">
+                              <strong className="mr-2 font-mono-num tracking-[0.08em]">批注 ·</strong>
                               {p.analysis}
                             </p>
                           )}

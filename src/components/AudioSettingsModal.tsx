@@ -275,7 +275,7 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
               >
                 音频与留声机
               </h2>
-              <p className="text-xs text-[#b8ae99] truncate">
+              <p className="text-xs font-medium tracking-[0.06em] leading-[1.45] text-[#c4b89f] truncate">
                 独立调节配乐、夜雨环境、脚步与界面拟音音量
               </p>
             </div>

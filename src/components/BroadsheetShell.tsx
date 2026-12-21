@@ -481,13 +481,15 @@ export const BroadsheetModalShell: React.FC<BroadsheetModalShellProps> = ({
                     {title}
                   </h2>
                   {issueMeta && (
-                    <span className="hidden sm:inline shrink-0 font-mono-num text-[11px] text-[#c7b38a] whitespace-nowrap">
+                    <span className="hidden sm:inline shrink-0 font-mono-num text-[11px] font-medium tracking-[0.08em] text-[#cfbe98] whitespace-nowrap">
                       {issueMeta}
                     </span>
                   )}
                 </div>
                 {subtitle && (
-                  <p className="mt-0.5 truncate text-xs text-[#b5aa95]">{subtitle}</p>
+                  <p className="mt-0.5 truncate text-xs font-medium tracking-[0.06em] leading-[1.45] text-[#c4b89f]">
+                    {subtitle}
+                  </p>
                 )}
               </div>
             </div>

@@ -669,15 +669,22 @@ body,
 }
 
 .broadsheet-prose {
-  letter-spacing: 0.035em;
-  line-height: 1.92;
+  letter-spacing: 0.04em;
+  line-height: 1.96;
+  text-align: justify;
+  text-justify: inter-ideograph;
+}
+
+.broadsheet-quote {
+  letter-spacing: 0.045em;
+  line-height: 2.04;
   text-align: justify;
   text-justify: inter-ideograph;
 }
 
 .broadsheet-ledger-row {
-  letter-spacing: 0.035em;
-  line-height: 1.65;
+  letter-spacing: 0.04em;
+  line-height: 1.72;
 }
 
 /* 1948 Letterpress Flourish Strip & Carved Woodcut Stamp */

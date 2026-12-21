@@ -169,7 +169,9 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
               <h2 className="font-display text-xl font-bold tracking-wide text-[#f6eedb]">
                 暗巷情报行
               </h2>
-              <span className="text-[11px] text-[#b8ae99]">典当目录</span>
+              <span className="text-[11px] font-medium tracking-[0.12em] text-[#c4b89f]">
+                典当目录
+              </span>
             </div>
           </div>
 
@@ -232,7 +234,7 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
                   size="sm"
                   tiltDeg={-4}
                 />
-                <div className="text-xs text-[#e8dcc2] tracking-[0.06em] truncate">
+                <div className="text-xs font-medium text-[#ede1c8] tracking-[0.08em] truncate">
                   旧院暗巷报价表 · 点击条目展开详情
                 </div>
               </div>
@@ -293,7 +295,7 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+        <div className="flex-1 overflow-y-auto p-6 space-y-5">
           <div className="flex items-center gap-3">
             <BroadsheetFlourishRule
               tone="vermilion-on-paper"
@@ -324,8 +326,8 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
           {/* Tab 1: Buy Clues — Pawnshop Directory Ledger */}
           {tab === 'buy-clues' && (
             <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#191612]/15">
-                <div className="flex flex-wrap items-center gap-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#191612]/15">
+                <div className="flex flex-wrap items-center gap-4 text-xs tracking-[0.08em]">
                   {(
                     [
                       { id: 'all', label: '全部' },
@@ -355,7 +357,7 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
                   ))}
                 </div>
                 {bondSummary.hasEconomyT3 && (
-                  <span className="text-[11px] font-semibold text-[#7d5210]">
+                  <span className="text-[11px] font-semibold text-[#7d5210] tracking-[0.06em]">
                     线人搭头 · 购卡 20% 概率赠 1 张
                   </span>
                 )}
@@ -374,17 +376,17 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
                     const isOpen = expandedId === rowKey;
                     return (
                       <div key={clue.id} className="editorial-row">
-                        <div className="py-2.5 px-2 flex items-center justify-between gap-3">
+                        <div className="py-3 px-2.5 flex items-center justify-between gap-5 broadsheet-ledger-row">
                           <button
                             type="button"
                             onClick={() => toggleExpand(rowKey)}
                             title={clue.summary}
-                            className="flex-1 min-w-0 text-left flex items-baseline gap-2.5 flex-wrap cursor-pointer"
+                            className="flex-1 min-w-0 text-left flex items-baseline gap-3 flex-wrap cursor-pointer"
                           >
-                            <span className="font-display text-[15px] font-bold text-[#191612]">
+                            <span className="font-display text-[15px] font-bold text-[#191612] broadsheet-heading">
                               {clue.name}
                             </span>
-                            <span className="text-[11px] text-[#6d6354] whitespace-nowrap">
+                            <span className="text-[11px] text-[#6d6354] tracking-[0.055em] whitespace-nowrap">
                               {clue.merchantOnly ? '专供 · ' : ''}
                               {clue.category}
                               <span aria-hidden="true"> · </span>
@@ -398,14 +400,14 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
                           </button>
 
                           <div className="flex items-center gap-3 shrink-0">
-                            <span className="font-mono-num text-sm font-bold text-[#8c2e26] tabular-nums w-14 text-right">
+                            <span className="font-mono-num text-sm font-bold text-[#8c2e26] tabular-nums w-14 text-right tracking-[0.04em]">
                               {clue.price} 金
                             </span>
                             <button
                               type="button"
                               disabled={!canAfford}
                               onClick={() => onBuyClue(clue.id, clue.price)}
-                              className="px-3 py-1 text-xs font-bold bg-[#191612] text-[#f5eedc] hover:bg-[#8c2e26] disabled:opacity-35 disabled:cursor-not-allowed transition-colors whitespace-nowrap inline-flex items-center gap-1"
+                              className="px-3 py-1 text-xs font-bold tracking-[0.08em] bg-[#191612] text-[#f5eedc] hover:bg-[#8c2e26] disabled:opacity-35 disabled:cursor-not-allowed transition-colors whitespace-nowrap inline-flex items-center gap-1"
                             >
                               <ShoppingBag className="w-3 h-3" />
                               <span>购买</span>
@@ -414,9 +416,11 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
                         </div>
 
                         {isOpen && (
-                          <div className="pb-3 px-2 text-xs text-[#4a4236] space-y-1 max-w-2xl">
-                            <p className="leading-relaxed">{clue.summary}</p>
-                            <p className="text-[11px] text-[#756956]">来源：{clue.source}</p>
+                          <div className="pb-3.5 px-2.5 text-xs text-[#4a4236] space-y-1.5 max-w-[60ch]">
+                            <p className="broadsheet-prose">{clue.summary}</p>
+                            <p className="text-[11px] text-[#756956] tracking-[0.045em] leading-[1.72]">
+                              来源：{clue.source}
+                            </p>
                           </div>
                         )}
                       </div>
@@ -449,17 +453,17 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
                     const isOpen = expandedId === rowKey;
                     return (
                       <div key={clue.id} className="editorial-row">
-                        <div className="py-2.5 px-2 flex items-center justify-between gap-3">
+                        <div className="py-3 px-2.5 flex items-center justify-between gap-5 broadsheet-ledger-row">
                           <button
                             type="button"
                             onClick={() => toggleExpand(rowKey)}
                             title={clue.source}
-                            className="flex-1 min-w-0 text-left flex items-baseline gap-2.5 flex-wrap cursor-pointer"
+                            className="flex-1 min-w-0 text-left flex items-baseline gap-3 flex-wrap cursor-pointer"
                           >
-                            <span className="font-display text-[15px] font-bold text-[#191612]">
+                            <span className="font-display text-[15px] font-bold text-[#191612] broadsheet-heading">
                               {clue.name}
                             </span>
-                            <span className="text-[11px] text-[#6d6354] font-mono-num whitespace-nowrap">
+                            <span className="text-[11px] text-[#6d6354] font-mono-num tracking-[0.055em] whitespace-nowrap">
                               {factionInfo.label}
                               {isPinned && (
                                 <span className="text-[#8c2e26] font-bold ml-1.5">· 图谱挂载中</span>
@@ -468,20 +472,20 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
                           </button>
 
                           <div className="flex items-center gap-3 shrink-0">
-                            <span className="font-mono-num text-sm font-bold text-[#234d37] tabular-nums w-14 text-right">
+                            <span className="font-mono-num text-sm font-bold text-[#234d37] tabular-nums w-14 text-right tracking-[0.04em]">
                               +{sellPrice} 金
                             </span>
                             <button
                               type="button"
                               onClick={() => onSellClue(clue.id, sellPrice)}
-                              className="px-3 py-1 text-xs font-bold border border-[#191612]/55 text-[#191612] hover:bg-[#8c2e26] hover:text-[#faf3e3] hover:border-[#8c2e26] transition-colors whitespace-nowrap"
+                              className="px-3 py-1 text-xs font-bold tracking-[0.08em] border border-[#191612]/55 text-[#191612] hover:bg-[#8c2e26] hover:text-[#faf3e3] hover:border-[#8c2e26] transition-colors whitespace-nowrap"
                             >
                               典当
                             </button>
                           </div>
                         </div>
                         {isOpen && (
-                          <div className="pb-2.5 px-2 text-[11px] text-[#6a6050]">
+                          <div className="pb-3 px-2.5 text-[11px] text-[#6a6050] tracking-[0.045em] leading-[1.75]">
                             来源：{clue.source}
                           </div>
                         )}
@@ -506,34 +510,34 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
                 const isOpen = expandedId === rowKey;
                 return (
                   <div key={item.id} className="transition-colors hover:bg-[#241d17]">
-                    <div className="px-4 py-3 flex items-center justify-between gap-4">
+                    <div className="px-4 py-3.5 flex items-center justify-between gap-4 broadsheet-ledger-row">
                       <button
                         type="button"
                         onClick={() => toggleExpand(rowKey)}
                         title={item.desc}
-                        className="flex-1 min-w-0 text-left flex flex-wrap items-baseline gap-x-3 gap-y-0.5 cursor-pointer"
+                        className="flex-1 min-w-0 text-left flex flex-wrap items-baseline gap-x-3.5 gap-y-1 cursor-pointer"
                       >
-                        <span className="text-[10px] font-mono-num text-[#dfb868] w-10 shrink-0">
+                        <span className="text-[10px] font-mono-num text-[#dfb868] broadsheet-kicker w-11 shrink-0">
                           {GEAR_SLOTS[item.slot].label}
                         </span>
-                        <span className="font-display text-[15px] font-bold text-[#f6eedb]">
+                        <span className="font-display text-[15px] font-bold text-[#f6eedb] broadsheet-heading">
                           {item.name}
                         </span>
-                        <span className="text-xs font-mono-num text-[#98d6b3]">
+                        <span className="text-xs font-mono-num text-[#98d6b3] tracking-[0.045em]">
                           {bonusLabel}
                           {item.tag ? ` · 「${item.tag}」` : ''}
                         </span>
                       </button>
 
                       <div className="flex items-center gap-3 shrink-0">
-                        <span className="font-mono-num text-sm font-bold text-[#e8c678] tabular-nums w-14 text-right">
+                        <span className="font-mono-num text-sm font-bold text-[#e8c678] tabular-nums w-14 text-right tracking-[0.04em]">
                           {item.price} 金
                         </span>
                         <button
                           type="button"
                           disabled={owned || !canAfford}
                           onClick={() => onBuyGear(item.id, item.price)}
-                          className={`px-3 py-1 text-xs font-bold transition-colors whitespace-nowrap inline-flex items-center gap-1 ${
+                          className={`px-3 py-1 text-xs font-bold tracking-[0.08em] transition-colors whitespace-nowrap inline-flex items-center gap-1 ${
                             owned
                               ? 'bg-[#234d37] text-[#dff2e7] cursor-default'
                               : 'bg-[#8c2e26] text-[#faf3e3] hover:bg-[#a6372e] disabled:opacity-35 disabled:cursor-not-allowed'
@@ -551,7 +555,7 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
                       </div>
                     </div>
                     {isOpen && (
-                      <div className="px-4 pb-3 pl-14 text-xs text-[#c7bba6] leading-relaxed">
+                      <div className="px-4 pb-3.5 pl-[60px] text-xs text-[#cfc3ad] leading-[1.92] tracking-[0.04em] max-w-[64ch]">
                         {item.desc}
                       </div>
                     )}
@@ -684,19 +688,21 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
                       return (
                         <div
                           key={biz.id}
-                          className="py-3.5 px-2 flex flex-wrap items-center justify-between gap-4"
+                          className="py-4 px-2.5 flex flex-wrap items-center justify-between gap-4 broadsheet-ledger-row"
                         >
-                          <div className="space-y-0.5 min-w-0">
-                            <div className="flex items-baseline gap-2.5">
-                              <h4 className="font-display text-base font-bold text-[#191612]">
+                          <div className="space-y-1 min-w-0">
+                            <div className="flex items-baseline gap-3 flex-wrap">
+                              <h4 className="font-display text-base font-bold text-[#191612] broadsheet-heading">
                                 {biz.name}
                               </h4>
-                              <span className="text-[11px] font-mono-num text-[#6d6354] tabular-nums">
+                              <span className="text-[11px] font-mono-num text-[#6d6354] tabular-nums tracking-[0.05em]">
                                 波动 {biz.minDelta}~+{biz.maxDelta} 金 · 盈率{' '}
                                 {Math.round(biz.profitChance * 100)}%
                               </span>
                             </div>
-                            <p className="text-xs text-[#574f43]">{biz.subtitle}</p>
+                            <p className="text-xs text-[#574f43] leading-[1.82] tracking-[0.038em]">
+                              {biz.subtitle}
+                            </p>
                           </div>
 
                           <div className="flex items-center gap-3 shrink-0">

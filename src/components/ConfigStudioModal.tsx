@@ -264,7 +264,7 @@ export const ConfigStudioModal: React.FC<ConfigStudioModalProps> = ({
                   </span>
                 )}
               </div>
-              <p className="text-[11px] font-mono-num text-[#c2b8a3] mt-0.5 truncate">
+              <p className="text-[11px] font-mono-num font-medium tracking-[0.045em] text-[#ccc2ae] mt-0.5 truncate">
                 当前生效：线索 {currentStats.clues} · 真相节点 {currentStats.truthNodes} · 扩展规则{' '}
                 {currentStats.expansionRules} · 联动线 {currentStats.relationLinks} · 资料{' '}
                 {currentStats.dossiers} · 对话 {currentStats.dialogues}

@@ -424,7 +424,7 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
               )}
             </h2>
             {activeScheduleNote && (
-              <p className="text-[11px] text-[#c7bca7] truncate mt-0.5">
+              <p className="text-[11px] font-medium tracking-[0.05em] leading-[1.45] text-[#cfc4af] truncate mt-0.5">
                 {activeScheduleNote}
               </p>
             )}
