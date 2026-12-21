@@ -56,18 +56,108 @@ const RegistrationCorner: React.FC<{ className?: string }> = ({ className = '' }
 );
 
 /**
- * Classic CRPG Sculpted Crest & Monumental Letterpress Title Lockup:
- * Custom bronze copperplate fogbell crest dissolved seamlessly into the nocturnal painting,
- * crowned with restrained engraved typography (zero boxy frames, zero clip-art clutter).
+ * Hidden inline SVG filter bank imparting subtle 1948 letterpress edge distress,
+ * horizontal brushed-brass micro-pitting, and aged patina strictly within glyph silhouettes.
+ */
+const LetterpressMetalFilterDefs: React.FC = () => (
+  <svg
+    width="0"
+    height="0"
+    className="absolute pointer-events-none"
+    aria-hidden="true"
+    focusable="false"
+  >
+    <defs>
+      <filter
+        id="crpg-lead-patina"
+        x="-8%"
+        y="-14%"
+        width="116%"
+        height="128%"
+        colorInterpolationFilters="sRGB"
+      >
+        {/* Brushed metal horizontal pitting & letterpress ink grain */}
+        <feTurbulence
+          type="fractalNoise"
+          baseFrequency="0.065 0.78"
+          numOctaves="3"
+          seed="48"
+          result="brushedNoise"
+        />
+        <feColorMatrix
+          in="brushedNoise"
+          type="matrix"
+          values="0 0 0 0 0.14
+                  0 0 0 0 0.09
+                  0 0 0 0 0.05
+                  0 0 0 0.42 -0.14"
+          result="patinaGrain"
+        />
+        {/* Subtle organic 1948 cast-lead ink edge wobble */}
+        <feTurbulence
+          type="fractalNoise"
+          baseFrequency="0.34"
+          numOctaves="2"
+          seed="19"
+          result="edgeNoise"
+        />
+        <feDisplacementMap
+          in="SourceGraphic"
+          in2="edgeNoise"
+          scale="0.72"
+          xChannelSelector="R"
+          yChannelSelector="G"
+          result="roughened"
+        />
+        {/* Clip micro-pitting strictly inside the letterforms */}
+        <feComposite
+          in="patinaGrain"
+          in2="roughened"
+          operator="in"
+          result="clippedPatina"
+        />
+        <feMerge>
+          <feMergeNode in="roughened" />
+          <feMergeNode in="clippedPatina" />
+        </feMerge>
+      </filter>
+    </defs>
+  </svg>
+);
+
+/**
+ * Tapered 1948 copperplate burin engraving ticks flanking the monumental wordmark.
+ */
+const EngravingFlankTicks: React.FC<{ mirrored?: boolean }> = ({ mirrored = false }) => (
+  <svg
+    viewBox="0 0 36 32"
+    className={`hidden sm:block w-[26px] lg:w-[32px] h-auto shrink-0 text-[#c9a35d]/70 ${
+      mirrored ? '-scale-x-100' : ''
+    }`}
+    aria-hidden="true"
+  >
+    <line x1="2" y1="16" x2="34" y2="16" stroke="currentColor" strokeWidth="1.15" />
+    <line x1="12" y1="10" x2="34" y2="10" stroke="currentColor" strokeWidth="0.7" strokeOpacity="0.62" />
+    <line x1="12" y1="22" x2="34" y2="22" stroke="currentColor" strokeWidth="0.7" strokeOpacity="0.62" />
+    <polygon points="34,16 30,13.2 26,16 30,18.8" fill="#8f2f26" stroke="#e2be72" strokeWidth="0.65" />
+  </svg>
+);
+
+/**
+ * Classic CRPG Sculpted Crest & 1948 Letterpress Forged-Metal Title Lockup:
+ * 4-strata stacked typography (cast cavity shadow → oxidized bronze chamfer bevel
+ * → horizon-reflection brushed brass + woodcut crosshatch + SVG patina pitting
+ * → top-edge specular catchlight + slow gaslamp sheen sweep).
  */
 const ClassicCrpgTitleLockup: React.FC = () => {
   const [crestFailed, setCrestFailed] = useState(false);
 
   return (
-    <header className="relative flex flex-col items-center text-center select-none">
+    <header className="relative flex flex-col items-center text-center select-none w-full">
+      <LetterpressMetalFilterDefs />
+
       {/* Bespoke Engraved Antique Bronze Fogbell Crest */}
-      <div className="relative w-[166px] h-[166px] sm:w-[198px] sm:h-[198px] lg:w-[218px] lg:h-[218px] flex items-center justify-center">
-        {/* Soft warm gaslamp halo behind the crest for seamless figure-ground depth */}
+      <div className="relative w-[158px] h-[158px] sm:w-[190px] sm:h-[190px] lg:w-[208px] lg:h-[208px] flex items-center justify-center">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-4 rounded-full bg-[radial-gradient(circle,rgba(202,158,76,0.22)_0%,rgba(140,46,38,0.08)_42%,transparent_72%)]"
@@ -85,38 +175,112 @@ const ClassicCrpgTitleLockup: React.FC = () => {
         )}
       </div>
 
-      {/* Engraved Eyebrow — 无 名 者 */}
-      <div className="-mt-2 sm:-mt-3 flex items-center justify-center gap-3.5 w-full max-w-[260px]">
-        <span
-          aria-hidden="true"
-          className="h-px flex-1 bg-gradient-to-r from-transparent to-[#d4b370]/72"
-        />
-        <span className="crpg-title-kicker text-[13px] sm:text-[14.5px] font-semibold tracking-[0.58em] pl-[0.58em] whitespace-nowrap">
+      {/* Engraved Open Chamfered Eyebrow — 无 名 者 */}
+      <div className="-mt-2.5 sm:-mt-3 flex items-center justify-center gap-3 w-full max-w-[276px]">
+        <svg viewBox="0 0 64 10" className="h-[8px] flex-1 max-w-[68px]" aria-hidden="true">
+          <line x1="0" y1="5" x2="54" y2="5" stroke="url(#eyebrowFadeL)" strokeWidth="0.9" />
+          <polygon points="56,5 60,2 64,5 60,8" fill="none" stroke="#d5b36e" strokeWidth="0.85" />
+          <defs>
+            <linearGradient id="eyebrowFadeL" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="rgba(213,179,110,0)" />
+              <stop offset="100%" stopColor="rgba(213,179,110,0.85)" />
+            </linearGradient>
+          </defs>
+        </svg>
+
+        <span className="crpg-title-kicker text-[13.5px] sm:text-[15px] font-bold tracking-[0.6em] pl-[0.6em] whitespace-nowrap">
           无名者
         </span>
-        <span
-          aria-hidden="true"
-          className="h-px flex-1 bg-gradient-to-l from-transparent to-[#d4b370]/72"
-        />
+
+        <svg viewBox="0 0 64 10" className="h-[8px] flex-1 max-w-[68px] -scale-x-100" aria-hidden="true">
+          <line x1="0" y1="5" x2="54" y2="5" stroke="url(#eyebrowFadeR)" strokeWidth="0.9" />
+          <polygon points="56,5 60,2 64,5 60,8" fill="none" stroke="#d5b36e" strokeWidth="0.85" />
+          <defs>
+            <linearGradient id="eyebrowFadeR" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="rgba(213,179,110,0)" />
+              <stop offset="100%" stopColor="rgba(213,179,110,0.85)" />
+            </linearGradient>
+          </defs>
+        </svg>
       </div>
 
-      {/* Monumental Carved Serif Title — 雾钟档案 */}
-      <h1 className="mt-2 sm:mt-2.5 leading-none">
-        <span className="crpg-title-monument block text-[48px] sm:text-[58px] lg:text-[64px] tracking-[0.2em] pl-[0.2em] whitespace-nowrap">
-          雾钟档案
-        </span>
-      </h1>
+      {/* Monumental 4-Layer Forged Bronze & 1948 Woodcut Title Wordmark */}
+      <div className="mt-1.5 sm:mt-2 flex items-center justify-center gap-2 sm:gap-3 w-full">
+        <EngravingFlankTicks />
 
-      {/* Hairline Rule & Whisper-Quiet Classic CRPG Colophon */}
-      <div className="mt-3 sm:mt-3.5 flex flex-col items-center gap-2 w-full max-w-[304px]">
-        <div className="flex items-center gap-2.5 w-full" aria-hidden="true">
-          <span className="h-px flex-1 bg-gradient-to-r from-transparent via-[#c9a864]/45 to-[#d8b774]/85" />
-          <span className="w-[5px] h-[5px] rotate-45 bg-[#a8382c] ring-1 ring-[#e2c278]/70 shrink-0" />
-          <span className="h-px flex-1 bg-gradient-to-l from-transparent via-[#c9a864]/45 to-[#d8b774]/85" />
+        <h1
+          className="relative inline-grid crpg-wordmark-stack text-[44px] sm:text-[56px] lg:text-[64px] tracking-[0.16em] sm:tracking-[0.2em] whitespace-nowrap"
+          style={{ padding: '0.06em 0 0.08em 0.18em' }}
+        >
+          {/* Stratum 1: Cast Deep Cavity Shadow */}
+          <span
+            aria-hidden="true"
+            className="col-start-1 row-start-1 crpg-metal-shadow translate-y-[2.5px] pointer-events-none"
+          >
+            雾钟档案
+          </span>
+
+          {/* Stratum 2: Oxidized Cast-Bronze Chamfer Rim */}
+          <span
+            aria-hidden="true"
+            className="col-start-1 row-start-1 crpg-metal-bevel translate-y-[0.8px] pointer-events-none"
+          >
+            雾钟档案
+          </span>
+
+          {/* Stratum 3: Horizon-Reflection Aged Brass + Woodcut Crosshatch + SVG Lead Patina */}
+          <span className="col-start-1 row-start-1 crpg-metal-face">
+            雾钟档案
+          </span>
+
+          {/* Stratum 4a: Crisp Upper-Bevel Specular Catchlight */}
+          <span
+            aria-hidden="true"
+            className="col-start-1 row-start-1 crpg-metal-catchlight -translate-y-[0.7px] pointer-events-none"
+          >
+            雾钟档案
+          </span>
+
+          {/* Stratum 4b: Slow Swaying Gaslamp Metallic Sheen Sweep */}
+          <span
+            aria-hidden="true"
+            className="col-start-1 row-start-1 crpg-metal-sheen pointer-events-none"
+          >
+            雾钟档案
+          </span>
+        </h1>
+
+        <EngravingFlankTicks mirrored />
+      </div>
+
+      {/* Engraved Blade Rule + Specimen Colophon */}
+      <div className="mt-2.5 sm:mt-3 flex flex-col items-center gap-2 w-full max-w-[336px]">
+        <div className="flex items-center gap-2 w-full" aria-hidden="true">
+          <div className="flex-1 flex flex-col gap-[2px]">
+            <div className="h-[1px] bg-gradient-to-r from-transparent via-[#c7a158]/50 to-[#e3c278]/92" />
+            <div className="h-[0.5px] bg-gradient-to-r from-transparent to-[#a58142]/45" />
+          </div>
+          <svg viewBox="0 0 18 14" className="w-[15px] h-[12px] shrink-0" aria-hidden="true">
+            <polygon points="9,1 16,7 9,13 2,7" fill="none" stroke="#d8b56c" strokeWidth="1" />
+            <polygon points="9,3.6 13,7 9,10.4 5,7" fill="#8f2f26" />
+          </svg>
+          <div className="flex-1 flex flex-col gap-[2px]">
+            <div className="h-[1px] bg-gradient-to-l from-transparent via-[#c7a158]/50 to-[#e3c278]/92" />
+            <div className="h-[0.5px] bg-gradient-to-l from-transparent to-[#a58142]/45" />
+          </div>
         </div>
-        <span className="font-crpg-latin text-[9.5px] sm:text-[10.5px] font-medium tracking-[0.38em] pl-[0.38em] text-[#cbb07a]/82 whitespace-nowrap">
-          THE NAMELESS · 1948
-        </span>
+
+        <div className="flex items-center justify-center gap-2.5">
+          <span aria-hidden="true" className="text-[7px] text-[#b99552]/70">
+            ◆
+          </span>
+          <span className="crpg-colophon-metal text-[9.5px] sm:text-[10.5px] font-semibold tracking-[0.4em] pl-[0.4em] whitespace-nowrap">
+            THE NAMELESS · 1948
+          </span>
+          <span aria-hidden="true" className="text-[7px] text-[#b99552]/70">
+            ◆
+          </span>
+        </div>
       </div>
     </header>
   );

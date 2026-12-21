@@ -777,34 +777,147 @@ body,
     background-color 160ms ease;
 }
 
-/* Classic AAA CRPG Monumental Carved Bone-Ivory & Brushed Brass Title */
+/* Classic AAA CRPG Monumental 1948 Letterpress & Weathered Forged-Metal Title */
 .font-crpg-latin {
   font-family: 'Cinzel', 'Cormorant Garamond', Georgia, serif;
 }
 
-.crpg-title-monument {
+.crpg-wordmark-stack {
   font-family: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', Georgia, serif;
   font-weight: 900;
-  background: linear-gradient(
+  line-height: 1.06;
+}
+
+/* Layer 1: Deep cast cavity shadow grounding the forged bronze letters */
+.crpg-metal-shadow {
+  color: #090604;
+  text-shadow:
+    0 2px 0 #120c07,
+    0 4px 0 #0b0704,
+    0 7px 14px rgba(0, 0, 0, 0.96),
+    0 0 34px rgba(196, 152, 70, 0.22);
+}
+
+/* Layer 2: Oxidized cast-iron & dark-bronze chamfered outer bevel */
+.crpg-metal-bevel {
+  color: #21150c;
+  -webkit-text-stroke: 2.8px #24170d;
+  paint-order: stroke fill;
+  text-shadow:
+    0 1px 0 rgba(168, 128, 58, 0.42),
+    0 2px 0 #120b06;
+}
+
+/* Layer 3: Horizon-reflection aged brass + 1948 woodcut crosshatch + brushed micro-grain */
+.crpg-metal-face {
+  background-image:
+    repeating-linear-gradient(
+      -42deg,
+      rgba(22, 13, 6, 0.22) 0px,
+      rgba(22, 13, 6, 0.22) 0.9px,
+      transparent 0.9px,
+      transparent 4.5px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 248, 224, 0.14) 0px,
+      rgba(255, 248, 224, 0.14) 0.8px,
+      transparent 0.8px,
+      transparent 2.8px
+    ),
+    radial-gradient(
+      ellipse 34% 70% at 18% 72%,
+      rgba(56, 86, 74, 0.28) 0%,
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 28% 58% at 84% 26%,
+      rgba(132, 46, 36, 0.24) 0%,
+      transparent 72%
+    ),
+    linear-gradient(
+      178deg,
+      #fff8e7 0%,
+      #f0dca9 17%,
+      #cfa75f 41%,
+      #6f4e21 52%,
+      #ddc082 65%,
+      #b58b47 82%,
+      #593c18 100%
+    );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: url(#crpg-lead-patina) drop-shadow(0 1px 0 rgba(25, 16, 8, 0.92));
+}
+
+/* Layer 4: Razor top-bevel catchlight mimicking swaying gaslamp reflection */
+.crpg-metal-catchlight {
+  background-image: linear-gradient(
     180deg,
-    #fbf5e8 0%,
-    #f1e5cb 48%,
-    #d5be90 84%,
-    #b79862 100%
+    rgba(255, 252, 238, 0.92) 0%,
+    rgba(255, 244, 210, 0.42) 18%,
+    transparent 38%
   );
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter:
-    drop-shadow(0 1px 0 rgba(16, 11, 6, 0.96))
-    drop-shadow(0 4px 14px rgba(0, 0, 0, 0.92))
-    drop-shadow(0 0 28px rgba(212, 175, 98, 0.16));
 }
 
+/* Slow ambient gaslamp metallic glint clipped to letterforms */
+@keyframes crpgMetalSheen {
+  0%, 14% {
+    background-position: -140% 0;
+    opacity: 0;
+  }
+  22% {
+    opacity: 0.72;
+  }
+  44% {
+    background-position: 220% 0;
+    opacity: 0.72;
+  }
+  52%, 100% {
+    background-position: 220% 0;
+    opacity: 0;
+  }
+}
+
+.crpg-metal-sheen {
+  background-image: linear-gradient(
+    108deg,
+    transparent 34%,
+    rgba(255, 248, 224, 0.14) 44%,
+    rgba(255, 252, 240, 0.72) 50%,
+    rgba(255, 244, 206, 0.14) 56%,
+    transparent 66%
+  );
+  background-size: 220% 100%;
+  background-repeat: no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: crpgMetalSheen 8.5s cubic-bezier(0.25, 0.1, 0.25, 1) infinite;
+}
+
+/* Engraved brass eyebrow typography (无 名 者) */
 .crpg-title-kicker {
   font-family: 'Noto Serif SC', 'Cormorant Garamond', Georgia, serif;
-  color: #dcc28c;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+  background-image: linear-gradient(180deg, #faf0d4 0%, #cfb072 62%, #8d6d38 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 1px 0 rgba(14, 9, 5, 0.96)) drop-shadow(0 3px 8px rgba(0, 0, 0, 0.9));
+}
+
+/* Etched pewter-gold Latin colophon */
+.crpg-colophon-metal {
+  font-family: 'Cinzel', 'Cormorant Garamond', Georgia, serif;
+  background-image: linear-gradient(180deg, #f0e2c0 0%, #b99962 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 1px 0 rgba(12, 8, 5, 0.95));
 }
 
 .crpg-crest-blend {
@@ -878,7 +991,8 @@ body,
   .crpg-keyart-breathe,
   .crpg-mist-drift,
   .crpg-rain-layer,
-  .crpg-vinyl-spin {
+  .crpg-vinyl-spin,
+  .crpg-metal-sheen {
     animation: none;
   }
 }
