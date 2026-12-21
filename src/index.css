@@ -777,71 +777,68 @@ body,
     background-color 160ms ease;
 }
 
-.crpg-title-gold-foil {
+/* Classic AAA CRPG Monumental Carved Bone-Ivory & Brushed Brass Title */
+.font-crpg-latin {
+  font-family: 'Cinzel', 'Cormorant Garamond', Georgia, serif;
+}
+
+.crpg-title-monument {
+  font-family: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', Georgia, serif;
+  font-weight: 900;
   background: linear-gradient(
     180deg,
-    #fff9e8 0%,
-    #f3db9e 34%,
-    #cfa048 68%,
-    #8c611c 100%
+    #fbf5e8 0%,
+    #f1e5cb 48%,
+    #d5be90 84%,
+    #b79862 100%
   );
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
   filter:
-    drop-shadow(0 2px 0 #1c1309)
-    drop-shadow(0 5px 0 rgba(10, 7, 4, 0.92))
-    drop-shadow(0 12px 28px rgba(0, 0, 0, 0.85));
+    drop-shadow(0 1px 0 rgba(16, 11, 6, 0.96))
+    drop-shadow(0 4px 14px rgba(0, 0, 0, 0.92))
+    drop-shadow(0 0 28px rgba(212, 175, 98, 0.16));
 }
 
-.crpg-title-sub-foil {
-  background: linear-gradient(180deg, #f5e2b3 0%, #c89b46 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  filter: drop-shadow(0 1px 0 #181109) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.82));
+.crpg-title-kicker {
+  font-family: 'Noto Serif SC', 'Cormorant Garamond', Georgia, serif;
+  color: #dcc28c;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
 }
 
-/* 1948 Special Edition Dark-Press Folio Column */
-.crpg-folio-plate {
-  background-color: rgba(15, 11, 8, 0.86);
-  background-image:
-    radial-gradient(rgba(223, 184, 104, 0.055) 1px, transparent 0),
-    repeating-linear-gradient(
-      0deg,
-      rgba(255, 240, 200, 0.015) 0 1px,
-      transparent 1px 4px
-    ),
-    linear-gradient(
-      180deg,
-      rgba(26, 20, 14, 0.92) 0%,
-      rgba(15, 12, 9, 0.84) 48%,
-      rgba(11, 8, 6, 0.92) 100%
-    );
-  background-size: 11px 11px, 100% 4px, 100% 100%;
-  box-shadow:
-    inset 0 0 0 1px rgba(248, 228, 176, 0.06),
-    24px 0 60px rgba(0, 0, 0, 0.62);
+.crpg-crest-blend {
+  mix-blend-mode: lighten;
+  mask-image: radial-gradient(circle at center, #000 54%, rgba(0, 0, 0, 0.85) 68%, transparent 88%);
+  -webkit-mask-image: radial-gradient(circle at center, #000 54%, rgba(0, 0, 0, 0.85) 68%, transparent 88%);
+  filter: contrast(1.06) brightness(1.04) drop-shadow(0 14px 32px rgba(0, 0, 0, 0.65));
 }
 
-/* Oxidized vermilion letterpress primary action plate */
+/* Seamless Dark Obsidian Vignette Scrim (lets the crest float directly in the living painting) */
+.crpg-atmospheric-scrim {
+  background:
+    radial-gradient(ellipse 52% 72% at 24% 48%, rgba(8, 6, 4, 0.82) 0%, rgba(10, 8, 6, 0.56) 54%, transparent 100%),
+    linear-gradient(90deg, rgba(8, 6, 4, 0.92) 0%, rgba(10, 8, 6, 0.74) 30%, rgba(10, 8, 6, 0.22) 56%, transparent 78%);
+}
+
+/* Oxidized oxblood lacquer primary action echoing the crimson drop on the fogbell clapper */
 .crpg-lead-cta {
-  background-color: #7c271f;
+  background-color: rgba(114, 34, 27, 0.88);
   background-image:
     repeating-linear-gradient(
       -45deg,
-      rgba(18, 12, 8, 0.16) 0 3px,
+      rgba(12, 8, 6, 0.16) 0 3px,
       transparent 3px 7px
     ),
     linear-gradient(
       180deg,
-      rgba(166, 56, 44, 0.42) 0%,
-      rgba(96, 27, 21, 0.55) 100%
+      rgba(154, 48, 38, 0.42) 0%,
+      rgba(74, 20, 16, 0.58) 100%
     );
   box-shadow:
-    0 6px 20px rgba(0, 0, 0, 0.52),
-    inset 0 1px 0 rgba(255, 228, 178, 0.28),
-    inset 0 -1px 0 rgba(18, 10, 6, 0.55);
+    0 10px 28px rgba(0, 0, 0, 0.58),
+    inset 0 1px 0 rgba(246, 224, 174, 0.34),
+    inset 0 -1px 0 rgba(14, 8, 5, 0.62);
   transition: transform 170ms cubic-bezier(0.16, 1, 0.3, 1),
     filter 170ms ease,
     border-color 170ms ease,
@@ -849,16 +846,16 @@ body,
 }
 
 .crpg-lead-cta:hover {
-  filter: brightness(1.08);
+  filter: brightness(1.1);
   box-shadow:
-    0 10px 26px rgba(0, 0, 0, 0.62),
-    inset 0 1px 0 rgba(255, 236, 194, 0.42),
-    inset 0 -1px 0 rgba(18, 10, 6, 0.55);
+    0 14px 34px rgba(0, 0, 0, 0.68),
+    inset 0 1px 0 rgba(255, 238, 198, 0.46),
+    inset 0 -1px 0 rgba(14, 8, 5, 0.62);
 }
 
 /* Classic broadsheet dotted table-of-contents leader */
 .crpg-toc-leader {
-  background-image: radial-gradient(circle, rgba(212, 173, 92, 0.42) 0.75px, transparent 1px);
+  background-image: radial-gradient(circle, rgba(212, 173, 92, 0.36) 0.7px, transparent 1px);
   background-size: 6px 2px;
   background-repeat: repeat-x;
   background-position: left center;
