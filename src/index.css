@@ -711,6 +711,81 @@ body,
 }
 
 /* ==========================================================================
+   Full-Bleed CRPG Main Menu Atmosphere (Compositor-Only)
+   ========================================================================== */
+@keyframes crpgKeyArtBreathe {
+  0% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.045) translate3d(-0.8%, -0.4%, 0);
+  }
+  100% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes crpgMistDrift {
+  0% {
+    transform: translate3d(-3%, 0, 0);
+    opacity: 0.24;
+  }
+  50% {
+    transform: translate3d(3%, -1.5%, 0);
+    opacity: 0.4;
+  }
+  100% {
+    transform: translate3d(-3%, 0, 0);
+    opacity: 0.24;
+  }
+}
+
+@keyframes crpgRainFall {
+  0% {
+    transform: translate3d(0, -10%, 0);
+  }
+  100% {
+    transform: translate3d(-4%, 10%, 0);
+  }
+}
+
+.crpg-keyart-breathe {
+  animation: crpgKeyArtBreathe 28s ease-in-out infinite;
+  will-change: transform;
+}
+
+.crpg-mist-drift {
+  animation: crpgMistDrift 18s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.crpg-rain-layer {
+  background-image: repeating-linear-gradient(
+    -14deg,
+    transparent 0 28px,
+    rgba(232, 220, 194, 0.045) 28px 29px
+  );
+  background-size: 100% 100%;
+  animation: crpgRainFall 2.4s linear infinite;
+  will-change: transform;
+}
+
+.crpg-menu-item {
+  transition: transform 170ms cubic-bezier(0.16, 1, 0.3, 1),
+    color 160ms ease,
+    border-color 160ms ease,
+    background-color 160ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .crpg-keyart-breathe,
+  .crpg-mist-drift,
+  .crpg-rain-layer {
+    animation: none;
+  }
+}
+
+/* ==========================================================================
    Multi-State Brass Woodcut Custom Cursor System (Fine Pointer Devices Only)
    ========================================================================== */
 :root {

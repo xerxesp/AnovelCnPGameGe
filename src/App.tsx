@@ -1,12 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  FileJson,
-  Play,
-  Save,
-  Volume2,
-  VolumeX,
-} from 'lucide-react';
-import {
   CLUES,
   CLUE_MAP,
   CONSPIRACY_CHAINS,
@@ -23,7 +16,6 @@ import {
   type TruthDraftState,
   type TruthId,
 } from './data/gameData';
-import { PROTAGONIST_PORTRAIT, resolveSpeakerPortrait } from './data/portraits';
 import {
   BRANCH_QUESTS,
   CRPG_MAPS,
@@ -52,7 +44,7 @@ import {
 } from './components/ChroniclePanel';
 import { ConfigStudioModal } from './components/ConfigStudioModal';
 import { CrpgCaseTracker, CrpgHudDock } from './components/CrpgHudDock';
-import { CrpgFogbellIcon } from './components/CrpgIcons';
+import { MainMenuScreen } from './components/MainMenuScreen';
 import { DossierInspectorModal } from './components/DossierInspectorModal';
 import { TacticalCombatHud } from './components/TacticalCombatHud';
 import {
@@ -2589,192 +2581,24 @@ export default function App() {
           }}
         />
 
-      {/* 1940s Broadsheet Special-Edition Title Screen */}
+      {/* Full-Bleed 1948 Nocturnal CRPG Title Screen */}
       {!started && !sealedEnding && (
-        <div className="fixed inset-0 z-40 bg-[#120f0c] bg-[radial-gradient(ellipse_at_50%_40%,rgba(66,48,28,0.42)_0%,rgba(12,10,8,0.96)_76%)] flex items-center justify-center p-4 sm:p-8 overflow-y-auto">
-          <div className="broadsheet-surface w-full max-w-5xl p-5 sm:p-8 text-[#1d1914] animate-fade-slide">
-            {/* Newspaper Masthead Bar */}
-            <header className="flex flex-wrap items-baseline justify-between gap-2 pb-2.5 border-b border-[#1d1914]/35">
-              <div className="flex items-center gap-2.5">
-                <CrpgFogbellIcon className="w-5 h-5 text-[#8c2e26]" />
-                <span className="font-display text-lg font-bold tracking-[0.18em] text-[#1d1914]">
-                  雾钟晚报 · 深夜增刊
-                </span>
-              </div>
-              <div className="flex items-center gap-2 text-[11.5px] font-mono-num text-[#5b503e]">
-                <span>第一夜号外</span>
-                <span aria-hidden="true">·</span>
-                <span>四区连案</span>
-                <span aria-hidden="true">·</span>
-                <span className="text-[#8c2e26] font-semibold">雾钟档案</span>
-              </div>
-            </header>
-            <div className="broadsheet-double-rule mb-5" />
-
-            {/* Double-Column Editorial Front Page */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch">
-              {/* Left Lead Story Column */}
-              <div className="lg:col-span-7 flex flex-col justify-between gap-5 lg:pr-7 lg:border-r lg:border-[#1d1914]/22">
-                <div className="space-y-3.5">
-                  <h1 className="font-display text-5xl sm:text-[58px] font-bold tracking-tight text-[#181511] leading-[1.06] [text-wrap:balance]">
-                    无名者：雾钟档案
-                  </h1>
-                  <p className="text-sm sm:text-base font-semibold tracking-[0.12em] text-[#8c2e26]">
-                    雨夜孤灯 · 交叉线索推演 · 战术对峙
-                  </p>
-                  <div className="broadsheet-rule" />
-                  <p className="broadsheet-dropcap text-[13.5px] leading-[1.85] text-[#2c251c]">
-                    细雨浸湿北巷石板路。你推门准备赴约，却见脚踏车蹊跷歪倒在路沿，街角公用电话亭正响个不停。随着夜色加深，四片街区中的人物会循着各自日程往返迁徙——从纸质档案中划取物证，在真相图谱里组合自动核验，或在巷口巡警哨音下以特饮、绊索与言辞破局。
-                  </p>
-                </div>
-
-                {/* Primary & Quiet Secondary Action Row */}
-                <div className="space-y-3 pt-2 border-t border-[#1d1914]/20">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    {latestSave ? (
-                      <button
-                        type="button"
-                        onClick={resumeSavedGame}
-                        className="px-6 py-2.5 text-sm font-bold vermilion-ribbon hover:brightness-110 transition-all inline-flex items-center gap-2 whitespace-nowrap shadow-[0_4px_12px_rgba(140,46,38,0.3)]"
-                      >
-                        <Play className="w-4 h-4" />
-                        <span>
-                          继续夜行 · {CRPG_MAPS[latestSave.currentMap].name.split('与')[0]}
-                        </span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={startNewGame}
-                        className="px-7 py-2.5 text-sm font-bold vermilion-ribbon hover:brightness-110 transition-all inline-flex items-center gap-2 whitespace-nowrap shadow-[0_4px_12px_rgba(140,46,38,0.3)]"
-                      >
-                        <CrpgFogbellIcon className="w-4 h-4" />
-                        <span>步入雾钟之夜</span>
-                      </button>
-                    )}
-
-                    {latestSave && (
-                      <button
-                        type="button"
-                        onClick={startNewGame}
-                        className="px-5 py-2.5 text-sm font-bold bg-[#191612] text-[#f4ebd6] hover:bg-[#2f2820] transition-colors inline-flex items-center gap-2 whitespace-nowrap"
-                      >
-                        <CrpgFogbellIcon className="w-4 h-4 text-[#dfb868]" />
-                        <span>新开调查夜</span>
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Subtle unboxed editorial utility links */}
-                  <div className="flex flex-wrap items-center gap-4 text-xs text-[#4f4434]">
-                    {latestSave && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          playClick(500);
-                          setSaveSlots(readAllSaveSlots());
-                          setActiveWindow('saves');
-                        }}
-                        className="inline-flex items-center gap-1 hover:text-[#8c2e26] transition-colors"
-                      >
-                        <Save className="w-3.5 h-3.5" />
-                        <span>档案存读档</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        playClick(540);
-                        setActiveWindow('audio-settings');
-                      }}
-                      className="inline-flex items-center gap-1 hover:text-[#8c2e26] transition-colors"
-                    >
-                      {audioMuted ? (
-                        <VolumeX className="w-3.5 h-3.5 text-[#8c2e26]" />
-                      ) : (
-                        <Volume2 className="w-3.5 h-3.5" />
-                      )}
-                      <span>{audioMuted ? '音频（已静音）' : '音频设置'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        playClick(540);
-                        setActiveWindow('config-studio');
-                      }}
-                      className="inline-flex items-center gap-1 hover:text-[#8c2e26] transition-colors"
-                    >
-                      <FileJson className="w-3.5 h-3.5" />
-                      <span>配置工坊{isUsingCustomContentConfig() ? '（已覆写）' : ''}</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* Right Feature Woodcut Plate Column */}
-              <div className="lg:col-span-5 hidden sm:flex flex-col justify-between gap-3">
-                <figure className="bg-[#181410] p-2 shadow-[0_8px_22px_rgba(14,11,8,0.34)]">
-                  <div className="grid grid-cols-12 gap-2 items-stretch">
-                    <div className="col-span-7 overflow-hidden bg-[#110e0b]">
-                      <img
-                        src={PROTAGONIST_PORTRAIT.src}
-                        alt={PROTAGONIST_PORTRAIT.alt}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-[264px] object-cover object-top block"
-                      />
-                    </div>
-                    <div className="col-span-5 flex flex-col gap-2">
-                      {(['npc_mother', 'npc_anta'] as const).map((id) => {
-                        const asset = resolveSpeakerPortrait(id);
-                        return (
-                          <div key={id} className="flex-1 overflow-hidden bg-[#241e18] relative">
-                            {asset.src && (
-                              <img
-                                src={asset.src}
-                                alt={asset.alt}
-                                referrerPolicy="no-referrer"
-                                className={`w-full h-[128px] object-cover object-top block ${
-                                  asset.harmonizePrint ? 'woodcut-tone' : ''
-                                }`}
-                              />
-                            )}
-                            <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#120f0c]/90 to-transparent px-1.5 py-0.5 text-[10px] text-[#e6dac2] truncate">
-                              {asset.title}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  <figcaption className="flex items-center justify-between px-1 pt-2 pb-0.5 text-[11px] text-[#c7b99d]">
-                    <span>图一 · 雾钟夜行者与涉案证人版画</span>
-                    <span className="font-mono-num text-[#dfb868]">案卷 01—04</span>
-                  </figcaption>
-                </figure>
-
-                {/* Crisp 3-Column Broadsheet Index Strip */}
-                <div className="grid grid-cols-3 divide-x divide-[#1d1914]/20 border-t border-[#1d1914]/22 pt-2.5 text-center">
-                  <div>
-                    <div className="font-mono-num text-base font-bold text-[#1d1914]">4</div>
-                    <div className="text-[11px] text-[#5c503e]">无缝街区</div>
-                  </div>
-                  <div>
-                    <div className="font-mono-num text-base font-bold text-[#8c2e26]">
-                      {CLUES.length}
-                    </div>
-                    <div className="text-[11px] text-[#5c503e]">物证线索</div>
-                  </div>
-                  <div>
-                    <div className="font-mono-num text-base font-bold text-[#1d1914]">
-                      {CORE_TRUTH_NODES.length}
-                    </div>
-                    <div className="text-[11px] text-[#5c503e]">核心案卷</div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+        <MainMenuScreen
+          latestSave={latestSave}
+          totalClues={CLUES.length}
+          totalCoreTruths={CORE_TRUTH_NODES.length}
+          audioMuted={audioMuted}
+          hasCustomConfig={isUsingCustomContentConfig()}
+          isTopInteractive={activeWindow === null}
+          onResumeSave={resumeSavedGame}
+          onStartNewGame={startNewGame}
+          onOpenSaves={() => {
+            setSaveSlots(readAllSaveSlots());
+            setActiveWindow('saves');
+          }}
+          onOpenAudio={() => setActiveWindow('audio-settings')}
+          onOpenConfigStudio={() => setActiveWindow('config-studio')}
+        />
       )}
 
       {/* Preserved Core Truth Tree Canvas Modal (Auto-Verify + Sub-Truth / Extended-Truth Expansion) */}
