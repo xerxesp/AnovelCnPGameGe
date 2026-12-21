@@ -42,132 +42,150 @@ function writeTitleAutoplayPref(enabled: boolean): void {
 }
 
 /**
- * Stylized 1948 engraved brass & woodcut CRPG title logo emblem:
- * Stepped Art-Deco arch + hanging bronze fogbell crest + metallic gold-foil calligraphy plaque
- * + tilted vermilion seal stamp.
+ * Pure geometric 1948 letterpress registration crosshair mark (裁切准星),
+ * zero text — keeps all four viewport corners clean while framing the folio plate.
  */
-const TitleLogoEmblem: React.FC = () => (
-  <div className="relative inline-flex flex-col items-start select-none">
-    {/* Upper Art-Deco Arch & Hanging Bronze Fogbell Crest */}
-    <svg
-      viewBox="0 0 320 68"
-      className="w-[260px] sm:w-[320px] h-auto -mb-1.5 overflow-visible"
-      aria-hidden="true"
-    >
-      <defs>
-        <linearGradient id="fogbellBrassGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stopColor="#fff3cf" />
-          <stop offset="40%" stopColor="#d8b05c" />
-          <stop offset="78%" stopColor="#9c7026" />
-          <stop offset="100%" stopColor="#5e4012" />
-        </linearGradient>
-        <linearGradient id="fogbellWingGrad" x1="0%" y1="50%" x2="100%" y2="50%">
-          <stop offset="0%" stopColor="rgba(216,176,92,0)" />
-          <stop offset="55%" stopColor="rgba(216,176,92,0.55)" />
-          <stop offset="100%" stopColor="rgba(246,227,172,0.92)" />
-        </linearGradient>
-      </defs>
+const RegistrationCorner: React.FC<{ className?: string }> = ({ className = '' }) => (
+  <svg
+    viewBox="0 0 18 18"
+    className={`w-[14px] h-[14px] text-[#d4ad5c]/55 ${className}`}
+    aria-hidden="true"
+  >
+    <path d="M9 0 V18 M0 9 H18" stroke="currentColor" strokeWidth="0.9" />
+    <circle cx="9" cy="9" r="3.4" fill="none" stroke="currentColor" strokeWidth="0.9" />
+  </svg>
+);
 
-      {/* Stepped Art-Deco Sunburst Rays behind the bell */}
-      <g stroke="#d8b05c" strokeOpacity="0.32" strokeWidth="1">
-        <line x1="160" y1="36" x2="160" y2="4" />
-        <line x1="160" y1="36" x2="132" y2="9" />
-        <line x1="160" y1="36" x2="188" y2="9" />
-        <line x1="160" y1="36" x2="108" y2="20" />
-        <line x1="160" y1="36" x2="212" y2="20" />
-      </g>
+/**
+ * Unified 1948 Special-Edition Broadsheet Masthead Emblem:
+ * Art-Deco double-ruled header + sunburst bronze fogbell crest + engraved edition bar
+ * + monumental gold-foil letterpress logotype + floral scrollwork rule + pressed vermilion seal.
+ */
+const BroadsheetTitleMasthead: React.FC = () => (
+  <header className="relative w-full select-none text-center">
+    {/* Top Broadsheet Double Rule */}
+    <div className="flex flex-col gap-[3px] mb-3.5" aria-hidden="true">
+      <div className="h-[1.5px] bg-gradient-to-r from-transparent via-[#d8b05c]/80 to-transparent" />
+      <div className="h-px bg-gradient-to-r from-transparent via-[#d8b05c]/38 to-transparent" />
+    </div>
 
-      {/* Symmetric Brass Crest Wings */}
-      <line x1="8" y1="52" x2="122" y2="52" stroke="url(#fogbellWingGrad)" strokeWidth="1.4" />
-      <line x1="28" y1="57" x2="112" y2="57" stroke="url(#fogbellWingGrad)" strokeWidth="0.8" opacity="0.65" />
-      <g transform="translate(320 0) scale(-1 1)">
-        <line x1="8" y1="52" x2="122" y2="52" stroke="url(#fogbellWingGrad)" strokeWidth="1.4" />
-        <line x1="28" y1="57" x2="112" y2="57" stroke="url(#fogbellWingGrad)" strokeWidth="0.8" opacity="0.65" />
-      </g>
+    {/* Compact Crest Arch & Bronze Fogbell Engraving */}
+    <div className="relative flex justify-center -mt-1 mb-1">
+      <svg
+        viewBox="0 0 280 54"
+        className="w-[230px] sm:w-[272px] h-auto overflow-visible"
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id="fogbellBrassGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#fff4d2" />
+            <stop offset="42%" stopColor="#dbb360" />
+            <stop offset="78%" stopColor="#9e7127" />
+            <stop offset="100%" stopColor="#5d3f12" />
+          </linearGradient>
+          <linearGradient id="fogbellWingRule" x1="0%" y1="50%" x2="100%" y2="50%">
+            <stop offset="0%" stopColor="rgba(216,176,92,0)" />
+            <stop offset="60%" stopColor="rgba(216,176,92,0.52)" />
+            <stop offset="100%" stopColor="rgba(246,227,172,0.9)" />
+          </linearGradient>
+        </defs>
 
-      {/* Engraved Double Arch Framing the Bell */}
-      <path
-        d="M124 58 A36 36 0 0 1 196 58"
-        fill="rgba(16, 12, 9, 0.72)"
-        stroke="url(#fogbellBrassGrad)"
-        strokeWidth="1.6"
-      />
-      <path
-        d="M130 58 A30 30 0 0 1 190 58"
-        fill="none"
-        stroke="#d8b05c"
-        strokeWidth="0.7"
-        strokeOpacity="0.55"
-        strokeDasharray="3 2"
-      />
+        {/* Sunburst rays behind the bell */}
+        <g stroke="#d8b05c" strokeOpacity="0.28" strokeWidth="0.9">
+          <line x1="140" y1="30" x2="140" y2="2" />
+          <line x1="140" y1="30" x2="115" y2="7" />
+          <line x1="140" y1="30" x2="165" y2="7" />
+          <line x1="140" y1="30" x2="94" y2="18" />
+          <line x1="140" y1="30" x2="186" y2="18" />
+        </g>
 
-      {/* Tiny Flanking Rivets / Stars */}
-      <polygon points="116,52 119.2,48.8 122.4,52 119.2,55.2" fill="#d8b05c" />
-      <polygon points="197.6,52 200.8,48.8 204,52 200.8,55.2" fill="#d8b05c" />
+        {/* Symmetric crest hairlines */}
+        <line x1="6" y1="44" x2="104" y2="44" stroke="url(#fogbellWingRule)" strokeWidth="1.2" />
+        <line x1="28" y1="48" x2="98" y2="48" stroke="url(#fogbellWingRule)" strokeWidth="0.7" opacity="0.6" />
+        <g transform="translate(280 0) scale(-1 1)">
+          <line x1="6" y1="44" x2="104" y2="44" stroke="url(#fogbellWingRule)" strokeWidth="1.2" />
+          <line x1="28" y1="48" x2="98" y2="48" stroke="url(#fogbellWingRule)" strokeWidth="0.7" opacity="0.6" />
+        </g>
 
-      {/* Central Carved Bronze Fogbell */}
-      <g transform="translate(160 35)">
-        {/* Suspension beam & ring */}
-        <circle cx="0" cy="-16" r="3.4" fill="none" stroke="url(#fogbellBrassGrad)" strokeWidth="1.5" />
-        <rect x="-8" y="-12" width="16" height="3.2" rx="1" fill="url(#fogbellBrassGrad)" />
-        {/* Bell dome */}
+        {/* Inner Arch Medallion */}
         <path
-          d="M-5 -9 C-11 -6, -12.5 5, -18 15 L18 15 C12.5 5, 11 -6, 5 -9 Z"
-          fill="url(#fogbellBrassGrad)"
-          stroke="#18120c"
-          strokeWidth="1.1"
-          strokeLinejoin="round"
+          d="M110 48 A30 30 0 0 1 170 48"
+          fill="rgba(14, 10, 7, 0.72)"
+          stroke="url(#fogbellBrassGrad)"
+          strokeWidth="1.4"
         />
-        {/* Rim band */}
-        <rect x="-19" y="13.5" width="38" height="3.4" rx="1.2" fill="#fff0c4" stroke="#18120c" strokeWidth="0.9" />
-        {/* Engraved hairline inside bell */}
-        <path d="M-8.5 7.5 H8.5" stroke="#5e4012" strokeWidth="0.9" strokeOpacity="0.7" />
-        {/* Clapper */}
-        <circle cx="0" cy="18.8" r="2.7" fill="#c84b3e" stroke="#18120c" strokeWidth="0.8" />
-      </g>
-    </svg>
+        <path
+          d="M115 48 A25 25 0 0 1 165 48"
+          fill="none"
+          stroke="#d8b05c"
+          strokeWidth="0.7"
+          strokeOpacity="0.52"
+          strokeDasharray="2.5 2"
+        />
 
-    {/* Sculpted Double-Plaque Title Box */}
-    <div className="relative px-4 sm:px-5 pt-3 pb-4 border border-[#c59b45]/45 bg-[linear-gradient(180deg,rgba(19,15,11,0.88)_0%,rgba(12,9,7,0.78)_100%)] shadow-[0_14px_38px_rgba(0,0,0,0.72),inset_0_0_0_1px_rgba(248,228,176,0.08)]">
-      {/* Art-Deco Stepped Corner Brackets */}
-      <span aria-hidden="true" className="absolute -top-[3px] -left-[3px] w-3.5 h-3.5 border-t-2 border-l-2 border-[#e3be6e]" />
-      <span aria-hidden="true" className="absolute -top-[3px] -right-[3px] w-3.5 h-3.5 border-t-2 border-r-2 border-[#e3be6e]" />
-      <span aria-hidden="true" className="absolute -bottom-[3px] -left-[3px] w-3.5 h-3.5 border-b-2 border-l-2 border-[#e3be6e]" />
-      <span aria-hidden="true" className="absolute -bottom-[3px] -right-[3px] w-3.5 h-3.5 border-b-2 border-r-2 border-[#e3be6e]" />
+        {/* Flanking brass diamonds */}
+        <polygon points="103,44 106,41 109,44 106,47" fill="#d8b05c" />
+        <polygon points="171,44 174,41 177,44 174,47" fill="#d8b05c" />
 
-      <h1 className="font-display font-bold text-center leading-none">
-        {/* Top Engraved Ribbon Subtitle: 无 名 者 */}
-        <span className="flex items-center justify-center gap-3 mb-2.5">
-          <span aria-hidden="true" className="h-px w-8 sm:w-10 bg-gradient-to-r from-transparent to-[#d8b05c]/80" />
-          <span className="crpg-title-sub-foil text-[19px] sm:text-[22px] tracking-[0.42em] pl-[0.42em]">
-            无名者
-          </span>
-          <span aria-hidden="true" className="h-px w-8 sm:w-10 bg-gradient-to-l from-transparent to-[#d8b05c]/80" />
-        </span>
+        {/* Hanging bronze fogbell */}
+        <g transform="translate(140 29)">
+          <circle cx="0" cy="-13.5" r="2.9" fill="none" stroke="url(#fogbellBrassGrad)" strokeWidth="1.3" />
+          <rect x="-6.5" y="-10" width="13" height="2.8" rx="0.8" fill="url(#fogbellBrassGrad)" />
+          <path
+            d="M-4.4 -7.2 C-9.5 -4.6, -11 4.2, -15.5 13 L15.5 13 C11 4.2, 9.5 -4.6, 4.4 -7.2 Z"
+            fill="url(#fogbellBrassGrad)"
+            stroke="#16100a"
+            strokeWidth="1"
+            strokeLinejoin="round"
+          />
+          <rect x="-16.5" y="11.5" width="33" height="3" rx="1" fill="#fff0c6" stroke="#16100a" strokeWidth="0.8" />
+          <path d="M-7.2 6.5 H7.2" stroke="#5c3e10" strokeWidth="0.8" strokeOpacity="0.68" />
+          <circle cx="0" cy="16" r="2.3" fill="#b84236" stroke="#16100a" strokeWidth="0.75" />
+        </g>
+      </svg>
+    </div>
 
-        {/* Monumental Gold-Foil Display Logotype: 雾钟档案 */}
-        <span className="crpg-title-gold-foil block text-[46px] sm:text-[58px] tracking-[0.16em] pl-[0.16em] py-0.5 whitespace-nowrap">
-          雾钟档案
-        </span>
-      </h1>
+    {/* Integrated 1948 Special-Edition Subtitle Bar */}
+    <div className="flex items-center justify-center gap-3 mb-2">
+      <span aria-hidden="true" className="h-px flex-1 bg-gradient-to-r from-transparent to-[#c59b45]/55" />
+      <span className="font-mono-num text-[10.5px] tracking-[0.26em] pl-[0.26em] text-[#d6b775] whitespace-nowrap">
+        特刊 · 一九四八
+      </span>
+      <span aria-hidden="true" className="h-px flex-1 bg-gradient-to-l from-transparent to-[#c59b45]/55" />
+    </div>
 
-      {/* Bottom Vintage Flourish Rule */}
-      <BroadsheetFlourishRule tone="gold-on-dark" compact className="mt-2.5" />
+    {/* Monumental Two-Tier Gold-Foil Broadsheet Title */}
+    <h1 className="font-display font-bold leading-none text-center">
+      <span className="crpg-title-sub-foil block text-[19px] sm:text-[22px] tracking-[0.46em] pl-[0.46em] mb-1.5">
+        无名者
+      </span>
+      <span className="crpg-title-gold-foil block text-[46px] sm:text-[56px] lg:text-[60px] tracking-[0.16em] pl-[0.16em] py-0.5 whitespace-nowrap">
+        雾钟档案
+      </span>
+    </h1>
 
-      {/* Tilted Vermilion Woodcut Corner Seal */}
-      <div className="pointer-events-none absolute -bottom-4 -right-4 sm:-right-5">
+    {/* Vintage Floral Scrollwork Rule with Pressed Vermilion Edition Seal */}
+    <div className="relative mt-3 pt-1">
+      <BroadsheetFlourishRule tone="gold-on-dark" compact />
+      <div className="pointer-events-none absolute right-0 -top-2.5 sm:-right-1 sm:-top-3">
         <LetterpressStampMark
           label="雾钟"
           year="1948"
           variant="square"
           tone="vermilion"
-          size="md"
-          tiltDeg={-9}
-          className="!mix-blend-normal drop-shadow-[0_4px_12px_rgba(0,0,0,0.72)]"
+          size="sm"
+          tiltDeg={-10}
+          className="!mix-blend-normal opacity-95 drop-shadow-[0_4px_10px_rgba(0,0,0,0.72)]"
         />
       </div>
     </div>
-  </div>
+
+    {/* Bottom Broadsheet Double Rule */}
+    <div className="flex flex-col gap-[3px] mt-3" aria-hidden="true">
+      <div className="h-px bg-gradient-to-r from-transparent via-[#d8b05c]/38 to-transparent" />
+      <div className="h-[1.5px] bg-gradient-to-r from-transparent via-[#d8b05c]/75 to-transparent" />
+    </div>
+  </header>
 );
 
 interface MainMenuScreenProps {
@@ -223,7 +241,6 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
       return;
     }
 
-    // Try immediately (works if user returned from inside the game or browser allows autoplay)
     try {
       setSceneMusicContext('rainy_title');
       setAmbienceEnabled(true, 0.88);
@@ -236,7 +253,6 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
       setIsAudioLive(false);
     }
 
-    // Ensure first pointer/key gesture unlocks Web Audio immediately if suspended
     const handleFirstGesture = () => {
       if (unlockedRef.current && isAmbienceRunning()) return;
       if (!autoplayEnabled || audioMuted) return;
@@ -287,6 +303,65 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
     ? CRPG_MAPS[latestSave.currentMap]?.name.split('与')[0] ?? latestSave.currentMap
     : null;
   const savedCluesCount = latestSave?.collectedClues?.length ?? 0;
+  const isGramophoneOn = autoplayEnabled && !audioMuted;
+
+  // Editorial table-of-contents style secondary CRPG menu entries
+  const secondaryItems: Array<{
+    numeral: string;
+    label: string;
+    meta?: string;
+    icon: React.ReactNode;
+    onClick: () => void;
+    tone?: 'default' | 'alert';
+  }> = [
+    ...(latestSave
+      ? [
+          {
+            numeral: 'II',
+            label: '新开调查夜',
+            icon: <CrpgFogbellIcon className="w-[15px] h-[15px] text-[#c59b45] shrink-0" />,
+            onClick: () => {
+              playClick(560);
+              onStartNewGame();
+            },
+          },
+        ]
+      : []),
+    {
+      numeral: latestSave ? 'III' : 'II',
+      label: '档案存读档',
+      icon: <Save className="w-[15px] h-[15px] text-[#b9a478] group-hover:text-[#e5c273] shrink-0 transition-colors" />,
+      onClick: () => {
+        playClick(500);
+        onOpenSaves();
+      },
+    },
+    {
+      numeral: latestSave ? 'IV' : 'III',
+      label: '音频与留声机',
+      meta: audioMuted ? '静音' : undefined,
+      tone: audioMuted ? 'alert' : 'default',
+      icon: audioMuted ? (
+        <VolumeX className="w-[15px] h-[15px] text-[#c84b3e] shrink-0" />
+      ) : (
+        <Volume2 className="w-[15px] h-[15px] text-[#b9a478] group-hover:text-[#e5c273] shrink-0 transition-colors" />
+      ),
+      onClick: () => {
+        playClick(540);
+        onOpenAudio();
+      },
+    },
+    {
+      numeral: latestSave ? 'V' : 'IV',
+      label: '配置工坊',
+      meta: hasCustomConfig ? '覆写' : undefined,
+      icon: <FileJson className="w-[15px] h-[15px] text-[#b9a478] group-hover:text-[#e5c273] shrink-0 transition-colors" />,
+      onClick: () => {
+        playClick(540);
+        onOpenConfigStudio();
+      },
+    },
+  ];
 
   return (
     <div
@@ -302,7 +377,7 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
             alt="雾钟镇雨夜钟楼与孤灯调查员主视觉"
             referrerPolicy="no-referrer"
             onError={() => setImgFailed(true)}
-            className="w-full h-full object-cover object-[72%_center] sm:object-right crpg-keyart-breathe block"
+            className="w-full h-full object-cover object-[74%_center] sm:object-right crpg-keyart-breathe block"
           />
         ) : (
           <div className="w-full h-full bg-[radial-gradient(ellipse_at_72%_38%,rgba(148,108,48,0.28)_0%,rgba(22,26,30,0.92)_46%,#0c0a08_85%)]" />
@@ -314,174 +389,164 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
         {/* Subtle Rain Streaks Overlay */}
         <div className="crpg-rain-layer pointer-events-none absolute -inset-y-12 inset-x-0 opacity-65" />
 
-        {/* Asymmetric Scrim Guaranteeing Crisp Left-Column Contrast While Preserving Right Key Art */}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0b0907]/96 via-[#0c0a08]/76 via-40% to-transparent" />
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#090806]/78 via-transparent via-24% to-[#0b0907]/40" />
+        {/* Measured Scrim for Left Folio Legibility Without Dimming Right Key Art */}
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0a0806]/82 via-[#0d0a07]/38 via-48% to-transparent" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#090705]/62 via-transparent via-22% to-[#0b0907]/34" />
 
-        {/* Engraved Brass Outer Viewport Hairline Frame */}
-        <div className="pointer-events-none absolute inset-3 sm:inset-5 border border-[#c59b45]/22" />
-        <div className="pointer-events-none absolute inset-[15px] sm:inset-[23px] border border-[#f5e7c4]/[0.07]" />
+        {/* Engraved Double Brass Outer Frame + Pure Geometric Print Registration Marks */}
+        <div className="pointer-events-none absolute inset-3 sm:inset-5 border border-[#c59b45]/28">
+          <RegistrationCorner className="absolute -top-[7px] -left-[7px]" />
+          <RegistrationCorner className="absolute -top-[7px] -right-[7px]" />
+          <RegistrationCorner className="absolute -bottom-[7px] -left-[7px]" />
+          <RegistrationCorner className="absolute -bottom-[7px] -right-[7px]" />
+        </div>
+        <div className="pointer-events-none absolute inset-[16px] sm:inset-[25px] border border-[#f5e7c4]/[0.08]" />
       </div>
 
-      {/* Foreground Asymmetric CRPG Menu Rail — Zero Corner Clutter */}
-      <div className="relative z-10 h-full w-full flex flex-col justify-center px-7 sm:px-14 lg:px-20">
-        <main className="w-full max-w-[430px] space-y-9 sm:space-y-10 animate-fade-slide">
-          {/* Stylized 1948 Engraved Brass & Woodcut Title Emblem */}
-          <TitleLogoEmblem />
+      {/* Foreground 1948 Special-Edition Folio Cover Column — Clean Corner Perimeter */}
+      <div className="relative z-10 h-full w-full p-3 sm:p-5 flex items-stretch justify-center sm:justify-start">
+        <aside className="crpg-folio-plate relative w-full max-w-[420px] sm:w-[400px] lg:w-[448px] h-full flex flex-col justify-between px-6 sm:px-9 py-8 sm:py-10 lg:py-12 sm:border-r border-[#c59b45]/32 animate-fade-slide">
+          {/* Inner delicate double vertical spine rule on the folio's right edge */}
+          <div
+            aria-hidden="true"
+            className="hidden sm:block pointer-events-none absolute top-4 bottom-4 right-[5px] w-px bg-gradient-to-b from-transparent via-[#d4ad5c]/32 to-transparent"
+          />
+          {/* Subtle brass diamond anchor centered on the folio divider */}
+          <div
+            aria-hidden="true"
+            className="hidden sm:flex pointer-events-none absolute top-1/2 -right-[5px] -translate-y-1/2 w-[9px] h-[9px] rotate-45 border border-[#d8b05c]/65 bg-[#120e0a]"
+          />
 
-          {/* Classic Vertical Single-Column CRPG Navigation Rail */}
-          <nav
-            aria-label="主菜单选项"
-            className="flex flex-col items-stretch divide-y divide-[#c59b45]/[0.14] border-y border-[#c59b45]/28 max-w-[332px]"
-          >
-            {latestSave ? (
-              <>
+          {/* Top Vertical Balance Spacer */}
+          <div className="hidden sm:block h-2 shrink-0" aria-hidden="true" />
+
+          {/* Core Unified Folio Composition: Broadsheet Masthead + CRPG Directory Rail */}
+          <main className="my-auto w-full flex flex-col gap-7 sm:gap-8">
+            <BroadsheetTitleMasthead />
+
+            <nav aria-label="主菜单目录" className="flex flex-col">
+              {/* Tier 1: Dominant Vermilion Letterpress Lead Action */}
+              {latestSave ? (
                 <button
                   type="button"
                   onClick={() => {
                     playClick(600);
                     onResumeSave();
                   }}
-                  className="group crpg-menu-item py-3.5 px-2 -mx-2 text-left flex items-center justify-between gap-3 cursor-pointer hover:translate-x-1.5 hover:bg-gradient-to-r hover:from-[#8c2e26]/34 hover:to-transparent"
+                  className="group crpg-lead-cta w-full min-h-[58px] px-4 py-3 border border-[#e3be6e]/70 hover:border-[#fff0c4] text-left flex items-center justify-between gap-3 cursor-pointer hover:-translate-y-px focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e6c478]"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <Play className="w-4 h-4 text-[#e0bd6f] shrink-0 transition-transform group-hover:scale-110" />
+                    <span className="font-mono-num text-[11px] font-medium tracking-[0.08em] text-[#f2d694]/85 w-5 shrink-0 tabular-nums">
+                      I.
+                    </span>
                     <div className="min-w-0">
-                      <div className="font-display text-lg font-bold tracking-[0.14em] text-[#faf1dd] group-hover:text-[#fff6e3]">
+                      <div className="font-display text-[21px] font-bold tracking-[0.16em] text-[#fff6e3] leading-tight whitespace-nowrap truncate">
                         继续夜行
                       </div>
-                      <div className="text-[11px] font-mono-num font-medium tracking-[0.06em] text-[#d6be86]/90 truncate mt-0.5 tabular-nums">
+                      <div className="text-[11px] font-mono-num font-medium tracking-[0.08em] text-[#f3dfb0]/90 mt-0.5 whitespace-nowrap truncate tabular-nums">
                         {savedDistrictName} · {savedCluesCount}/{totalClues}
                       </div>
                     </div>
                   </div>
-                  <span className="text-[10px] text-[#e0bd6f] opacity-85 group-hover:opacity-100 shrink-0">
-                    ◆
-                  </span>
+                  <Play className="w-4 h-4 text-[#fae3aa] fill-[#fae3aa]/25 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5" />
                 </button>
-
+              ) : (
                 <button
                   type="button"
                   onClick={() => {
-                    playClick(560);
+                    playClick(600);
                     onStartNewGame();
                   }}
-                  className="group crpg-menu-item py-3 px-2 -mx-2 text-left flex items-center justify-between gap-3 cursor-pointer text-[#e6dac0] hover:text-[#faf1dd] hover:translate-x-1.5 hover:bg-gradient-to-r hover:from-[#c59b45]/16 hover:to-transparent"
+                  className="group crpg-lead-cta w-full min-h-[54px] px-4 py-3 border border-[#e3be6e]/70 hover:border-[#fff0c4] text-left flex items-center justify-between gap-3 cursor-pointer hover:-translate-y-px focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e6c478]"
                 >
-                  <span className="flex items-center gap-3 font-display text-[15.5px] font-semibold tracking-[0.14em]">
-                    <CrpgFogbellIcon className="w-4 h-4 text-[#c59b45] shrink-0" />
-                    <span>新开调查夜</span>
+                  <span className="flex items-center gap-3 min-w-0">
+                    <span className="font-mono-num text-[11px] font-medium tracking-[0.08em] text-[#f2d694]/85 w-5 shrink-0 tabular-nums">
+                      I.
+                    </span>
+                    <span className="font-display text-[21px] font-bold tracking-[0.18em] text-[#fff6e3] leading-tight whitespace-nowrap truncate">
+                      步入雾钟之夜
+                    </span>
                   </span>
-                  <span className="text-[9px] text-[#c59b45] opacity-0 group-hover:opacity-90 transition-opacity">
-                    ◆
-                  </span>
+                  <CrpgFogbellIcon className="w-[18px] h-[18px] text-[#fae3aa] shrink-0 transition-transform duration-150 group-hover:scale-110" />
                 </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  playClick(600);
-                  onStartNewGame();
-                }}
-                className="group crpg-menu-item py-3.5 px-2 -mx-2 text-left flex items-center justify-between gap-3 cursor-pointer hover:translate-x-1.5 hover:bg-gradient-to-r hover:from-[#8c2e26]/38 hover:to-transparent"
-              >
-                <span className="flex items-center gap-3">
-                  <CrpgFogbellIcon className="w-[18px] h-[18px] text-[#e0bd6f] shrink-0 transition-transform group-hover:scale-110" />
-                  <span className="font-display text-xl font-bold tracking-[0.16em] text-[#faf1dd] group-hover:text-[#fff6e3]">
-                    步入雾钟之夜
-                  </span>
-                </span>
-                <span className="text-[10px] text-[#e0bd6f] opacity-85 group-hover:opacity-100">
-                  ◆
-                </span>
-              </button>
-            )}
+              )}
 
-            <button
-              type="button"
-              onClick={() => {
-                playClick(500);
-                onOpenSaves();
-              }}
-              className="group crpg-menu-item py-3 px-2 -mx-2 text-left flex items-center justify-between gap-3 cursor-pointer text-[#d8ccb2] hover:text-[#faf1dd] hover:translate-x-1.5 hover:bg-gradient-to-r hover:from-[#c59b45]/14 hover:to-transparent"
-            >
-              <span className="flex items-center gap-3 font-display text-[15px] font-medium tracking-[0.12em]">
-                <Save className="w-4 h-4 text-[#b8a57d] group-hover:text-[#e0bd6f] shrink-0 transition-colors" />
-                <span>档案存读档</span>
-              </span>
-              <span className="text-[9px] text-[#c59b45] opacity-0 group-hover:opacity-90 transition-opacity">
-                ◆
-              </span>
-            </button>
+              {/* Tier 2: Ruled 1948 Special-Edition Table-of-Contents Ledger */}
+              <div className="mt-3 border-t border-[#c59b45]/30 divide-y divide-[#c59b45]/[0.16] border-b border-b-[#c59b45]/30">
+                {secondaryItems.map((item) => (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={item.onClick}
+                    className="group crpg-menu-item w-full min-h-[46px] px-3 py-2.5 text-left flex items-center gap-3 cursor-pointer hover:bg-gradient-to-r hover:from-[#c59b45]/16 hover:via-[#c59b45]/[0.06] hover:to-transparent focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#e3be6e]"
+                  >
+                    <span className="font-mono-num text-[10.5px] tracking-[0.06em] text-[#b99854]/80 group-hover:text-[#e5c273] w-5 shrink-0 tabular-nums transition-colors">
+                      {item.numeral}.
+                    </span>
+                    {item.icon}
+                    <span className="font-display text-[16px] font-semibold tracking-[0.14em] text-[#e8dcc2] group-hover:text-[#fff6e1] whitespace-nowrap shrink-0 transition-colors">
+                      {item.label}
+                    </span>
+                    <span aria-hidden="true" className="crpg-toc-leader h-[8px] flex-1 min-w-[12px] opacity-40 group-hover:opacity-85 transition-opacity" />
+                    {item.meta ? (
+                      <span
+                        className={`text-[10.5px] font-mono-num tracking-[0.08em] whitespace-nowrap shrink-0 ${
+                          item.tone === 'alert' ? 'text-[#d96255]' : 'text-[#dfc07a]'
+                        }`}
+                      >
+                        {item.meta}
+                      </span>
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        className="text-[11px] text-[#d8b05c]/65 group-hover:text-[#fae3aa] group-hover:translate-x-0.5 transition-all shrink-0"
+                      >
+                        ◆
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </nav>
+          </main>
 
-            <button
-              type="button"
-              onClick={() => {
-                playClick(540);
-                onOpenAudio();
-              }}
-              className="group crpg-menu-item py-3 px-2 -mx-2 text-left flex items-center justify-between gap-3 cursor-pointer text-[#d8ccb2] hover:text-[#faf1dd] hover:translate-x-1.5 hover:bg-gradient-to-r hover:from-[#c59b45]/14 hover:to-transparent"
-            >
-              <span className="flex items-center gap-3 font-display text-[15px] font-medium tracking-[0.12em]">
-                {audioMuted ? (
-                  <VolumeX className="w-4 h-4 text-[#c84b3e] shrink-0" />
-                ) : (
-                  <Volume2 className="w-4 h-4 text-[#b8a57d] group-hover:text-[#e0bd6f] shrink-0 transition-colors" />
-                )}
-                <span>音频与留声机</span>
-              </span>
-              <span className="text-[9px] text-[#c59b45] opacity-0 group-hover:opacity-90 transition-opacity">
-                ◆
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                playClick(540);
-                onOpenConfigStudio();
-              }}
-              className="group crpg-menu-item py-3 px-2 -mx-2 text-left flex items-center justify-between gap-3 cursor-pointer text-[#d8ccb2] hover:text-[#faf1dd] hover:translate-x-1.5 hover:bg-gradient-to-r hover:from-[#c59b45]/14 hover:to-transparent"
-            >
-              <span className="flex items-center gap-3 font-display text-[15px] font-medium tracking-[0.12em]">
-                <FileJson className="w-4 h-4 text-[#b8a57d] group-hover:text-[#e0bd6f] shrink-0 transition-colors" />
-                <span>配置工坊{hasCustomConfig ? ' · 覆' : ''}</span>
-              </span>
-              <span className="text-[9px] text-[#c59b45] opacity-0 group-hover:opacity-90 transition-opacity">
-                ◆
-              </span>
-            </button>
-          </nav>
-
-          {/* Compact 1948 Rain & Gramophone BGM Autoplay Toggle */}
-          <div className="pt-1">
+          {/* Anchored Bottom Folio Strip: Compact 1948 Rain & Gramophone Autoplay Control */}
+          <footer className="pt-5 border-t border-[#c59b45]/24 shrink-0">
             <button
               type="button"
               onClick={handleToggleAutoplay}
-              aria-pressed={autoplayEnabled && !audioMuted}
-              className={`group inline-flex items-center gap-2.5 px-3 py-1.5 border text-xs font-medium tracking-[0.1em] transition-colors cursor-pointer whitespace-nowrap ${
-                autoplayEnabled && !audioMuted
-                  ? 'border-[#c59b45]/55 bg-[#1b150f]/82 text-[#efd59a] hover:border-[#e6c478]'
-                  : 'border-[#c59b45]/22 bg-[#14100c]/70 text-[#9c917d] hover:text-[#d8ccb2] hover:border-[#c59b45]/45'
-              }`}
+              aria-pressed={isGramophoneOn}
               title="开关主菜单1948雨夜环境声与留声机配乐自动播放"
+              className={`group w-full min-h-[42px] px-3 py-2 border text-left flex items-center justify-between gap-3 transition-colors cursor-pointer whitespace-nowrap focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#e3be6e] ${
+                isGramophoneOn
+                  ? 'border-[#c59b45]/52 bg-[#1c150f]/88 text-[#f2d89d] hover:border-[#e6c478]'
+                  : 'border-[#c59b45]/22 bg-[#120e0a]/72 text-[#9c917d] hover:text-[#dfd3ba] hover:border-[#c59b45]/44'
+              }`}
             >
-              <Disc3
-                className={`w-4 h-4 shrink-0 ${
-                  autoplayEnabled && !audioMuted && isAudioLive
-                    ? 'text-[#dfb868] crpg-vinyl-spin'
-                    : autoplayEnabled && !audioMuted
-                    ? 'text-[#dfb868]'
-                    : 'text-[#7f7565]'
+              <span className="flex items-center gap-2.5 min-w-0">
+                <Disc3
+                  className={`w-4 h-4 shrink-0 ${
+                    isGramophoneOn && isAudioLive
+                      ? 'text-[#e0bd6f] crpg-vinyl-spin'
+                      : isGramophoneOn
+                      ? 'text-[#e0bd6f]'
+                      : 'text-[#7c7262]'
+                  }`}
+                />
+                <span className="font-display text-[13.5px] font-medium tracking-[0.12em] truncate">
+                  雨夜留声机 · 自动播放
+                </span>
+              </span>
+              <span
+                className={`font-mono-num text-[10.5px] tracking-[0.14em] shrink-0 ${
+                  isGramophoneOn ? 'text-[#f2d694]' : 'text-[#8c8170]'
                 }`}
-              />
-              <span>
-                {autoplayEnabled && !audioMuted ? '雨夜留声机 · 自动播放' : '雨夜留声机 · 已关闭'}
+              >
+                {isGramophoneOn ? '开启' : '关闭'}
               </span>
             </button>
-          </div>
-        </main>
+          </footer>
+        </aside>
       </div>
     </div>
   );

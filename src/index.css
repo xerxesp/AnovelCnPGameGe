@@ -780,23 +780,88 @@ body,
 .crpg-title-gold-foil {
   background: linear-gradient(
     180deg,
-    #fff7e0 0%,
-    #f1d899 36%,
-    #cfa14d 68%,
-    #8d6420 100%
+    #fff9e8 0%,
+    #f3db9e 34%,
+    #cfa048 68%,
+    #8c611c 100%
   );
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 4px 0 #140f09) drop-shadow(0 10px 26px rgba(0, 0, 0, 0.88));
+  filter:
+    drop-shadow(0 2px 0 #1c1309)
+    drop-shadow(0 5px 0 rgba(10, 7, 4, 0.92))
+    drop-shadow(0 12px 28px rgba(0, 0, 0, 0.85));
 }
 
 .crpg-title-sub-foil {
-  background: linear-gradient(180deg, #f3e0ad 0%, #c99d4a 100%);
+  background: linear-gradient(180deg, #f5e2b3 0%, #c89b46 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.85));
+  filter: drop-shadow(0 1px 0 #181109) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.82));
+}
+
+/* 1948 Special Edition Dark-Press Folio Column */
+.crpg-folio-plate {
+  background-color: rgba(15, 11, 8, 0.86);
+  background-image:
+    radial-gradient(rgba(223, 184, 104, 0.055) 1px, transparent 0),
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 240, 200, 0.015) 0 1px,
+      transparent 1px 4px
+    ),
+    linear-gradient(
+      180deg,
+      rgba(26, 20, 14, 0.92) 0%,
+      rgba(15, 12, 9, 0.84) 48%,
+      rgba(11, 8, 6, 0.92) 100%
+    );
+  background-size: 11px 11px, 100% 4px, 100% 100%;
+  box-shadow:
+    inset 0 0 0 1px rgba(248, 228, 176, 0.06),
+    24px 0 60px rgba(0, 0, 0, 0.62);
+}
+
+/* Oxidized vermilion letterpress primary action plate */
+.crpg-lead-cta {
+  background-color: #7c271f;
+  background-image:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(18, 12, 8, 0.16) 0 3px,
+      transparent 3px 7px
+    ),
+    linear-gradient(
+      180deg,
+      rgba(166, 56, 44, 0.42) 0%,
+      rgba(96, 27, 21, 0.55) 100%
+    );
+  box-shadow:
+    0 6px 20px rgba(0, 0, 0, 0.52),
+    inset 0 1px 0 rgba(255, 228, 178, 0.28),
+    inset 0 -1px 0 rgba(18, 10, 6, 0.55);
+  transition: transform 170ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 170ms ease,
+    border-color 170ms ease,
+    box-shadow 170ms ease;
+}
+
+.crpg-lead-cta:hover {
+  filter: brightness(1.08);
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 rgba(255, 236, 194, 0.42),
+    inset 0 -1px 0 rgba(18, 10, 6, 0.55);
+}
+
+/* Classic broadsheet dotted table-of-contents leader */
+.crpg-toc-leader {
+  background-image: radial-gradient(circle, rgba(212, 173, 92, 0.42) 0.75px, transparent 1px);
+  background-size: 6px 2px;
+  background-repeat: repeat-x;
+  background-position: left center;
 }
 
 @keyframes crpgVinylSpin {
