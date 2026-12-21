@@ -2586,7 +2586,6 @@ export default function App() {
         <MainMenuScreen
           latestSave={latestSave}
           totalClues={CLUES.length}
-          totalCoreTruths={CORE_TRUTH_NODES.length}
           audioMuted={audioMuted}
           hasCustomConfig={isUsingCustomContentConfig()}
           isTopInteractive={activeWindow === null}
@@ -2598,6 +2597,7 @@ export default function App() {
           }}
           onOpenAudio={() => setActiveWindow('audio-settings')}
           onOpenConfigStudio={() => setActiveWindow('config-studio')}
+          onEnsureUnmutedForAutoplay={() => handleUpdateAudioSettings({ muted: false })}
         />
       )}
 

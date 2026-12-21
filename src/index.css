@@ -777,10 +777,46 @@ body,
     background-color 160ms ease;
 }
 
+.crpg-title-gold-foil {
+  background: linear-gradient(
+    180deg,
+    #fff7e0 0%,
+    #f1d899 36%,
+    #cfa14d 68%,
+    #8d6420 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 4px 0 #140f09) drop-shadow(0 10px 26px rgba(0, 0, 0, 0.88));
+}
+
+.crpg-title-sub-foil {
+  background: linear-gradient(180deg, #f3e0ad 0%, #c99d4a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.85));
+}
+
+@keyframes crpgVinylSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.crpg-vinyl-spin {
+  animation: crpgVinylSpin 6s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .crpg-keyart-breathe,
   .crpg-mist-drift,
-  .crpg-rain-layer {
+  .crpg-rain-layer,
+  .crpg-vinyl-spin {
     animation: none;
   }
 }
