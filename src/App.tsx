@@ -54,8 +54,22 @@ import { CrpgCaseTracker, CrpgHudDock } from './components/CrpgHudDock';
 import { CrpgFogbellIcon } from './components/CrpgIcons';
 import { DossierInspectorModal } from './components/DossierInspectorModal';
 import { TacticalCombatHud } from './components/TacticalCombatHud';
+import {
+  Act1TutorialTracker,
+  ContextTutorialHintBanner,
+  TutorialGuideModal,
+} from './components/TutorialOverlay';
 import { TruthCanvasModal } from './components/TruthCanvasModal';
 import { WorldMapModal } from './components/WorldMapModal';
+import {
+  DEFAULT_TUTORIAL_STATE,
+  loadTutorialState,
+  saveTutorialState,
+  type Act1TutorialStepDef,
+  type TutorialContextKey,
+  type TutorialPersistedState,
+  type TutorialTabId,
+} from './data/tutorialData';
 import {
   applyContentConfigInPlace,
   hydrateSavedContentConfig,
@@ -359,6 +373,14 @@ export default function App() {
   const [noticeText, setNoticeText] = useState('');
   const [acquisitionAlerts, setAcquisitionAlerts] = useState<AcquisitionAlertItem[]>([]);
   const [sealedEnding, setSealedEnding] = useState<SynthesizedEnding | null>(null);
+
+  // Act 1 interactive onboarding & contextual field manual state
+  const [tutorialState, setTutorialState] = useState<TutorialPersistedState>(() =>
+    loadTutorialState()
+  );
+  const [tutorialGuideOpen, setTutorialGuideOpen] = useState(false);
+  const [tutorialGuideTab, setTutorialGuideTab] = useState<TutorialTabId>('explore');
+  const initialSpawnRef = useRef(localToWorldGrid('yard', DISTRICT_BLUEPRINTS.yard.spawn));
   const [audioSettings, setAudioSettings] = useState<AudioSettings>(() => getAudioSettings());
   const audioMuted = audioSettings.muted;
   const [saveSlots, setSaveSlots] = useState<Record<SaveSlotId, SavedCrpgSnapshot | null>>(() =>
@@ -1993,7 +2015,9 @@ export default function App() {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
       if (e.key === 'Escape') {
-        if (activeWindow) {
+        if (tutorialGuideOpen) {
+          setTutorialGuideOpen(false);
+        } else if (activeWindow) {
           setActiveWindow(null);
         } else if (chronicleOpen || activeDialogueId) {
           setChronicleOpen(false);
@@ -2029,7 +2053,128 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activeWindow, chronicleOpen, activeDialogueId, started, sealedEnding]);
+  }, [tutorialGuideOpen, activeWindow, chronicleOpen, activeDialogueId, started, sealedEnding]);
+
+  // Persist Act 1 tutorial preferences & progress milestones
+  useEffect(() => {
+    saveTutorialState(tutorialState);
+  }, [tutorialState]);
+
+  const updateTutorialState = useCallback(
+    (updater: (prev: TutorialPersistedState) => TutorialPersistedState) => {
+      setTutorialState((prev) => updater(prev));
+    },
+    []
+  );
+
+  // Automatically record key first-time milestones during Act 1 play
+  useEffect(() => {
+    if (!started || tutorialState.hasMoved) return;
+    const dx = Math.abs(playerPos.x - initialSpawnRef.current.x);
+    const dy = Math.abs(playerPos.y - initialSpawnRef.current.y);
+    if (dx > 0.6 || dy > 0.6) {
+      updateTutorialState((prev) => (prev.hasMoved ? prev : { ...prev, hasMoved: true }));
+    }
+  }, [started, playerPos, tutorialState.hasMoved, updateTutorialState]);
+
+  useEffect(() => {
+    if (activeWindow === 'canvas' && !tutorialState.openedCanvas) {
+      updateTutorialState((prev) => (prev.openedCanvas ? prev : { ...prev, openedCanvas: true }));
+    } else if (activeWindow === 'dossiers' && !tutorialState.openedDossier) {
+      updateTutorialState((prev) => (prev.openedDossier ? prev : { ...prev, openedDossier: true }));
+    }
+  }, [activeWindow, tutorialState.openedCanvas, tutorialState.openedDossier, updateTutorialState]);
+
+  useEffect(() => {
+    if (combatState && !tutorialState.learnedCombat) {
+      updateTutorialState((prev) =>
+        prev.learnedCombat ? prev : { ...prev, learnedCombat: true }
+      );
+    }
+  }, [combatState, tutorialState.learnedCombat, updateTutorialState]);
+
+  const openTutorialGuide = useCallback(
+    (tab: TutorialTabId = 'explore') => {
+      playClick(540);
+      setTutorialGuideTab(tab);
+      setTutorialGuideOpen(true);
+      if (tab === 'combat') {
+        updateTutorialState((prev) =>
+          prev.learnedCombat ? prev : { ...prev, learnedCombat: true }
+        );
+      }
+    },
+    [updateTutorialState]
+  );
+
+  const dismissContextBanner = useCallback(
+    (ctxKey: TutorialContextKey) => {
+      playClick(460);
+      updateTutorialState((prev) => ({
+        ...prev,
+        seenContexts: { ...prev.seenContexts, [ctxKey]: true },
+      }));
+    },
+    [updateTutorialState]
+  );
+
+  const act1CompletedSteps = useMemo(() => {
+    const done = new Set<Act1TutorialStepDef['id']>();
+    if (tutorialState.hasMoved) done.add('explore_move');
+    if (unlockedTruths.has('TRUTH_0')) done.add('inspect_bike');
+    if (collectedClues.size >= 2) done.add('collect_clues');
+    if (tutorialState.openedCanvas) done.add('open_canvas');
+    if (truthDrafts.TRUTH_0?.status === 'verified') done.add('verify_truth0');
+    if (tutorialState.learnedCombat || resolvedPoliceIds.size > 0) done.add('learn_combat');
+    return done;
+  }, [
+    tutorialState.hasMoved,
+    tutorialState.openedCanvas,
+    tutorialState.learnedCombat,
+    unlockedTruths,
+    collectedClues.size,
+    truthDrafts,
+    resolvedPoliceIds.size,
+  ]);
+
+  const activeContextTip: TutorialContextKey | null = useMemo(() => {
+    if (!started || sealedEnding || tutorialGuideOpen || !tutorialState.autoContextTips) {
+      return null;
+    }
+    if (combatState && !tutorialState.seenContexts.combat) return 'combat';
+    if (activeWindow === 'canvas' && !tutorialState.seenContexts.truth) return 'truth';
+    if (activeWindow === 'dossiers' && !tutorialState.seenContexts.dossier) return 'dossier';
+    return null;
+  }, [
+    started,
+    sealedEnding,
+    tutorialGuideOpen,
+    tutorialState.autoContextTips,
+    tutorialState.seenContexts,
+    combatState,
+    activeWindow,
+  ]);
+
+  const handleTutorialQuickAction = useCallback(
+    (stepId: Act1TutorialStepDef['id']) => {
+      if (stepId === 'collect_clues') {
+        playClick(520);
+        setChronicleOpen(false);
+        setActiveWindow('dossiers');
+      } else if (stepId === 'open_canvas') {
+        playClick(620);
+        setChronicleOpen(false);
+        setActiveWindow('canvas');
+      } else if (stepId === 'verify_truth0') {
+        openTutorialGuide('truth');
+      } else if (stepId === 'learn_combat') {
+        openTutorialGuide('combat');
+      } else {
+        openTutorialGuide('explore');
+      }
+    },
+    [openTutorialGuide]
+  );
 
   const activeNode = activeDialogueId ? DIALOGUE_NODES[activeDialogueId] ?? null : null;
   const recordedCoreCount = CORE_TRUTH_NODES.filter((n) => unlockedTruths.has(n.id)).length;
@@ -2128,7 +2273,11 @@ export default function App() {
           });
         }}
         controlsDisabled={
-          !started || Boolean(activeWindow) || Boolean(sealedEnding) || Boolean(combatState)
+          !started ||
+          Boolean(activeWindow) ||
+          Boolean(sealedEnding) ||
+          Boolean(combatState) ||
+          tutorialGuideOpen
         }
       />
 
@@ -2296,6 +2445,35 @@ export default function App() {
           }}
         />
 
+        {/* Top-Left Margin Act 1 Interactive Onboarding Checklist (hidden in dialogue/combat/modals) */}
+        <Act1TutorialTracker
+          visible={
+            started &&
+            !sealedEnding &&
+            !combatState &&
+            !activeWindow &&
+            !tutorialState.trackerHidden &&
+            !chronicleOpen &&
+            !activeNode
+          }
+          collapsed={tutorialState.trackerCollapsed}
+          completedIds={act1CompletedSteps}
+          onToggleCollapse={() => {
+            playClick(480);
+            updateTutorialState((prev) => ({
+              ...prev,
+              trackerCollapsed: !prev.trackerCollapsed,
+            }));
+          }}
+          onHide={() => {
+            playClick(440);
+            updateTutorialState((prev) => ({ ...prev, trackerHidden: true }));
+            showNotice('已收起第一幕引导；可随时点击底栏「指南」重新打开');
+          }}
+          onOpenGuide={openTutorialGuide}
+          onQuickAction={handleTutorialQuickAction}
+        />
+
         {/* Bottom Authentic CRPG HUD: Left Portrait & Traits Plaque + Right Engraved Icon Action Dock */}
         {started && !sealedEnding && !combatState && (
           <CrpgHudDock
@@ -2356,6 +2534,7 @@ export default function App() {
               setChronicleOpen(false);
               setActiveWindow('config-studio');
             }}
+            onOpenTutorial={() => openTutorialGuide('explore')}
             onReturnTitle={() => {
               playClick(420);
               setAmbienceEnabled(false);
@@ -2951,6 +3130,53 @@ export default function App() {
           onRestart={startNewGame}
         />
       )}
+
+      {/* Non-blocking contextual first-time tips for Dossier / Truth Web / Tactical Combat */}
+      {activeContextTip && (
+        <ContextTutorialHintBanner
+          contextKey={activeContextTip}
+          onDismiss={() => dismissContextBanner(activeContextTip)}
+          onOpenFullGuide={(tab) => {
+            dismissContextBanner(activeContextTip);
+            openTutorialGuide(tab);
+          }}
+        />
+      )}
+
+      {/* Full 4-Tab 1940s Printmaking Act 1 Field Manual Modal */}
+      <TutorialGuideModal
+        open={tutorialGuideOpen}
+        activeTab={tutorialGuideTab}
+        autoContextTips={tutorialState.autoContextTips}
+        onChangeTab={(tab) => {
+          playClick(500);
+          setTutorialGuideTab(tab);
+          if (tab === 'combat') {
+            updateTutorialState((prev) =>
+              prev.learnedCombat ? prev : { ...prev, learnedCombat: true }
+            );
+          }
+        }}
+        onToggleAutoContextTips={() => {
+          playClick(460);
+          updateTutorialState((prev) => ({
+            ...prev,
+            autoContextTips: !prev.autoContextTips,
+          }));
+        }}
+        onResetTutorial={() => {
+          playClick(520);
+          setTutorialState({
+            ...DEFAULT_TUTORIAL_STATE,
+            seenContexts: {},
+          });
+          showNotice('已重置第一幕新手引导与界面提示');
+        }}
+        onClose={() => {
+          playClick(460);
+          setTutorialGuideOpen(false);
+        }}
+      />
     </div>
   );
 }

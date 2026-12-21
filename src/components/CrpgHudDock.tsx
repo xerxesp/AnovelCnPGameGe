@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  BookOpen,
   ChevronRight,
   FileJson,
   LogOut,
@@ -183,6 +184,7 @@ interface CrpgHudDockProps {
   onOpenSaves: () => void;
   onOpenAudio: () => void;
   onOpenConfigStudio: () => void;
+  onOpenTutorial?: () => void;
   onReturnTitle: () => void;
 }
 
@@ -214,6 +216,7 @@ export const CrpgHudDock: React.FC<CrpgHudDockProps> = ({
   onOpenSaves,
   onOpenAudio,
   onOpenConfigStudio,
+  onOpenTutorial,
   onReturnTitle,
 }) => {
   return (
@@ -516,6 +519,18 @@ export const CrpgHudDock: React.FC<CrpgHudDockProps> = ({
             <span>菜单</span>
           </button>
         </div>
+
+        {onOpenTutorial && (
+          <button
+            type="button"
+            onClick={onOpenTutorial}
+            title="打开第一幕新手调查手册（探索 / 资料 / 真相图谱 / 战斗）"
+            className="h-[58px] px-2 bg-[#231b13] border border-[#c59b45]/55 text-[#f3dfb6] hover:bg-[#8c2e26] hover:border-[#f3dfb6] transition-colors cursor-pointer flex flex-col items-center justify-center gap-1 shrink-0"
+          >
+            <BookOpen className="w-4 h-4 text-[#d9b66c]" />
+            <span className="text-[11px] font-bold whitespace-nowrap leading-none">指南</span>
+          </button>
+        )}
       </nav>
     </div>
   );
