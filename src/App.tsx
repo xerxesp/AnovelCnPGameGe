@@ -162,8 +162,11 @@ import {
   playCombatHit,
   playDiceRoll,
   playDistrictGate,
+  playCombatStartStinger,
+  playCombatVictoryStinger,
   playErrorTone,
   playFogbellChime,
+  playImpactThump,
   playPaperRustle,
   playPersuadeChime,
   playPoliceWhistle,
@@ -421,7 +424,7 @@ export default function App() {
     [dismissAcquisitionAlert]
   );
 
-  // Automatic 1940s noir BGM context switching based on Title / Truth Board / District / Ending
+  // Automatic 1940s noir BGM context switching based on Title / Combat / Truth Board / District / Ending
   useEffect(() => {
     if (sealedEnding) {
       setSceneMusicContext('ending_seal');
@@ -429,6 +432,12 @@ export default function App() {
     }
     if (!started) {
       setSceneMusicContext('rainy_title');
+      return;
+    }
+    if (combatState) {
+      setSceneMusicContext(
+        combatState.officer.tier === 'elite' ? 'combat_elite' : 'combat_skirmish'
+      );
       return;
     }
     if (activeWindow === 'canvas') {
@@ -442,7 +451,7 @@ export default function App() {
       harbor: 'harbor_smuggler',
     };
     setSceneMusicContext(mapTrack[currentMap] ?? 'yard_dusk');
-  }, [started, sealedEnding, activeWindow, currentMap]);
+  }, [started, sealedEnding, combatState, activeWindow, currentMap]);
 
   const bondSummary = useMemo(
     () => evaluateTruthBonds(truthDrafts, unlockedTruths, debugTierOverrides),
@@ -1024,15 +1033,22 @@ export default function App() {
         if (!prev || !prev.pendingEnemyTurn || prev.phase !== 'enemy') return prev;
         const walkable = computeUnifiedWalkable(unlockedMaps, unlockedTruths);
         const next = resolveEnemyTurn(prev, walkable);
-        if (next.enemy.hp < prev.enemy.hp) {
+        const addedLogs = next.combatLog.slice(prev.combatLog.length);
+        if (addedLogs.some((entry) => entry.speaker === '绊索触发')) {
+          playImpactThump(true);
+        } else if (next.enemy.hp < prev.enemy.hp) {
           playBrewFizz();
         }
         if (next.player.hp < prev.player.hp) {
-          playCombatHit(false);
+          playCombatHit(prev.officer.tier === 'elite');
+          playImpactThump(prev.officer.tier === 'elite');
         }
-        const addedLogs = next.combatLog.slice(prev.combatLog.length);
         if (addedLogs.some((entry) => entry.speaker === '威压哨音')) {
           playPoliceWhistle();
+          playImpactThump(true);
+        }
+        if (next.phase === 'victory') {
+          playCombatVictoryStinger(next.victoryReason === 'persuade');
         }
         return next;
       });
@@ -2065,6 +2081,7 @@ export default function App() {
         onEncounterPolice={(officer: PatrolOfficerDef, pPos, oPos) => {
           if (combatState || activeWindow || sealedEnding) return;
           playPoliceWhistle();
+          playCombatStartStinger(officer.tier === 'elite');
           setChronicleOpen(false);
           setActiveDialogueId(null);
           setActiveEntityId(null);
@@ -2100,7 +2117,12 @@ export default function App() {
             }
             if (prev.actionMode === 'strike') {
               playCombatHit(true);
-              return applyFlashlightStrike(prev);
+              playImpactThump(true);
+              const next = applyFlashlightStrike(prev);
+              if (next.phase === 'victory') {
+                playCombatVictoryStinger(false);
+              }
+              return next;
             }
             return prev;
           });
@@ -2143,7 +2165,15 @@ export default function App() {
             }}
             onStrikeImmediate={() => {
               playCombatHit(true);
-              setCombatState((prev) => (prev ? applyFlashlightStrike(prev) : prev));
+              playImpactThump(true);
+              setCombatState((prev) => {
+                if (!prev) return prev;
+                const next = applyFlashlightStrike(prev);
+                if (next.phase === 'victory' && prev.phase !== 'victory') {
+                  playCombatVictoryStinger(false);
+                }
+                return next;
+              });
             }}
             onToggleTalk={() => {
               playPaperRustle();
@@ -2166,6 +2196,9 @@ export default function App() {
                   setCoins((c) => Math.max(0, c - coinSpent));
                 } else {
                   playPersuadeChime();
+                }
+                if (nextState.phase === 'victory' && prev.phase !== 'victory') {
+                  playCombatVictoryStinger(true);
                 }
                 return nextState;
               });

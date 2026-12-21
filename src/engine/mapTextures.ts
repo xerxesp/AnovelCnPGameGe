@@ -106,82 +106,74 @@ function bakeIsoTileVariants(
   const subW = Math.floor(qw / 2);
   const subH = Math.floor(qh / 2);
 
-  // Oversize by 1px to eliminate subpixel hairline cracks between adjacent diamonds
-  const outW = ISO_TILE_W + 2;
-  const outH = ISO_TILE_H + 2;
+  // Oversize by 2px to completely eliminate subpixel cracks and grid seams between adjacent tiles
+  const outW = ISO_TILE_W + 4;
+  const outH = ISO_TILE_H + 4;
   const variants: HTMLCanvasElement[] = [];
 
   for (let vy = 0; vy < 2; vy++) {
     for (let vx = 0; vx < 2; vx++) {
-      const c = document.createElement('canvas');
-      c.width = outW;
-      c.height = outH;
-      const ctx = c.getContext('2d');
-      if (!ctx) continue;
+      for (const flipX of [false, true]) {
+        const c = document.createElement('canvas');
+        c.width = outW;
+        c.height = outH;
+        const ctx = c.getContext('2d');
+        if (!ctx) continue;
 
-      const cx = outW * 0.5;
-      const cy = outH * 0.5;
-      const hw = ISO_TILE_W * 0.5 + 0.6;
-      const hh = ISO_TILE_H * 0.5 + 0.6;
+        const cx = outW * 0.5;
+        const cy = outH * 0.5;
+        const hw = ISO_TILE_W * 0.5 + 1.1;
+        const hh = ISO_TILE_H * 0.5 + 1.1;
 
-      // Clip to exact isometric diamond
-      ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(cx, cy - hh);
-      ctx.lineTo(cx + hw, cy);
-      ctx.lineTo(cx, cy + hh);
-      ctx.lineTo(cx - hw, cy);
-      ctx.closePath();
-      ctx.clip();
+        // Clip to slightly oversized isometric diamond so neighbors overlap softly without seam lines
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - hh);
+        ctx.lineTo(cx + hw, cy);
+        ctx.lineTo(cx, cy + hh);
+        ctx.lineTo(cx - hw, cy);
+        ctx.closePath();
+        ctx.clip();
 
-      // Exact 2:1 isometric affine projection mapping (0..subW, 0..subH) -> diamond
-      const a = hw / subW;
-      const b = hh / subW;
-      const cMat = -hw / subH;
-      const d = hh / subH;
-      const e = cx;
-      const f = cy - hh;
-      ctx.setTransform(a, b, cMat, d, e, f);
+        // Exact 2:1 isometric affine projection mapping (0..subW, 0..subH) -> diamond
+        if (flipX) {
+          ctx.translate(outW, 0);
+          ctx.scale(-1, 1);
+        }
+        const a = hw / subW;
+        const b = hh / subW;
+        const cMat = -hw / subH;
+        const d = hh / subH;
+        const e = cx;
+        const f = cy - hh;
+        ctx.transform(a, b, cMat, d, e, f);
 
-      ctx.drawImage(
-        img,
-        qx + vx * subW,
-        qy + vy * subH,
-        subW,
-        subH,
-        0,
-        0,
-        subW,
-        subH
-      );
+        ctx.drawImage(
+          img,
+          qx + vx * subW,
+          qy + vy * subH,
+          subW,
+          subH,
+          0,
+          0,
+          subW,
+          subH
+        );
 
-      // Reset transform & apply unified nocturnal Prussian-slate printmaking glaze
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      if (spec.shadeAlpha > 0) {
-        ctx.fillStyle = `rgba(10, 14, 20, ${spec.shadeAlpha})`;
-        ctx.fillRect(0, 0, outW, outH);
+        // Reset transform & apply unified nocturnal Prussian-slate printmaking glaze
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        if (spec.shadeAlpha > 0) {
+          ctx.fillStyle = `rgba(10, 14, 20, ${spec.shadeAlpha})`;
+          ctx.fillRect(0, 0, outW, outH);
+        }
+        if (spec.tintRgba) {
+          ctx.fillStyle = spec.tintRgba;
+          ctx.fillRect(0, 0, outW, outH);
+        }
+
+        ctx.restore();
+        variants.push(c);
       }
-      if (spec.tintRgba) {
-        ctx.fillStyle = spec.tintRgba;
-        ctx.fillRect(0, 0, outW, outH);
-      }
-
-      // Soft engraving seam so adjacent woodcut tiles meld cleanly without checkerboard borders
-      ctx.strokeStyle =
-        spec.type === 'water'
-          ? 'rgba(120, 174, 202, 0.06)'
-          : 'rgba(10, 14, 20, 0.13)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(cx, cy - hh + 0.5);
-      ctx.lineTo(cx + hw - 0.5, cy);
-      ctx.lineTo(cx, cy + hh - 0.5);
-      ctx.lineTo(cx - hw + 0.5, cy);
-      ctx.closePath();
-      ctx.stroke();
-
-      ctx.restore();
-      variants.push(c);
     }
   }
 
@@ -203,7 +195,7 @@ export function ensureMapArtLoaded(): void {
     img.onload = () => {
       for (const cell of atlas.cells) {
         const baked = bakeIsoTileVariants(img, cell);
-        if (baked.length === 4) {
+        if (baked.length >= 4) {
           isoTileCache[cell.type] = baked;
         }
       }
@@ -272,8 +264,11 @@ export function getIsoTerrainTile(
 ): HTMLCanvasElement | null {
   if (type === 'void') return null;
   const variants = isoTileCache[type];
-  if (!variants || variants.length < 4) return null;
-  const idx = (Math.abs(gx) & 1) + (Math.abs(gy) & 1) * 2;
+  if (!variants || variants.length === 0) return null;
+  // Deterministic spatial hash across all 8 variants (works for negative outskirt coords too)
+  let h = Math.imul(gx | 0, 73856093) ^ Math.imul(gy | 0, 19349663) ^ Math.imul((gx + gy) | 0, 83492791);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  const idx = (h >>> 0) % variants.length;
   return variants[idx] ?? null;
 }
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlaskConical,
   Footprints,
@@ -12,6 +12,7 @@ import {
   Sparkles,
   Crosshair,
   AlertTriangle,
+  Music,
   Volume2,
   X,
 } from 'lucide-react';
@@ -30,6 +31,7 @@ import {
   type CombatState,
   type PersuasionOption,
 } from '../engine/tacticalCombat';
+import { getSkillCalloutMeta, type SkillCalloutMeta } from '../engine/combatVfx';
 import { startNpcSpeech, stopNpcSpeech } from '../utils/sound';
 
 const TRAIT_SHORT: Record<TraitId, string> = {
@@ -109,6 +111,37 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
     };
   }, []);
 
+  // Show a crisp 1940s newspaper-stamp callout banner for the latest skill / event animation
+  const [activeCallout, setActiveCallout] = useState<(SkillCalloutMeta & { id: string }) | null>(null);
+  const lastCalloutIdRef = useRef<string>('');
+  const calloutTimerRef = useRef<number | null>(null);
+  const latestAnim = combat.skillAnims.length > 0 ? combat.skillAnims[combat.skillAnims.length - 1] : null;
+
+  useEffect(() => {
+    if (!latestAnim || latestAnim.id === lastCalloutIdRef.current) return;
+    lastCalloutIdRef.current = latestAnim.id;
+    const meta = getSkillCalloutMeta(latestAnim);
+    if (!meta) return;
+    if (calloutTimerRef.current !== null) {
+      window.clearTimeout(calloutTimerRef.current);
+      calloutTimerRef.current = null;
+    }
+    setActiveCallout({ ...meta, id: latestAnim.id });
+    const ttl = Math.max(900, Math.min(2000, latestAnim.durationMs + 280));
+    calloutTimerRef.current = window.setTimeout(() => {
+      setActiveCallout((prev) => (prev?.id === latestAnim.id ? null : prev));
+      calloutTimerRef.current = null;
+    }, ttl);
+  }, [latestAnim]);
+
+  useEffect(() => {
+    return () => {
+      if (calloutTimerRef.current !== null) {
+        window.clearTimeout(calloutTimerRef.current);
+      }
+    };
+  }, []);
+
   // Keyboard hotkeys for crisp tactical play (1-6, E=end turn, Space=guard)
   useEffect(() => {
     if (phase !== 'player') return;
@@ -158,8 +191,33 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
     return '点击蓝色菱格走位，或使用下方「特饮机制 / 机关 / 嘴炮说服」。';
   })();
 
+  const calloutPalette = activeCallout
+    ? activeCallout.tone === 'crimson'
+      ? 'border-[#b84438] bg-[#2a1715]/95 text-[#f7e5dc]'
+      : activeCallout.tone === 'poison'
+      ? 'border-[#7fa852] bg-[#1b2416]/95 text-[#e6f2d4]'
+      : activeCallout.tone === 'mist'
+      ? 'border-[#84a9bf] bg-[#182026]/95 text-[#e1eef5]'
+      : 'border-[#d4aa59] bg-[#261f16]/95 text-[#f8ecd2]'
+    : '';
+
   return (
     <div className="pointer-events-none fixed inset-0 z-40 flex flex-col justify-between p-3 sm:p-4">
+      {/* Upper-Center 1940s Extra-Edition Skill Callout Stamp */}
+      {!isEnded && activeCallout && (
+        <div
+          key={activeCallout.id}
+          className={`pointer-events-none fixed left-1/2 top-24 z-50 -translate-x-1/2 border-2 px-4 py-1.5 text-center shadow-2xl sm:top-5 ${calloutPalette}`}
+        >
+          <div className="font-serif text-[14px] font-bold tracking-[0.12em] whitespace-nowrap">
+            {activeCallout.title}
+          </div>
+          <div className="mt-0.5 font-mono text-[10px] tracking-widest opacity-80 whitespace-nowrap">
+            {activeCallout.subtitle}
+          </div>
+        </div>
+      )}
+
       {/* TOP BAR: Compact Officer Dossier & Turn Indicator */}
       <div className="flex items-start justify-between gap-3">
         {/* Officer Card */}
@@ -204,9 +262,15 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
                   · {officer.rank}
                 </span>
               </div>
-              <span className="shrink-0 font-mono text-[10px] tracking-wider text-[#d9b265]">
-                第 {turnNumber} 回合
-              </span>
+              <div className="flex shrink-0 items-center gap-2">
+                <span className="hidden items-center gap-0.5 font-mono text-[9.5px] tracking-wide text-[#c5b593]/85 sm:inline-flex">
+                  <Music className="h-2.5 w-2.5 text-[#d9b265]" />
+                  {isElite ? '铁腕围城' : '夜巷交锋'}
+                </span>
+                <span className="font-mono text-[10px] tracking-wider text-[#d9b265]">
+                  第 {turnNumber} 回合
+                </span>
+              </div>
             </div>
 
             {/* HP Bar */}

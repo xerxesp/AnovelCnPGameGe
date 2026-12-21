@@ -15,7 +15,9 @@ export type BgmTrackId =
   | 'park_mist'
   | 'harbor_smuggler'
   | 'truth_web'
-  | 'ending_seal';
+  | 'ending_seal'
+  | 'combat_skirmish'
+  | 'combat_elite';
 
 export interface BgmTrackMeta {
   id: BgmTrackId;
@@ -82,6 +84,22 @@ export const BGM_TRACKS: readonly BgmTrackMeta[] = [
     mood: '终局 / 释然终章',
     keyLabel: 'G',
     bpm: 58,
+  },
+  {
+    id: 'combat_skirmish',
+    code: 'VIII',
+    title: '夜巷交锋',
+    mood: '战斗 / 急促贝斯与铜管',
+    keyLabel: 'Gm',
+    bpm: 108,
+  },
+  {
+    id: 'combat_elite',
+    code: 'IX',
+    title: '铁腕围城',
+    mood: '精英战 / 定音鼓与肃杀铜管',
+    keyLabel: 'Dm',
+    bpm: 122,
   },
 ] as const;
 
@@ -577,6 +595,40 @@ function playBrushTick(
   src.stop(when + 0.09);
 }
 
+/** Deep vintage timpani / muffled war-drum pulse for noir tactical combat */
+function playTimpaniThump(
+  ctx: AudioContext,
+  dest: AudioNode,
+  midi: number,
+  when: number,
+  velocity = 0.24,
+  duration = 0.36
+): void {
+  const baseFreq = midiToFreq(midi);
+  const osc = ctx.createOscillator();
+  const bodyFilter = ctx.createBiquadFilter();
+  const env = ctx.createGain();
+
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(baseFreq * 1.48, when);
+  osc.frequency.exponentialRampToValueAtTime(baseFreq, when + 0.055);
+  osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.78, when + duration);
+
+  bodyFilter.type = 'lowpass';
+  bodyFilter.frequency.setValueAtTime(340, when);
+  bodyFilter.frequency.exponentialRampToValueAtTime(110, when + duration);
+
+  env.gain.setValueAtTime(0.0005, when);
+  env.gain.linearRampToValueAtTime(velocity, when + 0.008);
+  env.gain.exponentialRampToValueAtTime(0.0005, when + duration);
+
+  osc.connect(bodyFilter);
+  bodyFilter.connect(env);
+  env.connect(dest);
+  osc.start(when);
+  osc.stop(when + duration + 0.04);
+}
+
 function scheduleTrackStep(
   trackId: BgmTrackId,
   step: number,
@@ -772,6 +824,125 @@ function scheduleTrackStep(
       ];
       if (mel[s % 16] !== null) {
         playFeltPianoNote(ctx, dest, mel[s % 16] as number, when, dur * 2.5, 0.115);
+      }
+      return dur;
+    }
+
+    case 'combat_skirmish': {
+      // 108 BPM G minor tense 1940s alley standoff: punchy bass ostinato, crisp snare brushes, muted brass stabs
+      const dur = 60 / 108 / 2; // eighth-note grid for taut tactical drive
+      const step16 = s % 16;
+      const bar4 = Math.floor(s / 8) % 4;
+      // Low noir upright bass riff (Gm -> Cm -> Eb/Bb -> D7)
+      const bassRoots = [
+        [43, null, 43, null, 46, null, 48, 49], // G - Bb - C - C#
+        [43, null, 46, null, 50, null, 49, 46], // G - Bb - D - C# - Bb
+        [39, null, 39, null, 43, null, 46, null], // Eb - G - Bb
+        [38, null, 41, null, 44, null, 42, 41], // D - F - Ab - F# - F
+      ];
+      const bn = bassRoots[bar4][step16 % 8];
+      if (bn !== null) {
+        playUprightBass(ctx, dest, bn, when, dur * 1.45, step16 % 4 === 0 ? 0.24 : 0.16);
+      }
+      // Heartbeat timpani on 1 & "and of 2"
+      if (step16 % 8 === 0) {
+        playTimpaniThump(ctx, dest, bar4 === 3 ? 38 : 43, when, 0.2, 0.34);
+      } else if (step16 % 8 === 5) {
+        playTimpaniThump(ctx, dest, 38, when, 0.13, 0.22);
+      }
+      // Crisp jazz rim/brush rhythm
+      if (step16 % 4 === 2) {
+        playBrushTick(ctx, dest, when, 0.055, 2900);
+      } else if (step16 % 2 === 1) {
+        playBrushTick(ctx, dest, when, 0.025, 5600);
+      }
+      // Tense cello drone underneath each bar
+      if (step16 % 8 === 0) {
+        const celloMidi = bar4 === 2 ? 39 : bar4 === 3 ? 38 : 43;
+        playCelloPadNote(ctx, dest, celloMidi, when, dur * 7.5, 0.085);
+      }
+      // Menacing muted brass stabs on dramatic accents
+      if (s % 16 === 0) {
+        playMutedBrassSwell(ctx, dest, 55, when, dur * 4.5, 0.08);
+        playMutedBrassSwell(ctx, dest, 58, when + 0.02, dur * 3.8, 0.055);
+      } else if (s % 16 === 10) {
+        playMutedBrassSwell(ctx, dest, 61, when, dur * 3.0, 0.062);
+      } else if (s === 24) {
+        playMutedBrassSwell(ctx, dest, 54, when, dur * 4.0, 0.075);
+      }
+      // Offbeat staccato felt-piano noir motif
+      const stabMap: Record<number, number> = {
+        2: 67,
+        5: 70,
+        7: 69,
+        10: 67,
+        14: 66,
+        18: 72,
+        21: 70,
+        23: 67,
+        26: 69,
+        30: 62,
+      };
+      if (stabMap[s] !== undefined) {
+        playFeltPianoNote(ctx, dest, stabMap[s], when, dur * 1.4, 0.095);
+      }
+      return dur;
+    }
+
+    case 'combat_elite': {
+      // 122 BPM D Phrygian relentless elite showdown: heavy war-drum timpani, brass tritone swells, piercing clockwork
+      const dur = 60 / 122 / 2; // eighth-note drive
+      const step8 = s % 8;
+      const bar4 = Math.floor(s / 8) % 4;
+      // Heavy military heartbeat timpani
+      if (step8 === 0 || step8 === 3 || step8 === 6) {
+        playTimpaniThump(
+          ctx,
+          dest,
+          bar4 === 1 ? 39 : bar4 === 3 ? 33 : 38,
+          when,
+          step8 === 0 ? 0.28 : 0.17,
+          step8 === 0 ? 0.38 : 0.22
+        );
+      }
+      // Aggressive chugging bass line with Phrygian Eb flat-2 bite!
+      const eliteBass = [
+        [38, 38, 39, 38, 41, 38, 44, 43],
+        [38, 38, 45, 44, 41, 39, 38, 37],
+        [34, 34, 39, 38, 41, 41, 44, 45],
+        [33, 33, 38, 37, 40, 41, 44, 45],
+      ];
+      playUprightBass(ctx, dest, eliteBass[bar4][step8], when, dur * 0.96, step8 % 2 === 0 ? 0.22 : 0.14);
+      // Urgent ticking brush hi-hat + heavy rim snare
+      playBrushTick(
+        ctx,
+        dest,
+        when,
+        step8 === 4 ? 0.072 : step8 % 2 === 0 ? 0.036 : 0.022,
+        step8 === 4 ? 2200 : 6200
+      );
+      // Ominous low cello tritone sustain
+      if (step8 === 0) {
+        playCelloPadNote(ctx, dest, bar4 === 2 ? 34 : 38, when, dur * 7.6, 0.1);
+        playCelloPadNote(ctx, dest, bar4 === 1 ? 45 : 44, when, dur * 7.2, 0.065);
+      }
+      // Dramatic brass siren swells
+      if (s === 0 || s === 16) {
+        playMutedBrassSwell(ctx, dest, 50, when, dur * 6.0, 0.095);
+        playMutedBrassSwell(ctx, dest, 56, when + 0.03, dur * 5.2, 0.075);
+      } else if (s === 12 || s === 28) {
+        playMutedBrassSwell(ctx, dest, 51, when, dur * 4.2, 0.088);
+        playMutedBrassSwell(ctx, dest, 58, when + 0.03, dur * 3.8, 0.068);
+      }
+      // Sharp celesta alarm ticks & diminished felt-piano stabs
+      const celestaHits: Record<number, number> = { 0: 74, 6: 75, 14: 80, 16: 74, 22: 81, 30: 75 };
+      if (celestaHits[s] !== undefined) {
+        playCelestaNote(ctx, dest, celestaHits[s], when, dur * 1.6, 0.075);
+      }
+      if (step8 === 2 || step8 === 5) {
+        const pianoTop = bar4 % 2 === 0 ? 63 : 62;
+        playFeltPianoNote(ctx, dest, pianoTop, when, dur * 1.15, 0.1);
+        playFeltPianoNote(ctx, dest, pianoTop + 6, when + 0.015, dur * 1.1, 0.075);
       }
       return dur;
     }
@@ -2216,4 +2387,45 @@ export function startNpcSpeech(
     }
   };
 }
+
+/** Dramatic low timpani & muted brass chord stinger when entering tactical combat */
+export function playCombatStartStinger(isElite = false): void {
+  if (settings.muted || settings.uiClicks <= 0.001) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const gain = Math.min(1, settings.uiClicks * 1.05);
+  playTimpaniThump(ctx, ctx.destination, isElite ? 34 : 38, now, 0.34 * gain, 0.55);
+  playMutedBrassSwell(ctx, ctx.destination, isElite ? 50 : 55, now + 0.02, 0.72, 0.14 * gain);
+  playMutedBrassSwell(ctx, ctx.destination, isElite ? 56 : 58, now + 0.05, 0.68, 0.1 * gain);
+  if (isElite) {
+    playMutedBrassSwell(ctx, ctx.destination, 63, now + 0.09, 0.62, 0.075 * gain);
+  }
+}
+
+/** Heavy bass thump & metallic rattle for elite strikes, crits, and tripwire collapses */
+export function playImpactThump(heavy = false): void {
+  if (settings.muted || settings.uiClicks <= 0.001) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const gain = Math.min(1, settings.uiClicks * 1.1);
+  playTimpaniThump(ctx, ctx.destination, heavy ? 31 : 36, now, (heavy ? 0.38 : 0.25) * gain, heavy ? 0.42 : 0.28);
+  playBrushTick(ctx, ctx.destination, now, (heavy ? 0.14 : 0.09) * gain, heavy ? 1600 : 2400);
+}
+
+/** Resolving warm brass chord stinger when winning or peacefully persuading an officer */
+export function playCombatVictoryStinger(persuaded = false): void {
+  if (settings.muted || settings.uiClicks <= 0.001) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const gain = Math.min(1, settings.uiClicks * 1.0);
+  const notes = persuaded ? [55, 59, 62, 67] : [50, 57, 62, 66];
+  notes.forEach((n, idx) => {
+    playFeltPianoNote(ctx, ctx.destination, n, now + idx * 0.07, 1.3, 0.12 * gain);
+  });
+  playCelestaNote(ctx, ctx.destination, notes[3] + 12, now + 0.28, 1.4, 0.09 * gain);
+}
+
 

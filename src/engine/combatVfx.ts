@@ -57,93 +57,124 @@ export function computeCombatScreenShake(
 }
 
 /**
- * Compute crisp hit-stop recoil displacement & brief woodcut flash tint for player or officer sprite.
+ * Compute crisp attacker lunge + target hit-stop recoil displacement, subtle impact tilt & woodcut flash tint.
  */
 export function computeHitFlash(
   anims: CombatSkillAnim[],
   target: 'player' | 'enemy',
   now: number
-): { recoilX: number; recoilY: number; flashAlpha: number; flashColor: string } {
+): { recoilX: number; recoilY: number; flashAlpha: number; flashColor: string; tiltRad: number } {
   let recoilX = 0;
   let recoilY = 0;
   let flashAlpha = 0;
   let flashColor = '#f4ead2';
+  let tiltRad = 0;
 
   for (const a of anims) {
-    if (a.hitTarget !== target) continue;
     const age = now - a.createdAt;
     if (age < 0 || age > a.durationMs) continue;
     const p = age / a.durationMs;
-    const startP = a.kind === 'offer_drink' ? 0.36 : 0;
-    if (p < startP) continue;
-    const lp = clamp01((p - startP) / (1 - startP));
-    const decay = Math.pow(1 - lp, 2.2);
 
     const dirX = a.toGx - a.fromGx;
     const dirY = a.toGy - a.fromGy;
     const isoDx = dirX - dirY;
     const sign = isoDx >= 0 ? 1 : -1;
 
+    // 1) Attacker lunge forward toward opponent!
+    const isPlayerAct =
+      target === 'player' &&
+      (a.kind === 'strike' ||
+        a.kind === 'offer_drink' ||
+        a.kind === 'distraction' ||
+        a.kind === 'persuade_ok' ||
+        a.kind === 'persuade_fail');
+    const isEnemyAct =
+      target === 'enemy' &&
+      (a.kind === 'enemy_baton' || a.kind === 'enemy_block' || a.kind === 'enemy_dodge' || a.kind === 'whistle');
+
+    if (isPlayerAct || isEnemyAct) {
+      const lungeSign = isPlayerAct ? sign : -sign;
+      const lp = clamp01(p / 0.34);
+      const lungeCurve = Math.sin(lp * Math.PI);
+      const dist = a.kind === 'strike' || a.kind === 'enemy_baton' ? 16 : 9;
+      recoilX += lungeCurve * dist * lungeSign;
+      recoilY -= lungeCurve * 4.5;
+      tiltRad += lungeCurve * 0.085 * lungeSign;
+    }
+
+    // 2) Victim recoil, stagger tilt & impact flash!
+    if (a.hitTarget !== target) continue;
+    const startP = a.kind === 'offer_drink' ? 0.36 : 0;
+    if (p < startP) continue;
+    const lp = clamp01((p - startP) / (1 - startP));
+    const decay = Math.pow(1 - lp, 2.15);
+
     if (a.kind === 'strike' || a.kind === 'enemy_baton' || a.kind === 'tripwire_trigger') {
-      const mag = (a.variant === 'crit' || a.variant === 'elite' ? 11 : 7) * decay;
-      recoilX += Math.sin(lp * Math.PI) * mag * (a.kind === 'tripwire_trigger' ? -0.35 : sign);
-      recoilY -= Math.sin(lp * Math.PI) * mag * 0.32;
-      if (lp < 0.38) {
-        const fa = (1 - lp / 0.38) * 0.65;
+      const heavy = a.variant === 'crit' || a.variant === 'elite';
+      const mag = (heavy ? 15 : 9) * decay;
+      const hitSign = a.kind === 'tripwire_trigger' ? -0.45 : sign;
+      recoilX += Math.sin(lp * Math.PI) * mag * hitSign;
+      recoilY -= Math.sin(lp * Math.PI) * mag * 0.36;
+      tiltRad += Math.sin(lp * Math.PI * 1.5) * (heavy ? 0.14 : 0.09) * hitSign * decay;
+      if (lp < 0.42) {
+        const fa = (1 - lp / 0.42) * (heavy ? 0.78 : 0.62);
         if (fa > flashAlpha) {
           flashAlpha = fa;
-          flashColor = a.kind === 'strike' ? '#fff4d4' : '#c94338';
+          flashColor = a.kind === 'strike' ? '#fff4d4' : '#d14338';
         }
       }
     } else if (a.kind === 'poison_tick' || (a.kind === 'offer_drink' && a.variant?.startsWith('poison'))) {
-      recoilX += Math.sin(lp * Math.PI * 4) * 3.5 * decay;
-      if (lp < 0.5) {
-        const fa = (1 - lp / 0.5) * 0.45;
+      recoilX += Math.sin(lp * Math.PI * 4.5) * 4.5 * decay;
+      tiltRad += Math.sin(lp * Math.PI * 3) * 0.06 * decay;
+      if (lp < 0.52) {
+        const fa = (1 - lp / 0.52) * 0.52;
         if (fa > flashAlpha) {
           flashAlpha = fa;
           flashColor = '#89c452';
         }
       }
     } else if (a.kind === 'offer_drink') {
-      recoilX += Math.sin(lp * Math.PI * 3) * 3 * decay;
-      if (lp < 0.45) {
-        const fa = (1 - lp / 0.45) * 0.38;
+      recoilX += Math.sin(lp * Math.PI * 3) * 3.5 * decay;
+      if (lp < 0.46) {
+        const fa = (1 - lp / 0.46) * 0.44;
         if (fa > flashAlpha) {
           flashAlpha = fa;
           flashColor = a.variant?.startsWith('sleep') ? '#96bfd6' : '#e39a54';
         }
       }
     } else if (a.kind === 'persuade_ok') {
-      recoilX += Math.sin(lp * Math.PI) * 5 * decay * sign;
-      if (lp < 0.42) {
-        const fa = (1 - lp / 0.42) * 0.48;
+      recoilX += Math.sin(lp * Math.PI) * 6.5 * decay * sign;
+      tiltRad += Math.sin(lp * Math.PI) * 0.065 * sign * decay;
+      if (lp < 0.46) {
+        const fa = (1 - lp / 0.46) * 0.56;
         if (fa > flashAlpha) {
           flashAlpha = fa;
-          flashColor = '#ecc86c';
+          flashColor = a.variant === 'truth' ? '#f0c47a' : '#ecc86c';
         }
       }
     } else if (a.kind === 'whistle') {
-      recoilX += Math.sin(lp * Math.PI * 6) * 5.2 * decay;
-      if (lp < 0.48) {
-        const fa = (1 - lp / 0.48) * 0.42;
+      recoilX += Math.sin(lp * Math.PI * 7) * 6.4 * decay;
+      tiltRad += Math.sin(lp * Math.PI * 6) * 0.075 * decay;
+      if (lp < 0.52) {
+        const fa = (1 - lp / 0.52) * 0.48;
         if (fa > flashAlpha) {
           flashAlpha = fa;
           flashColor = '#d45a4a';
         }
       }
     } else if (a.kind === 'enemy_block') {
-      recoilX += Math.sin(lp * Math.PI) * 4 * decay * sign;
-      if (lp < 0.32) {
-        const fa = (1 - lp / 0.32) * 0.42;
+      recoilX += Math.sin(lp * Math.PI) * 5 * decay * sign;
+      if (lp < 0.35) {
+        const fa = (1 - lp / 0.35) * 0.5;
         if (fa > flashAlpha) {
           flashAlpha = fa;
-          flashColor = '#e6c26c';
+          flashColor = '#f0cc75';
         }
       }
     }
   }
 
-  return { recoilX, recoilY, flashAlpha, flashColor };
+  return { recoilX, recoilY, flashAlpha, flashColor, tiltRad };
 }
 
 function drawWoodcutStarburst(
@@ -1094,6 +1125,211 @@ export function drawCombatSkillAnims(
   if (!anims || anims.length === 0) return;
   for (const a of anims) {
     drawAnimatedSkill(ctx, a, gridToIso, now);
+  }
+}
+
+/**
+ * Draw cinematic screen-space 1940s noir tension vignette + radial woodcut impact speed lines
+ * during tactical combat encounters, elite crits, poison bursts, and piercing whistles.
+ */
+export function drawCombatScreenOverlay(
+  ctx: CanvasRenderingContext2D,
+  viewW: number,
+  viewH: number,
+  anims: CombatSkillAnim[],
+  isElite: boolean,
+  lowHpRatio: number,
+  now: number
+): void {
+  // 1) Persistent noir showdown framing vignette (subtle crimson breath when fighting Elite or low HP)
+  const pulse = 0.5 + Math.sin(now * (lowHpRatio < 0.4 ? 0.0065 : 0.003)) * 0.5;
+  const edgeAlpha = (isElite ? 0.44 : 0.32) + (lowHpRatio < 0.4 ? 0.14 * pulse : 0.04 * pulse);
+  const edgeColor =
+    isElite || lowHpRatio < 0.4
+      ? `rgba(88, 22, 18, ${edgeAlpha.toFixed(3)})`
+      : `rgba(18, 16, 13, ${edgeAlpha.toFixed(3)})`;
+  const vg = ctx.createRadialGradient(
+    viewW * 0.5,
+    viewH * 0.5,
+    Math.min(viewW, viewH) * 0.28,
+    viewW * 0.5,
+    viewH * 0.5,
+    Math.max(viewW, viewH) * 0.72
+  );
+  vg.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  vg.addColorStop(1, edgeColor);
+  ctx.save();
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, viewW, viewH);
+  ctx.restore();
+
+  // 2) Peak impact flashes & woodcut speed-lines from major actions
+  for (const a of anims) {
+    const age = now - a.createdAt;
+    if (age < 0 || age > a.durationMs) continue;
+    const p = age / a.durationMs;
+
+    const isCritStrike = a.kind === 'strike' && a.variant === 'crit';
+    const isEliteBaton = a.kind === 'enemy_baton' && a.variant === 'elite';
+    const isWhistle = a.kind === 'whistle';
+    const isTruth = a.kind === 'persuade_ok' && a.variant === 'truth';
+    const isTrap = a.kind === 'tripwire_trigger';
+    const isPoisonSplash = a.kind === 'offer_drink' && a.variant?.startsWith('poison');
+
+    if (!isCritStrike && !isEliteBaton && !isWhistle && !isTruth && !isTrap && !isPoisonSplash) {
+      continue;
+    }
+
+    const startP = isPoisonSplash ? 0.36 : 0;
+    if (p < startP) continue;
+    const lp = clamp01((p - startP) / (1 - startP));
+    if (lp > 0.65) continue;
+    const strength = Math.pow(1 - lp / 0.65, 1.85);
+
+    const flashHex = isCritStrike || isTruth
+      ? 'rgba(242, 206, 118,'
+      : isPoisonSplash
+      ? 'rgba(130, 198, 72,'
+      : 'rgba(198, 56, 46,';
+
+    // Impact border flash
+    const fg = ctx.createRadialGradient(
+      viewW * 0.5,
+      viewH * 0.5,
+      Math.min(viewW, viewH) * 0.25,
+      viewW * 0.5,
+      viewH * 0.5,
+      Math.max(viewW, viewH) * 0.68
+    );
+    fg.addColorStop(0, `${flashHex} 0)`);
+    fg.addColorStop(1, `${flashHex} ${(strength * 0.36).toFixed(3)})`);
+    ctx.save();
+    ctx.fillStyle = fg;
+    ctx.fillRect(0, 0, viewW, viewH);
+
+    // Crisp woodcut radial focus lines around viewport perimeter!
+    const rays = 20;
+    const maxR = Math.hypot(viewW, viewH) * 0.56;
+    const innerR = Math.min(viewW, viewH) * (0.36 + lp * 0.08);
+    ctx.strokeStyle =
+      isCritStrike || isTruth
+        ? `rgba(247, 224, 152, ${(strength * 0.42).toFixed(3)})`
+        : isPoisonSplash
+        ? `rgba(176, 228, 112, ${(strength * 0.38).toFixed(3)})`
+        : `rgba(232, 108, 92, ${(strength * 0.44).toFixed(3)})`;
+    ctx.lineWidth = isEliteBaton || isCritStrike ? 2.4 : 1.7;
+    for (let i = 0; i < rays; i++) {
+      const ang = (i / rays) * Math.PI * 2 + hashSeed(a.id, i) * 0.16;
+      const r0 = innerR + hashSeed(a.id, i + 40) * 60;
+      ctx.beginPath();
+      ctx.moveTo(viewW * 0.5 + Math.cos(ang) * r0, viewH * 0.5 + Math.sin(ang) * r0);
+      ctx.lineTo(viewW * 0.5 + Math.cos(ang) * maxR, viewH * 0.5 + Math.sin(ang) * maxR);
+      ctx.stroke();
+    }
+
+    // Diagonal dramatic slash streak on crit / elite baton
+    if ((isCritStrike || isEliteBaton) && lp < 0.3) {
+      const sp = lp / 0.3;
+      ctx.strokeStyle = isCritStrike
+        ? `rgba(255, 240, 186, ${((1 - sp) * 0.65).toFixed(3)})`
+        : `rgba(230, 82, 68, ${((1 - sp) * 0.65).toFixed(3)})`;
+      ctx.lineWidth = 4.5 * (1 - sp);
+      ctx.beginPath();
+      ctx.moveTo(viewW * 0.22, isCritStrike ? viewH * 0.68 : viewH * 0.28);
+      ctx.lineTo(viewW * 0.78, isCritStrike ? viewH * 0.3 : viewH * 0.7);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+export interface SkillCalloutMeta {
+  title: string;
+  subtitle: string;
+  tone: 'gold' | 'crimson' | 'poison' | 'mist';
+}
+
+/** Short dramatic 1940s headline banner label for the latest combat skill animation */
+export function getSkillCalloutMeta(anim: CombatSkillAnim): SkillCalloutMeta | null {
+  switch (anim.kind) {
+    case 'brew_drink':
+      return {
+        title:
+          anim.variant === 'sleep_draft'
+            ? '暗袋调饮 · 安眠茶'
+            : anim.variant === 'spicy_tonic'
+            ? '暗袋调饮 · 呛喉酒'
+            : '暗袋调饮 · 苦艾毒',
+        subtitle: '靠近三格即可劝饮破防',
+        tone: anim.variant === 'sleep_draft' ? 'mist' : 'poison',
+      };
+    case 'offer_drink':
+      return {
+        title: anim.variant?.endsWith('_resist')
+          ? '劝饮识破 · 浅尝中招'
+          : anim.variant?.startsWith('sleep')
+          ? '安眠薄荷茶 · 沉睡'
+          : anim.variant?.startsWith('spicy')
+          ? '烈性呛喉酒 · 破绽'
+          : '剧毒苦艾酒 · 侵蚀',
+        subtitle: '特饮机制生效',
+        tone: anim.variant?.startsWith('sleep') ? 'mist' : 'poison',
+      };
+    case 'distraction':
+      return { title: '声东击西 · 抛币引开', subtitle: '警戒下降并暴露破绽', tone: 'gold' };
+    case 'tripwire':
+      return { title: '黄铜绊索 · 设伏', subtitle: '踩中即摔伤并眩晕一回合', tone: 'gold' };
+    case 'smoke':
+      return { title: '硫磺烟丸 · 掩护隐匿', subtitle: '两回合内闪避近身挥棍', tone: 'mist' };
+    case 'strike':
+      return {
+        title: anim.variant === 'crit' ? '强光突袭 · 趁虚重击！' : '黄铜手电 · 强光近击',
+        subtitle: anim.variant === 'crit' ? '暴击增伤！' : '晃花视线抢攻',
+        tone: anim.variant === 'crit' ? 'gold' : 'crimson',
+      };
+    case 'guard':
+      return { title: '稳守警戒 · 格挡架势', subtitle: '大幅削弱下一次冲击', tone: 'gold' };
+    case 'escape':
+      return {
+        title: anim.variant === 'ok' ? '趁隙脱身 · 隐入雨雾' : '脱身受阻',
+        subtitle: anim.variant === 'ok' ? '成功脱离对峙' : '警棍拦住退路',
+        tone: anim.variant === 'ok' ? 'mist' : 'crimson',
+      };
+    case 'persuade_ok':
+      return {
+        title:
+          anim.variant === 'truth'
+            ? '铁证如山 · 心理压制！'
+            : anim.variant === 'bribe'
+            ? '铜币打点 · 戒心松动'
+            : '言辞交锋 · 说服生效',
+        subtitle: '对方戒心大幅动摇',
+        tone: anim.variant === 'truth' ? 'crimson' : 'gold',
+      };
+    case 'persuade_fail':
+      return { title: '话术交锋 · 戒心犹存', subtitle: '仍略有动摇', tone: 'crimson' };
+    case 'poison_tick':
+      return { title: '毒性发作 · 绞痛蚀体', subtitle: '持续掉血并削减戒心', tone: 'poison' };
+    case 'tripwire_trigger':
+      return { title: '绊索触发 · 失衡摔倒！', subtitle: '额外重伤并眩晕跳过回合', tone: 'gold' };
+    case 'sleep_wave':
+      return { title: '药效发作 · 昏睡跳过', subtitle: '绝佳偷袭与劝退时机', tone: 'mist' };
+    case 'stun_stars':
+      return { title: '晕头转向 · 错失行动', subtitle: '对手陷入眩晕', tone: 'gold' };
+    case 'whistle':
+      return { title: '威压哨音 · 全场震慑！', subtitle: '下回合我方少 1 点行动', tone: 'crimson' };
+    case 'enemy_baton':
+      return {
+        title: anim.variant === 'elite' ? '精英重击 · 铁头警杖！' : '巡警压制 · 警棍挥击',
+        subtitle: anim.variant === 'elite' ? '高危重击！' : '受到近战冲击',
+        tone: 'crimson',
+      };
+    case 'enemy_block':
+      return { title: '稳健格挡 · 火花四溅！', subtitle: '冲击已被大幅化解', tone: 'gold' };
+    case 'enemy_dodge':
+      return { title: '烟雾掩护 · 挥棒落空', subtitle: '毫发无损！', tone: 'mist' };
+    default:
+      return null;
   }
 }
 

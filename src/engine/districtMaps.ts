@@ -213,12 +213,30 @@ function buildYardDistrict(): DistrictGridBlueprint {
     { id: 'y_puddle_1', kind: 'puddle', gx: 11, gy: 14 },
     { id: 'y_puddle_2', kind: 'puddle', gx: 16, gy: 15 },
     { id: 'y_puddle_3', kind: 'puddle', gx: 8, gy: 8 },
+    { id: 'y_puddle_4', kind: 'puddle', gx: 13, gy: 16 },
+    { id: 'y_puddle_5', kind: 'puddle', gx: 6, gy: 10 },
+    // Extra courtyard atmosphere: outer trees, wrought-iron fencing, stacked cargo, gaslamp & notice board
+    { id: 'y_tree_ne', kind: 'tree', gx: 19, gy: 5, h: 80, treeVariant: 'birch' },
+    { id: 'y_tree_se', kind: 'tree', gx: 19, gy: 11, h: 74, treeVariant: 'chestnut' },
+    { id: 'y_tree_w', kind: 'tree', gx: 3, gy: 7, h: 72, treeVariant: 'chestnut' },
+    { id: 'y_fence_ne', kind: 'iron_fence', gx: 17, gy: 4, w: 2, d: 1, h: 36 },
+    { id: 'y_fence_w', kind: 'iron_fence', gx: 3, gy: 10, w: 1, d: 2, h: 36 },
+    { id: 'y_crate_nw', kind: 'crate', gx: 4, gy: 5, h: 22 },
+    { id: 'y_barrel_nw', kind: 'barrel_cluster', gx: 5, gy: 4, h: 24 },
+    { id: 'y_crate_se', kind: 'crate', gx: 20, gy: 19, h: 24 },
+    { id: 'y_barrel_e', kind: 'barrel_cluster', gx: 20, gy: 8, h: 24 },
+    { id: 'y_notice_2', kind: 'notice_board', gx: 12, gy: 19, h: 52 },
+    { id: 'y_lamp_4', kind: 'gaslamp', gx: 4, gy: 4, h: 64, lampVariant: 'single' },
+    { id: 'y_lamp_5', kind: 'gaslamp', gx: 19, gy: 13, h: 66, lampVariant: 'double' },
+    { id: 'y_mail_2', kind: 'mail_pillar', gx: 18, gy: 20, h: 48 },
   ];
 
   const lights: LightSource[] = [
     { id: 'yl_1', gx: 7.2, gy: 11.2, radius: 195, color: '#e6a84c', intensity: 0.95, flicker: true },
     { id: 'yl_2', gx: 15.2, gy: 13.2, radius: 205, color: '#e6a84c', intensity: 0.95, flicker: true },
     { id: 'yl_3', gx: 18.2, gy: 18.2, radius: 185, color: '#dfa148', intensity: 0.85, flicker: true },
+    { id: 'yl_4', gx: 4.2, gy: 4.2, radius: 155, color: '#df9e48', intensity: 0.78, flicker: true },
+    { id: 'yl_5', gx: 19.2, gy: 13.2, radius: 170, color: '#e6aa52', intensity: 0.86, flicker: true },
     { id: 'yl_win1', gx: 5.5, gy: 4.2, radius: 135, color: '#d49a4e', intensity: 0.55 },
     { id: 'yl_win2', gx: 11.5, gy: 4.2, radius: 130, color: '#c88c42', intensity: 0.5 },
   ];
@@ -296,12 +314,27 @@ function buildCellarDistrict(): DistrictGridBlueprint {
     // Rest bench in quiet alcove
     { id: 'c_bench', kind: 'bench', gx: 6, gy: 13, h: 14, label: '地库长木凳（静候）' },
     { id: 'c_puddle_1', kind: 'puddle', gx: 18, gy: 12 },
+    { id: 'c_puddle_2', kind: 'puddle', gx: 19, gy: 14 },
+    { id: 'c_puddle_3', kind: 'puddle', gx: 7, gy: 11 },
+    // Extra cellar printshop & smuggling storage props tucked along perimeter walls
+    { id: 'c_cask_e', kind: 'cask_rack', gx: 19, gy: 5, h: 42 },
+    { id: 'c_barrel_nw', kind: 'barrel_cluster', gx: 3, gy: 5, h: 26 },
+    { id: 'c_crate_nw2', kind: 'crate', gx: 4, gy: 4, h: 20 },
+    { id: 'c_crate_sw2', kind: 'crate', gx: 3, gy: 18, h: 22 },
+    { id: 'c_barrel_se', kind: 'barrel_cluster', gx: 19, gy: 18, h: 24 },
+    { id: 'c_crate_se', kind: 'crate', gx: 18, gy: 19, h: 20 },
+    { id: 'c_press_2', kind: 'printing_press', gx: 4, gy: 15, h: 48 },
+    { id: 'c_lamp_4', kind: 'gaslamp', gx: 19, gy: 7, h: 58, lampVariant: 'single' },
+    { id: 'c_lamp_5', kind: 'gaslamp', gx: 12, gy: 18, h: 58, lampVariant: 'single' },
+    { id: 'c_notice_2', kind: 'notice_board', gx: 14, gy: 4, h: 52 },
   ];
 
   const lights: LightSource[] = [
     { id: 'cl_1', gx: 12.2, gy: 11.5, radius: 225, color: '#e6a54a', intensity: 1.0, flicker: true },
     { id: 'cl_2', gx: 6.2, gy: 7.2, radius: 170, color: '#d49543', intensity: 0.85, flicker: true },
     { id: 'cl_3', gx: 16.2, gy: 15.2, radius: 170, color: '#cb8d3f', intensity: 0.8 },
+    { id: 'cl_4', gx: 19.2, gy: 7.2, radius: 155, color: '#d89b44', intensity: 0.78, flicker: true },
+    { id: 'cl_5', gx: 12.2, gy: 18.2, radius: 155, color: '#d49844', intensity: 0.76, flicker: true },
     { id: 'cl_tv', gx: 12.0, gy: 5.5, radius: 145, color: '#7ea8b8', intensity: 0.72, flicker: true },
   ];
 
@@ -388,12 +421,31 @@ function buildParkDistrict(): DistrictGridBlueprint {
     { id: 'p_puddle_1', kind: 'puddle', gx: 10, gy: 14 },
     { id: 'p_puddle_2', kind: 'puddle', gx: 14, gy: 10 },
     { id: 'p_puddle_3', kind: 'puddle', gx: 13, gy: 17 },
+    { id: 'p_puddle_4', kind: 'puddle', gx: 7, gy: 13 },
+    { id: 'p_puddle_5', kind: 'puddle', gx: 11, gy: 6 },
+    // Extra park flora, Victorian railings, maintenance props & southern promenade lantern
+    { id: 'p_tree_nw', kind: 'tree', gx: 3, gy: 4, h: 80, treeVariant: 'chestnut' },
+    { id: 'p_tree_sw', kind: 'tree', gx: 4, gy: 18, h: 78, treeVariant: 'birch' },
+    { id: 'p_tree_sw2', kind: 'tree', gx: 3, gy: 15, h: 72, treeVariant: 'chestnut' },
+    { id: 'p_tree_se', kind: 'tree', gx: 19, gy: 19, h: 84, treeVariant: 'chestnut' },
+    { id: 'p_tree_s1', kind: 'tree', gx: 8, gy: 19, h: 74, treeVariant: 'birch' },
+    { id: 'p_tree_s2', kind: 'tree', gx: 15, gy: 20, h: 76, treeVariant: 'birch' },
+    { id: 'p_fence_3', kind: 'iron_fence', gx: 15, gy: 4, w: 2, d: 1, h: 36 },
+    { id: 'p_fence_4', kind: 'iron_fence', gx: 3, gy: 19, w: 2, d: 1, h: 36 },
+    { id: 'p_fence_5', kind: 'iron_fence', gx: 19, gy: 16, w: 1, d: 2, h: 36 },
+    { id: 'p_crate_sewer', kind: 'crate', gx: 20, gy: 9, h: 22 },
+    { id: 'p_barrel_park', kind: 'barrel_cluster', gx: 4, gy: 8, h: 22 },
+    { id: 'p_lamp_5', kind: 'gaslamp', gx: 11, gy: 18, h: 68, lampVariant: 'double' },
+    { id: 'p_lamp_6', kind: 'gaslamp', gx: 15, gy: 19, h: 64, lampVariant: 'single' },
+    { id: 'p_mail_2', kind: 'mail_pillar', gx: 14, gy: 16, h: 48 },
+    { id: 'p_bench_2', kind: 'bench', gx: 15, gy: 11, h: 14, label: '东径石凳' },
   ];
 
   const lights: LightSource[] = [
     { id: 'pl_1', gx: 8.2, gy: 9.2, radius: 190, color: '#e5a74a', intensity: 0.9, flicker: true },
     { id: 'pl_2', gx: 15.2, gy: 9.2, radius: 190, color: '#e5a74a', intensity: 0.9, flicker: true },
     { id: 'pl_3', gx: 8.2, gy: 15.2, radius: 185, color: '#d89b45', intensity: 0.85, flicker: true },
+    { id: 'pl_4', gx: 11.2, gy: 18.2, radius: 175, color: '#e6a84c', intensity: 0.84, flicker: true },
     { id: 'pl_police', gx: 12.0, gy: 12.0, radius: 165, color: '#c44b45', intensity: 0.65, flicker: true },
     { id: 'pl_sewer', gx: 18.5, gy: 12.0, radius: 150, color: '#589c8a', intensity: 0.72 },
   ];
@@ -470,12 +522,29 @@ function buildHarborDistrict(): DistrictGridBlueprint {
     // Quay bollard rest bench
     { id: 'h_bench', kind: 'bench', gx: 6, gy: 14, h: 14, label: '堤岸木凳（静候）' },
     { id: 'h_puddle_1', kind: 'puddle', gx: 6, gy: 11 },
+    { id: 'h_puddle_2', kind: 'puddle', gx: 5, gy: 16 },
+    { id: 'h_puddle_3', kind: 'puddle', gx: 7, gy: 8 },
+    // Extra harbor quay & freighter cargo, mooring bollards, notice board & seawall lamp
+    { id: 'h_crate_quay1', kind: 'crate', gx: 3, gy: 10, h: 24 },
+    { id: 'h_barrel_quay2', kind: 'barrel_cluster', gx: 3, gy: 16, h: 26 },
+    { id: 'h_cask_quay', kind: 'cask_rack', gx: 2, gy: 18, h: 42 },
+    { id: 'h_notice_1', kind: 'notice_board', gx: 5, gy: 5, h: 52 },
+    { id: 'h_crate_deck1', kind: 'crate', gx: 19, gy: 7, h: 24 },
+    { id: 'h_barrel_deck2', kind: 'barrel_cluster', gx: 19, gy: 13, h: 24 },
+    { id: 'h_crate_deck3', kind: 'crate', gx: 14, gy: 17, h: 22 },
+    { id: 'h_bollard_4', kind: 'bollard', gx: 8, gy: 18, h: 34 },
+    { id: 'h_bollard_5', kind: 'bollard', gx: 11, gy: 15, h: 34 },
+    { id: 'h_bollard_6', kind: 'bollard', gx: 20, gy: 10, h: 34 },
+    { id: 'h_lamp_4', kind: 'gaslamp', gx: 4, gy: 18, h: 64, lampVariant: 'single' },
+    { id: 'h_lamp_5', kind: 'gaslamp', gx: 19, gy: 8, h: 60, lampVariant: 'single' },
   ];
 
   const lights: LightSource[] = [
     { id: 'hl_1', gx: 8.2, gy: 10.2, radius: 195, color: '#e6a84c', intensity: 0.95, flicker: true },
     { id: 'hl_2', gx: 14.2, gy: 10.2, radius: 205, color: '#f0b65c', intensity: 1.0, flicker: true },
     { id: 'hl_3', gx: 18.2, gy: 15.2, radius: 190, color: '#e3a24a', intensity: 0.9, flicker: true },
+    { id: 'hl_4', gx: 4.2, gy: 18.2, radius: 165, color: '#df9e48', intensity: 0.82, flicker: true },
+    { id: 'hl_5', gx: 19.2, gy: 8.2, radius: 155, color: '#e8b058', intensity: 0.8, flicker: true },
     { id: 'hl_cabin', gx: 17.0, gy: 9.2, radius: 165, color: '#5fa091', intensity: 0.7 },
   ];
 
@@ -663,14 +732,23 @@ function buildUnifiedWorldBlueprint(): UnifiedWorldBlueprint {
   paintRectSized(tiles, size, 30, 19, 32, 36, 'stone');
   paintRectSized(tiles, size, 30, 22, 32, 27, 'grate');
 
-  // Corridor flanking gaslamps & lighting accents
+  // Corridor flanking gaslamps, cargo, trees & ironwork accents
   const corridorProps: IsoProp[] = [
     { id: 'cor_lamp_yc_1', kind: 'gaslamp', gx: 7, gy: 23, h: 64, lampVariant: 'single' },
     { id: 'cor_lamp_yc_2', kind: 'gaslamp', gx: 11, gy: 25, h: 66, lampVariant: 'double' },
+    { id: 'cor_barrel_yc1', kind: 'barrel_cluster', gx: 6, gy: 25, h: 24 },
+    { id: 'cor_crate_yc2', kind: 'crate', gx: 12, gy: 23, h: 22 },
+    { id: 'cor_fence_yc', kind: 'iron_fence', gx: 6, gy: 22, w: 1, d: 2, h: 36 },
     { id: 'cor_lamp_cp_1', kind: 'gaslamp', gx: 23, gy: 36, h: 66, lampVariant: 'double' },
     { id: 'cor_lamp_cp_2', kind: 'gaslamp', gx: 26, gy: 40, h: 64, lampVariant: 'single' },
+    { id: 'cor_crate_cp1', kind: 'crate', gx: 22, gy: 40, h: 22 },
+    { id: 'cor_barrel_cp2', kind: 'barrel_cluster', gx: 27, gy: 36, h: 24 },
+    { id: 'cor_tree_cp', kind: 'tree', gx: 24, gy: 41, h: 74, treeVariant: 'birch' },
     { id: 'cor_lamp_ph_1', kind: 'gaslamp', gx: 29, gy: 23, h: 64, lampVariant: 'single' },
     { id: 'cor_lamp_ph_2', kind: 'gaslamp', gx: 33, gy: 25, h: 66, lampVariant: 'double' },
+    { id: 'cor_bollard_ph1', kind: 'bollard', gx: 29, gy: 25, h: 34 },
+    { id: 'cor_crate_ph2', kind: 'crate', gx: 33, gy: 23, h: 22 },
+    { id: 'cor_puddle_ph', kind: 'puddle', gx: 31, gy: 25 },
   ];
   props.push(...corridorProps);
 

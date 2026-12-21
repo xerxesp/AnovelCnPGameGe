@@ -69,7 +69,7 @@ export interface ProjectedShadowVector {
 }
 
 const MAX_SILHOUETTE_DIM = 176;
-const SILHOUETTE_INK = '#080b11';
+const SILHOUETTE_INK = '#070a10';
 const silhouetteCache = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
 
 /**
@@ -102,6 +102,14 @@ export function getShadowSilhouette(sourceCanvas: HTMLCanvasElement): HTMLCanvas
   return mask;
 }
 
+export interface MovingPointLight {
+  x: number;
+  y: number;
+  radius: number;
+  intensity: number;
+  color?: string;
+}
+
 /**
  * Compute the exact screen-space cast shadow tip offset `(dx, dy)` for a subject standing at
  * world isometric coordinates `(anchorX, anchorY)` with visual height `heightPx`.
@@ -126,6 +134,8 @@ export function resolveShadowVector(
     alphaScale?: number;
     /** Ignore lamps closer than this distance in world px (prevents self-shadowing on gaslamp posts) */
     minLampDist?: number;
+    /** Optional detective hand-lantern light casting real-time shadows off nearby props */
+    playerLight?: MovingPointLight | null;
   }
 ): ProjectedShadowVector {
   const lenScale = opts?.lenScale ?? 1;
@@ -135,7 +145,7 @@ export function resolveShadowVector(
   const skyDy = skyShadow.dirY * skyShadow.lenMul * heightPx * lenScale;
   const skyAlpha = skyShadow.alpha * alphaScale;
 
-  if (!opts?.reactToLamps || lampIntensity <= 0.1 || lights.length === 0) {
+  if (!opts?.reactToLamps || (lampIntensity <= 0.1 && !opts.playerLight)) {
     return { dx: skyDx, dy: skyDy, alpha: skyAlpha };
   }
 
@@ -143,23 +153,45 @@ export function resolveShadowVector(
   let bestScore = 0;
   let bestLamp: { vx: number; vy: number; dist: number; influence: number } | null = null;
 
-  for (let i = 0; i < lights.length; i++) {
-    const light = lights[i];
-    const lp = gridToIsoFn(light.gx, light.gy);
-    const vx = anchorX - lp.x;
-    const vy = anchorY - lp.y;
+  if (lampIntensity > 0.1 && lights.length > 0) {
+    for (let i = 0; i < lights.length; i++) {
+      const light = lights[i];
+      const lp = gridToIsoFn(light.gx, light.gy);
+      const vx = anchorX - lp.x;
+      const vy = anchorY - lp.y;
+      const distSq = vx * vx + vy * vy;
+      const maxR = Math.max(96, light.radius * 1.18);
+      if (distSq > maxR * maxR) continue;
+
+      const dist = Math.sqrt(distSq);
+      if (dist < minLampDist) continue;
+
+      const falloff = 1 - dist / maxR;
+      const score = falloff * falloff * light.intensity * lampIntensity;
+      if (score > bestScore) {
+        bestScore = score;
+        bestLamp = { vx, vy, dist, influence: Math.min(1, falloff * 1.55) };
+      }
+    }
+  }
+
+  // Factor in detective's moving kerosene hand-lantern so nearby crates/barrels/benches react live
+  if (opts.playerLight && opts.playerLight.intensity > 0.08) {
+    const pl = opts.playerLight;
+    const vx = anchorX - pl.x;
+    const vy = anchorY - pl.y;
     const distSq = vx * vx + vy * vy;
-    const maxR = Math.max(96, light.radius * 1.18);
-    if (distSq > maxR * maxR) continue;
-
-    const dist = Math.sqrt(distSq);
-    if (dist < minLampDist) continue;
-
-    const falloff = 1 - dist / maxR;
-    const score = falloff * falloff * light.intensity * lampIntensity;
-    if (score > bestScore) {
-      bestScore = score;
-      bestLamp = { vx, vy, dist, influence: Math.min(1, falloff * 1.55) };
+    const maxR = pl.radius;
+    if (distSq <= maxR * maxR) {
+      const dist = Math.sqrt(distSq);
+      if (dist >= Math.max(12, minLampDist)) {
+        const falloff = 1 - dist / maxR;
+        const score = falloff * falloff * pl.intensity * 0.72;
+        if (score > bestScore) {
+          bestScore = score;
+          bestLamp = { vx, vy, dist, influence: Math.min(0.92, falloff * 1.38) };
+        }
+      }
     }
   }
 
@@ -177,17 +209,18 @@ export function resolveShadowVector(
   const lampDx = nx * lampShadowLen;
   const lampDy = ny * lampShadowLen * 0.54;
 
-  const w = Math.min(0.88, bestLamp.influence * 0.9);
+  const w = Math.min(0.92, bestLamp.influence * 0.94);
   const blendedDx = skyDx * (1 - w) + lampDx * w;
   const blendedDy = skyDy * (1 - w) + lampDy * w;
-  const blendedAlpha = Math.min(0.46, (skyAlpha * (1 - w * 0.2) + 0.34 * w) * (0.9 + 0.1 * lampIntensity));
+  const blendedAlpha = Math.min(0.54, (skyAlpha * (1 - w * 0.14) + 0.42 * w) * (0.92 + 0.1 * lampIntensity));
 
+  // Stronger secondary moonlight shadow so dual light sources create authentic noir cross-shadows
   const secondary =
-    w > 0.38
+    w > 0.28
       ? {
-          dx: skyDx * 0.86,
-          dy: skyDy * 0.86,
-          alpha: skyAlpha * 0.36,
+          dx: skyDx * 0.9,
+          dy: skyDy * 0.9,
+          alpha: skyAlpha * 0.48,
         }
       : undefined;
 
@@ -286,12 +319,23 @@ export function drawProjectedSpriteShadow(
   if (opts.liftPx) {
     ctx.translate(opts.liftPx * 0.4, -opts.liftPx * 0.15);
   }
-  ctx.globalAlpha = opts.alpha;
-  // Exact ground projection: (x, y) -> (x - skewX * y, scaleY * y)
-  ctx.transform(1, 0, -skewX, scaleY, 0, 0);
-  if (opts.tiltRad) ctx.rotate(opts.tiltRad);
-  if (opts.flipX) ctx.scale(-1, 1);
-  ctx.drawImage(mask, -drawW * pivotX, -drawH, drawW, drawH);
+
+  // 3-stage soft penumbra falloff: wide faded tail -> mid shadow -> tight dark core umbra
+  const stages = [
+    { len: 1.05, alphaMul: 0.32, spreadX: 1.05 },
+    { len: 0.72, alphaMul: 0.44, spreadX: 1.01 },
+    { len: 0.36, alphaMul: 0.56, spreadX: 0.98 },
+  ];
+  for (const s of stages) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(0.75, opts.alpha * s.alphaMul);
+    ctx.transform(1, 0, -skewX * s.len, scaleY * s.len, 0, 0);
+    if (opts.tiltRad) ctx.rotate(opts.tiltRad);
+    ctx.scale((opts.flipX ? -1 : 1) * s.spreadX, 1);
+    ctx.drawImage(mask, -drawW * pivotX, -drawH, drawW, drawH);
+    ctx.restore();
+  }
+
   ctx.restore();
 }
 

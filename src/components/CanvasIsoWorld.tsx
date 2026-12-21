@@ -50,7 +50,6 @@ import { drawRiggedCharacter } from '../engine/spriteAnimator';
 import {
   SPRITE_PRINT_FILTERS,
   ensureMapArtLoaded,
-  getDistrictBackdrop,
   getIsoTerrainTile,
 } from '../engine/mapTextures';
 import {
@@ -60,6 +59,7 @@ import {
   drawProjectedRigShadow,
   drawProjectedSpriteShadow,
   resolveShadowVector,
+  type MovingPointLight,
   type SkyShadowState,
 } from '../engine/shadowEngine';
 import {
@@ -72,8 +72,17 @@ import {
 import {
   computeCombatScreenShake,
   computeHitFlash,
+  drawCombatScreenOverlay,
   drawCombatSkillAnims,
 } from '../engine/combatVfx';
+import {
+  drawGroundClutterProps,
+  drawInfiniteOutskirtsTerrain,
+  drawMacroGroundPatches,
+  drawOrganicGroundDetails,
+  drawOutskirtLandmarks,
+  tileHash,
+} from '../engine/infiniteGround';
 import { playFootstep } from '../utils/sound';
 
 interface CanvasIsoWorldProps {
@@ -254,6 +263,7 @@ function drawAnchoredSprite(
     flipX?: boolean;
     tiltRad?: number;
     alpha?: number;
+    skipRim?: boolean;
   }
 ) {
   let drawW: number;
@@ -388,7 +398,8 @@ function drawPropShadow(
   now: number,
   lampGlow: number,
   skyShadow: SkyShadowState,
-  lights: ReadonlyArray<LightSource>
+  lights: ReadonlyArray<LightSource>,
+  playerLight?: MovingPointLight | null
 ) {
   const w = prop.w ?? 1;
   const d = prop.d ?? 1;
@@ -415,9 +426,20 @@ function drawPropShadow(
     const sv = resolveShadowVector(ax, ay, baseH, skyShadow, lights, gridToIso, lampGlow, {
       reactToLamps: opts.reactToLamps,
       lenScale: opts.lenScale ?? cellarLen,
-      alphaScale: opts.alphaScale ?? 1,
+      alphaScale: (opts.alphaScale ?? 1) * 1.12,
       minLampDist: opts.minLampDist,
+      playerLight: opts.reactToLamps ? playerLight : null,
     });
+    // Soft shadow-side directional base grounding occlusion
+    const biasRx = Math.max(12, Math.min(44, baseH * 0.24));
+    drawContactAo(
+      ctx,
+      ax + Math.max(-10, Math.min(10, sv.dx * 0.09)),
+      ay + Math.max(-5, Math.min(6, sv.dy * 0.09)),
+      biasRx,
+      biasRx * 0.44,
+      0.34
+    );
     if (sv.secondary) {
       drawProjectedSpriteShadow(ctx, sprite, ax, ay, {
         targetH: opts.targetH,
@@ -1486,9 +1508,25 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     const flicker = 0.9 + Math.sin(now * 0.008 + prop.gx * 3.1) * 0.1;
     if (sprite) {
       const lampH = Math.max(76, h * 1.38);
+      // Warm isometric ground gaslight pool illuminating nearby cobbles & wet stones
+      const poolRx = isDouble ? 96 : 82;
+      const poolRy = isDouble ? 44 : 38;
+      const poolGrad = ctx.createRadialGradient(p.x, p.y + 4, 4, p.x, p.y + 4, poolRx);
+      poolGrad.addColorStop(0, `rgba(246, 194, 100, ${(0.28 * flicker * lampGlow).toFixed(3)})`);
+      poolGrad.addColorStop(0.45, `rgba(226, 168, 78, ${(0.12 * flicker * lampGlow).toFixed(3)})`);
+      poolGrad.addColorStop(1, 'rgba(226, 168, 78, 0)');
+      ctx.save();
+      ctx.translate(p.x, p.y + 4);
+      ctx.scale(1, poolRy / poolRx);
+      ctx.fillStyle = poolGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, poolRx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
       // Wet cobblestone vertical reflection streak beneath gaslamp
       const reflGrad = ctx.createLinearGradient(p.x, p.y + 2, p.x, p.y + 34);
-      reflGrad.addColorStop(0, `rgba(244, 186, 86, ${(0.22 * flicker * lampGlow).toFixed(3)})`);
+      reflGrad.addColorStop(0, `rgba(244, 186, 86, ${(0.26 * flicker * lampGlow).toFixed(3)})`);
       reflGrad.addColorStop(1, 'rgba(244, 186, 86, 0)');
       ctx.fillStyle = reflGrad;
       ctx.beginPath();
@@ -1507,9 +1545,12 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
         ctx.beginPath();
         ctx.ellipse(p.x - 10, p.y + 4, 6, 3, 0, 0, Math.PI * 2);
         ctx.fill();
-        drawAnchoredSprite(ctx, sprite, p.x + 8, p.y - lampH * 0.34, { targetH: lampH * 0.68 });
+        drawAnchoredSprite(ctx, sprite, p.x + 8, p.y - lampH * 0.34, {
+          targetH: lampH * 0.68,
+          skipRim: true,
+        });
       } else {
-        drawAnchoredSprite(ctx, sprite, p.x, p.y + 5, { targetH: lampH });
+        drawAnchoredSprite(ctx, sprite, p.x, p.y + 5, { targetH: lampH, skipRim: true });
       }
       // Volumetric downward gaslamp mist cone
       const ly = isDouble ? p.y - lampH * 0.72 : p.y - lampH * 0.78;
@@ -3364,41 +3405,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       const camCenterX = sim.camX + sim.camPanOffsetX + combatShake.x;
       const camCenterY = sim.camY + sim.camPanOffsetY + combatShake.y;
 
-      const drawBackdropLayer = (zone: MapId, alphaScale: number) => {
-        if (alphaScale <= 0.01) return;
-        const backdrop = getDistrictBackdrop(zone);
-        if (!backdrop || !backdrop.image.complete || backdrop.image.naturalWidth <= 0) return;
-        const img = backdrop.image;
-        const srcX = Math.floor(img.naturalWidth * backdrop.cropX);
-        const srcY = Math.floor(img.naturalHeight * backdrop.cropY);
-        const srcW = Math.floor(img.naturalWidth * backdrop.cropW);
-        const srcH = Math.floor(img.naturalHeight * backdrop.cropH);
-
-        const overscan = 1.15;
-        const scale = Math.max((viewW * overscan) / srcW, (viewH * overscan) / srcH);
-        const drawW = srcW * scale;
-        const drawH = srcH * scale;
-
-        const maxShiftX = Math.max(0, (drawW - viewW) * 0.46);
-        const maxShiftY = Math.max(0, (drawH - viewH) * 0.46);
-        const parallaxX = Math.max(-maxShiftX, Math.min(maxShiftX, -camCenterX * 0.05));
-        const parallaxY = Math.max(-maxShiftY, Math.min(maxShiftY, -(camCenterY - 820) * 0.045));
-
-        const dx = (viewW - drawW) * 0.5 + parallaxX;
-        const dy = (viewH - drawH) * backdrop.focusY + parallaxY;
-
-        ctx.save();
-        ctx.globalAlpha = backdrop.baseAlpha * alphaScale;
-        ctx.drawImage(img, srcX, srcY, srcW, srcH, dx, dy, drawW, drawH);
-        ctx.restore();
-      };
-
-      if (sim.backdropFade < 1 && sim.prevBackdropZone !== sim.activeZone) {
-        drawBackdropLayer(sim.prevBackdropZone, 1 - sim.backdropFade);
-      }
-      drawBackdropLayer(sim.activeZone, sim.backdropFade);
-
-      // Mid-distance parallax fog bank drifting between the illustrated skyline and the isometric town
+      // Mid-distance parallax fog bank drifting across the endless nocturnal mist horizon
       if (atmo.fogIntensity > 0.08) {
         ctx.save();
         for (let i = 0; i < 4; i++) {
@@ -3439,25 +3446,27 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       ctx.scale(z, z);
       ctx.translate(-camCenterX, -camCenterY);
 
-      // Soft architectural grounding shadow underneath the entire 50x50 unified Fogbell town diamond
-      {
-        const nCorner = gridToIso(0, 0);
-        const eCorner = gridToIso(wb.size, 0);
-        const sCorner = gridToIso(wb.size, wb.size);
-        const wCorner = gridToIso(0, wb.size);
-        ctx.save();
-        ctx.fillStyle = 'rgba(4, 7, 12, 0.62)';
-        ctx.beginPath();
-        ctx.moveTo(nCorner.x, nCorner.y - ISO_TILE_H * 0.5 + 22);
-        ctx.lineTo(eCorner.x + 20, eCorner.y - ISO_TILE_H * 0.5 + 26);
-        ctx.lineTo(sCorner.x, sCorner.y - ISO_TILE_H * 0.5 + 36);
-        ctx.lineTo(wCorner.x - 20, wCorner.y - ISO_TILE_H * 0.5 + 26);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
-      }
+      // 3A-0. Seamless Infinite CRPG Outskirts Terrain & Distant Fog-Shrouded Landmarks
+      // Replaces the floating finite chessboard slab with a continuous misty 1940s European world
+      const horizonFogRgb: [number, number, number] = [
+        Math.round(atmo.skyBottomRgb[0]),
+        Math.round(atmo.skyBottomRgb[1]),
+        Math.round(atmo.skyBottomRgb[2]),
+      ];
+      drawInfiniteOutskirtsTerrain(
+        ctx,
+        camCenterX,
+        camCenterY,
+        viewW,
+        viewH,
+        z,
+        wb.size,
+        now,
+        horizonFogRgb,
+        atmo.fogIntensity
+      );
 
-      // 3A. Draw 50x50 Isometric Terrain Grid with 1940s Woodcut Affine Textures & 3D Waterfront Drop-offs
+      // 3A. Draw 50x50 Isometric Playable Terrain Grid with Seamless 1940s Woodcut Affine Textures & 3D Waterfront Drop-offs
       for (let gy = 0; gy < wb.size; gy++) {
         for (let gx = 0; gx < wb.size; gx++) {
           const tile = wb.tiles[gy][gx];
@@ -3468,7 +3477,6 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           const sy = (p.y - camCenterY) * z + viewH * 0.5;
           if (sx < -120 || sx > viewW + 120 || sy < -100 || sy > viewH + 100) continue;
 
-          const hash = ((gx * 37 + gy * 17) & 7);
           const texTile = getIsoTerrainTile(tile, gx, gy);
 
           if (texTile) {
@@ -3479,13 +3487,9 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             );
           } else {
             const pal = TILE_PALETTES[tile];
-            const alt = (gx + gy) % 2 === 0;
             drawIsoDiamond(ctx, p.x, p.y);
-            ctx.fillStyle = alt ? pal.fillA : pal.fillB;
+            ctx.fillStyle = tileHash(gx, gy, 5) > 0.5 ? pal.fillA : pal.fillB;
             ctx.fill();
-            ctx.strokeStyle = pal.stroke;
-            ctx.lineWidth = 1;
-            ctx.stroke();
           }
 
           // Seamless cross-terrain transition edges (muddy park lawns, storm-drain grates & slate curbs)
@@ -3588,99 +3592,30 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             }
           }
 
-          // Rich 1940s Printmaking Surface Micro-Details
-          if (tile === 'water') {
-            const wave = Math.sin(now * 0.0018 + gx * 0.8 + gy * 0.6) * 4.5;
-            ctx.strokeStyle = 'rgba(142, 194, 220, 0.18)';
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(p.x - 11 + wave, p.y - 2);
-            ctx.lineTo(p.x + 9 + wave, p.y - 2);
-            if (hash > 3) {
-              ctx.moveTo(p.x - 6 - wave * 0.6, p.y + 4);
-              ctx.lineTo(p.x + 7 - wave * 0.6, p.y + 4);
-            }
-            ctx.stroke();
-          } else if (tile === 'cobble') {
-            // Subtle woodcut stone paver seams
-            ctx.strokeStyle = 'rgba(12, 15, 20, 0.34)';
-            ctx.beginPath();
-            ctx.moveTo(p.x - 13, p.y);
-            ctx.lineTo(p.x + 13, p.y);
-            ctx.moveTo(p.x - 4, p.y - 7);
-            ctx.lineTo(p.x - 4, p.y);
-            ctx.moveTo(p.x + 5, p.y);
-            ctx.lineTo(p.x + 5, p.y + 7);
-            ctx.stroke();
-            if (hash === 0 || hash === 5) {
-              ctx.fillStyle = 'rgba(218, 192, 142, 0.06)';
-              ctx.fillRect(p.x - 6, p.y - 2, 11, 3);
-            }
-          } else if (tile === 'stone') {
-            // Cut ashlar flagstone bevel highlight
-            ctx.strokeStyle = 'rgba(212, 204, 186, 0.07)';
-            ctx.beginPath();
-            ctx.moveTo(p.x - 12, p.y - 1);
-            ctx.lineTo(p.x, p.y - 7);
-            ctx.lineTo(p.x + 12, p.y - 1);
-            ctx.stroke();
-          } else if (tile === 'wood') {
-            // Deck / pier timber planks + iron nails
-            ctx.strokeStyle = 'rgba(12, 8, 5, 0.38)';
-            ctx.beginPath();
-            ctx.moveTo(p.x - 16, p.y - 6);
-            ctx.lineTo(p.x + 16, p.y + 10);
-            ctx.moveTo(p.x - 6, p.y - 11);
-            ctx.lineTo(p.x + 22, p.y + 3);
-            ctx.stroke();
-          } else if (tile === 'carpet') {
-            // Ornate cellar rug golden border along outer edges
-            ctx.strokeStyle = 'rgba(212, 166, 94, 0.42)';
-            ctx.lineWidth = 1.4;
-            if (wb.tiles[gy - 1]?.[gx] !== 'carpet') {
-              ctx.beginPath();
-              ctx.moveTo(p.x, p.y - ISO_TILE_H * 0.5 + 2);
-              ctx.lineTo(p.x + ISO_TILE_W * 0.5 - 3, p.y);
-              ctx.stroke();
-            }
-            if (wb.tiles[gy + 1]?.[gx] !== 'carpet') {
-              ctx.beginPath();
-              ctx.moveTo(p.x - ISO_TILE_W * 0.5 + 3, p.y);
-              ctx.lineTo(p.x, p.y + ISO_TILE_H * 0.5 - 2);
-              ctx.stroke();
-            }
-            if (wb.tiles[gy]?.[gx - 1] !== 'carpet') {
-              ctx.beginPath();
-              ctx.moveTo(p.x - ISO_TILE_W * 0.5 + 3, p.y);
-              ctx.lineTo(p.x, p.y - ISO_TILE_H * 0.5 + 2);
-              ctx.stroke();
-            }
-            if (wb.tiles[gy]?.[gx + 1] !== 'carpet') {
-              ctx.beginPath();
-              ctx.moveTo(p.x, p.y + ISO_TILE_H * 0.5 - 2);
-              ctx.lineTo(p.x + ISO_TILE_W * 0.5 - 3, p.y);
-              ctx.stroke();
-            }
-            ctx.lineWidth = 1;
-          } else if (tile === 'mud' && (hash === 1 || hash === 6)) {
-            // Subtle autumn fallen ochre leaves / damp tufts
-            ctx.fillStyle = 'rgba(156, 118, 62, 0.24)';
-            ctx.beginPath();
-            ctx.ellipse(p.x + (hash - 3) * 2, p.y + 1, 3.2, 1.4, 0.3, 0, Math.PI * 2);
-            ctx.fill();
-          } else if (tile === 'grate') {
-            ctx.strokeStyle = 'rgba(116, 178, 162, 0.26)';
-            ctx.beginPath();
-            ctx.moveTo(p.x - 12, p.y - 2);
-            ctx.lineTo(p.x + 12, p.y - 2);
-            ctx.moveTo(p.x - 10, p.y + 3);
-            ctx.lineTo(p.x + 10, p.y + 3);
-            ctx.moveTo(p.x, p.y - 7);
-            ctx.lineTo(p.x, p.y + 7);
-            ctx.stroke();
-          }
+          // Organic, non-repeating CRPG surface micro-details (eliminates tile grid crosses)
+          drawOrganicGroundDetails(ctx, tile, gx, gy, p.x, p.y, now, wb);
         }
       }
+
+      // 3A-1. Multi-tile organic weathering washes (damp sheen, mossy ground, soot wear)
+      drawMacroGroundPatches(ctx, camCenterX, camCenterY, viewW, viewH, z, wb);
+
+      // 3A-1a. Non-blocking 1940s environmental storytelling ground clutter (newspapers, ropes, leaves, lanterns)
+      drawGroundClutterProps(ctx, camCenterX, camCenterY, viewW, viewH, z, wb, now, atmo.lampIntensity);
+
+      // 3A-1b. Distant fog-shrouded outskirt silhouettes & rim mist wisps
+      drawOutskirtLandmarks(
+        ctx,
+        camCenterX,
+        camCenterY,
+        viewW,
+        viewH,
+        z,
+        wb.size,
+        now,
+        horizonFogRgb,
+        atmo.lampIntensity
+      );
 
       // 3A-2. District Environmental Accent Framing (Harbor Mooring Ropes & Park Police Tape at World Offsets)
       {
@@ -4046,7 +3981,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         const depth = prop.gx + w - 0.1 + (prop.gy + d - 0.1);
         renderQueue.push({
           depth,
-          draw: (c, t) => drawProp(c, prop, t, phase.lampIntensity),
+          draw: (c, t) => drawProp(c, prop, t, atmo.lampIntensity),
         });
       }
 
@@ -4092,8 +4027,11 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         draw: (c, t) => {
           const pHit = liveCombat ? computeHitFlash(liveCombat.skillAnims, 'player', t) : null;
           c.save();
-          if (pHit && (pHit.recoilX !== 0 || pHit.recoilY !== 0)) {
-            c.translate(pHit.recoilX, pHit.recoilY);
+          if (pHit && (pHit.recoilX !== 0 || pHit.recoilY !== 0 || pHit.tiltRad !== 0)) {
+            const ppAnchor = gridToIso(sim.px + 0.5, sim.py + 0.5);
+            c.translate(ppAnchor.x + pHit.recoilX, ppAnchor.y + pHit.recoilY);
+            if (pHit.tiltRad !== 0) c.rotate(pHit.tiltRad);
+            c.translate(-ppAnchor.x, -ppAnchor.y);
           }
           drawPlayerInvestigator(
             c,
@@ -4171,8 +4109,10 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             const inCombatHere = liveCombat?.officer.id === off.id;
             const eHit = inCombatHere ? computeHitFlash(liveCombat.skillAnims, 'enemy', t) : null;
             c.save();
-            if (eHit && (eHit.recoilX !== 0 || eHit.recoilY !== 0)) {
-              c.translate(eHit.recoilX, eHit.recoilY);
+            if (eHit && (eHit.recoilX !== 0 || eHit.recoilY !== 0 || eHit.tiltRad !== 0)) {
+              c.translate(p.x + eHit.recoilX, p.y + 3 + eHit.recoilY);
+              if (eHit.tiltRad !== 0) c.rotate(eHit.tiltRad);
+              c.translate(-p.x, -(p.y + 3));
             }
             c.filter = SPRITE_PRINT_FILTERS.printBase;
             const isPoisoned = inCombatHere && liveCombat.enemy.poisonedTurns > 0;
@@ -4187,9 +4127,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
               nowMs: t,
               seed: pm.gx * 0.7,
             });
-            c.restore();
             if (eHit && eHit.flashAlpha > 0.02) {
-              c.save();
+              c.filter = 'none';
               const fg = c.createRadialGradient(p.x, p.y - targetH * 0.5, 4, p.x, p.y - targetH * 0.5, 42);
               fg.addColorStop(0, eHit.flashColor);
               fg.addColorStop(1, 'rgba(25,23,20,0)');
@@ -4198,8 +4137,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
               c.beginPath();
               c.arc(p.x, p.y - targetH * 0.5, 42, 0, Math.PI * 2);
               c.fill();
-              c.restore();
             }
+            c.restore();
             // Persistent diegetic poison/sleep/stun/cough auras above officer
             if (isPoisoned) {
               c.save();
@@ -4259,8 +4198,15 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       // before any standing building, tree, prop, NPC, or player sprite is painted.
       const curSkyShadow = atmo.skyShadow;
       const curLampGlow = atmo.lampIntensity;
+      const activePlayerLight: MovingPointLight = {
+        x: playerIso.x,
+        y: playerIso.y,
+        radius: 175,
+        intensity: 0.92,
+        color: '#f2ba62',
+      };
       for (const prop of visibleProps) {
-        drawPropShadow(ctx, prop, now, curLampGlow, curSkyShadow, wb.lights);
+        drawPropShadow(ctx, prop, now, curLampGlow, curSkyShadow, wb.lights, activePlayerLight);
       }
       for (const { gate, isOpen } of visibleGates) {
         drawCorridorGateShadow(ctx, gate, isOpen, curLampGlow, curSkyShadow, wb.lights);
@@ -4417,10 +4363,17 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         // Additive warm glow cones over lamps & player lantern
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        const drawGlow = (gx: number, gy: number, rWorld: number, color: string, alpha: number) => {
+        const drawGlow = (
+          gx: number,
+          gy: number,
+          rWorld: number,
+          color: string,
+          alpha: number,
+          yLift = 12
+        ) => {
           const iso = gridToIso(gx, gy);
           const sx = (iso.x - camCenterX) * z + viewW * 0.5;
-          const sy = (iso.y - camCenterY) * z + viewH * 0.5 - 12 * z;
+          const sy = (iso.y - camCenterY) * z + viewH * 0.5 - yLift * z;
           const r = rWorld * z;
           if (sx < -r || sx > viewW + r || sy < -r || sy > viewH + r) return;
           const grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
@@ -4433,14 +4386,20 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           ctx.fill();
         };
 
-        drawGlow(sim.px + 0.5, sim.py + 0.5, 118, 'rgba(242, 182, 86, 0.44)', 0.44);
+        drawGlow(sim.px + 0.5, sim.py + 0.5, 118, 'rgba(242, 182, 86, 0.44)', 0.44, 18);
         for (const light of wb.lights) {
+          const isBulb = light.intensity >= 0.75;
+          // Elevated warm bulb halo + soft ground bounce spill for authentic vertical 3D lighting
+          if (isBulb) {
+            drawGlow(light.gx, light.gy, light.radius * 0.58, light.color, 0.16 * atmo.lampIntensity, 46);
+          }
           drawGlow(
             light.gx,
             light.gy,
             light.radius * 0.78,
             light.color,
-            0.18 * atmo.lampIntensity
+            0.14 * atmo.lampIntensity,
+            4
           );
         }
 
@@ -4679,6 +4638,18 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       }
 
       if (liveCombat) {
+        if (!reducedMotion) {
+          drawCombatScreenOverlay(
+            ctx,
+            viewW,
+            viewH,
+            liveCombat.skillAnims,
+            liveCombat.officer.tier === 'elite',
+            liveCombat.player.hp / Math.max(1, liveCombat.player.maxHp),
+            now
+          );
+        }
+
         // Diegetic officer HP & Resolve mini bars above the policeman
         const eIso = gridToIso(liveCombat.enemy.gx + 0.5, liveCombat.enemy.gy + 0.5);
         const esx = (eIso.x - camCenterX) * z + viewW * 0.5;
