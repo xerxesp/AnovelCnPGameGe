@@ -1,9 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, X } from 'lucide-react';
 import { DOSSIERS, type DossierDef } from '../data/crpgWorld';
 import { CLUE_MAP } from '../data/gameData';
 import { playClick } from '../utils/sound';
 import { CrpgClueIcon, CrpgDossierIcon, CrpgTruthWebIcon } from './CrpgIcons';
+import {
+  BroadsheetFlourishRule,
+  EditorialFigurePlate,
+  LetterpressStampMark,
+  MastheadOrnamentStrip,
+} from './BroadsheetShell';
+import menuCasefileDeskUrl from '../assets/images/menu_casefile_desk_1797332638815.jpg';
 
 interface DossierInspectorModalProps {
   open: boolean;
@@ -30,6 +37,7 @@ export const DossierInspectorModal: React.FC<DossierInspectorModalProps> = ({
       ? initialDossierId
       : ownedList[0]?.id ?? null
   );
+  const [expandedNotes, setExpandedNotes] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
     if (open && initialDossierId && collectedDossiers.has(initialDossierId)) {
@@ -51,9 +59,19 @@ export const DossierInspectorModal: React.FC<DossierInspectorModalProps> = ({
       activeExtractedCount === activeDossier.passages.length
   );
 
+  const toggleNote = (id: string) => {
+    playClick(480);
+    setExpandedNotes((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
   return (
     <div
-      className="fixed inset-0 z-40 bg-[#100e0b]/85 backdrop-blur-[2px] flex items-center justify-center p-4"
+      className="fixed inset-0 z-40 bg-[#100e0b]/84 backdrop-blur-[2px] flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-label="档案资料检视台"
@@ -61,19 +79,19 @@ export const DossierInspectorModal: React.FC<DossierInspectorModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <section className="w-full max-w-5xl max-h-[88vh] print-paper border-2 border-[#191714] shadow-[8px_8px_0_#191714] ring-1 ring-[#c59b45]/40 flex flex-col overflow-hidden animate-fade-slide">
-        <header className="px-5 sm:px-6 py-4 bg-[#161310] text-[#f1e7d2] border-b-2 border-[#8c2e26] flex items-center justify-between gap-4 shrink-0">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-10 h-10 shrink-0 bg-[#251f19] border border-[#c59b45]/60 flex items-center justify-center text-[#d9b66c] shadow-[inset_0_0_8px_rgba(0,0,0,0.5)]">
-              <CrpgDossierIcon className="w-5 h-5" />
+      <section className="w-full max-w-5xl max-h-[88vh] broadsheet-surface flex flex-col overflow-hidden animate-fade-slide">
+        <header className="px-5 sm:px-6 py-3 broadsheet-masthead text-[#f1e7d2] flex items-center justify-between gap-4 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-8 h-8 shrink-0 bg-[#251f19] border border-[#c59b45]/45 flex items-center justify-center text-[#dfb868]">
+              <CrpgDossierIcon className="w-4 h-4" />
             </div>
-            <div className="min-w-0">
-              <h2 className="font-display italic text-xl font-bold text-[#f1e7d2] tracking-wide truncate">
-                物证勘验桌 · 纸质案卷检视台
+            <div className="min-w-0 flex items-baseline gap-2.5 flex-wrap">
+              <h2 className="font-display text-xl font-bold text-[#f6eedb] tracking-wide">
+                案卷检视台
               </h2>
-              <p className="text-xs text-[#c2b8a3] mt-0.5 truncate">
-                逐段审阅收集到的市政公文与残页，划出可疑红线批注并提取送入「真相图谱」
-              </p>
+              <span className="text-[11px] font-mono-num text-[#b8ae99]">
+                已收录 {ownedList.length}/{DOSSIERS.length} 卷
+              </span>
             </div>
           </div>
 
@@ -84,15 +102,15 @@ export const DossierInspectorModal: React.FC<DossierInspectorModalProps> = ({
                 onClose();
                 onOpenCanvas();
               }}
-              className="px-3 py-1.5 text-xs font-bold vermilion-ribbon hover:brightness-110 transition-all cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="px-3 py-1.5 text-xs font-bold vermilion-ribbon hover:brightness-110 transition-all inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <CrpgTruthWebIcon className="w-3.5 h-3.5" />
-              <span>前往真相图谱</span>
+              <span>真相图谱</span>
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="px-3 py-1.5 text-xs font-bold bg-[#251f19] border border-[#c59b45]/45 text-[#f1e7d2] hover:bg-[#8c2e26] hover:border-[#f1e7d2] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="px-2.5 py-1.5 text-xs font-semibold bg-[#231d17] border border-[#c59b45]/30 text-[#e6dac3] hover:bg-[#8c2e26] hover:border-[#dfb868] transition-colors inline-flex items-center gap-1 whitespace-nowrap"
             >
               <span>关闭</span>
               <X className="w-3.5 h-3.5" />
@@ -100,59 +118,51 @@ export const DossierInspectorModal: React.FC<DossierInspectorModalProps> = ({
           </div>
         </header>
 
+        <MastheadOrnamentStrip
+          editionLabel="雾钟档案 · 一九四八"
+          stampLabel="案卷"
+        />
+
         <div className="flex-1 min-h-0 flex flex-col md:flex-row">
-          {/* Left: Protruding Manila Binder Index Ears inside Dark Walnut Drawer */}
-          <aside className="w-full md:w-72 shrink-0 bg-[#1a1510] border-b-2 md:border-b-0 md:border-r-2 border-[#191714] p-3.5 md:pr-0 overflow-y-auto space-y-2">
-            <div className="text-[11px] font-mono-num font-bold text-[#d9b66c] px-1 md:pr-4 flex items-center justify-between border-b border-[#3a3025] pb-2 mb-2.5">
-              <span>MANILA FOLDERS · 牛皮卷宗夹</span>
-              <span>
-                {ownedList.length}/{DOSSIERS.length}
-              </span>
-            </div>
+          {/* Left: Narrow Archival Index Directory */}
+          <aside className="broadsheet-sidebar w-full md:w-60 shrink-0 border-b md:border-b-0 md:border-r border-[#191612] flex flex-col justify-between overflow-y-auto">
+            <div className="p-3.5 space-y-1">
+              <div className="text-[10px] font-mono-num text-[#dfb868]/90 px-2 pb-2 mb-1 border-b border-[#c59b45]/20 flex items-center justify-between">
+                <span>卷宗目录</span>
+                <span className="tabular-nums">
+                  {ownedList.length}/{DOSSIERS.length}
+                </span>
+              </div>
 
-            {ownedList.length === 0 ? (
-              <p className="text-xs text-[#bfb5a3] p-3 md:mr-3.5 border border-dashed border-[#574c3d] bg-[#251f19] leading-relaxed">
-                案卷夹尚空。请在等距街区寻找带有羊皮卷与火漆标记的桌案、档案柜或报箱。
-              </p>
-            ) : (
-              <div className="space-y-2 md:pr-0">
-                {ownedList.map((dos, idx) => {
-                  const extractedCount = dos.passages.filter((p) =>
-                    extractedPassages.has(p.id)
-                  ).length;
-                  const totalCount = dos.passages.length;
-                  const isComplete = totalCount > 0 && extractedCount === totalCount;
-                  const isSelected = activeDossier?.id === dos.id;
-                  const tabShift = idx % 2 === 0 ? 'md:ml-0' : 'md:ml-2';
+              {ownedList.length === 0 ? (
+                <p className="text-xs text-[#b8ae99] px-2 py-4 leading-relaxed">
+                  尚未拾取任何纸质案卷。
+                </p>
+              ) : (
+                <nav aria-label="已收录卷宗" className="divide-y divide-[#c59b45]/12">
+                  {ownedList.map((dos) => {
+                    const extractedCount = dos.passages.filter((p) =>
+                      extractedPassages.has(p.id)
+                    ).length;
+                    const totalCount = dos.passages.length;
+                    const isComplete = totalCount > 0 && extractedCount === totalCount;
+                    const isSelected = activeDossier?.id === dos.id;
 
-                  return (
-                    <button
-                      key={dos.id}
-                      type="button"
-                      onClick={() => {
-                        playClick(500);
-                        setSelectedId(dos.id);
-                      }}
-                      className={`relative w-full text-left pl-3.5 pr-4 py-2.5 transition-all cursor-pointer flex items-start gap-2.5 ${tabShift} ${
-                        isSelected
-                          ? 'bg-[#f8f1e0] text-[#191714] border-y-2 border-l-2 md:border-r-0 border-[#191714] shadow-[-3px_3px_0_#8c2e26] z-10'
-                          : 'bg-[#d8c7a3]/14 text-[#dfd5c1] border border-[#4a3e30] md:mr-3 hover:bg-[#d8c7a3]/24 hover:border-[#c59b45]'
-                      }`}
-                    >
-                      {/* Brass Binder Eyelet */}
-                      <span
-                        className={`mt-1 w-2.5 h-2.5 rounded-full border shrink-0 ${
+                    return (
+                      <button
+                        key={dos.id}
+                        type="button"
+                        onClick={() => {
+                          playClick(500);
+                          setSelectedId(dos.id);
+                        }}
+                        className={`w-full text-left px-2.5 py-2.5 transition-colors cursor-pointer space-y-0.5 ${
                           isSelected
-                            ? 'bg-[#8c2e26] border-[#191714]'
-                            : isComplete
-                            ? 'bg-[#2b5941] border-[#d9b66c]'
-                            : 'bg-[#120f0c] border-[#c59b45]/70'
+                            ? 'bg-[#e7dac1] text-[#191612]'
+                            : 'text-[#dfd5c1] hover:bg-[#2a221a]'
                         }`}
-                        aria-hidden="true"
-                      />
-
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex items-center justify-between gap-2 text-[10px] font-mono-num">
+                      >
+                        <div className="flex items-center justify-between gap-2 text-[10px] font-mono-num tabular-nums">
                           <span className={isSelected ? 'text-[#8c2e26] font-bold' : 'text-[#d9b66c]'}>
                             {dos.code}
                           </span>
@@ -160,137 +170,191 @@ export const DossierInspectorModal: React.FC<DossierInspectorModalProps> = ({
                             className={
                               isComplete
                                 ? isSelected
-                                  ? 'text-[#2b5941] font-bold'
-                                  : 'text-[#8fd1ab] font-bold'
-                                : 'opacity-80'
+                                  ? 'text-[#234d37] font-bold'
+                                  : 'text-[#8fd1ab]'
+                                : isSelected
+                                ? 'text-[#5c5243]'
+                                : 'text-[#9e9482]'
                             }
                           >
-                            {isComplete ? '全卷采证' : `${extractedCount}/${totalCount} 证`}
+                            {isComplete ? '已全采' : `${extractedCount}/${totalCount}`}
                           </span>
                         </div>
-                        <div className="text-xs font-bold leading-snug truncate">
+                        <div className="text-xs font-semibold leading-snug truncate">
                           {dos.title}
                         </div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+                      </button>
+                    );
+                  })}
+                </nav>
+              )}
+            </div>
+
+            <div className="hidden md:block p-3.5 pt-0">
+              <EditorialFigurePlate
+                src={menuCasefileDeskUrl}
+                alt="纸质案卷勘验桌面版画"
+                caption="图注 · 档案红笔核证桌"
+                heightClass="h-24"
+              />
+            </div>
           </aside>
 
-          {/* Right: Continuous 1948 Ruled Courtroom Manuscript Spread (Zero Box-in-Box Cards) */}
-          <main className="flex-1 min-h-0 overflow-y-auto p-5 sm:p-8 bg-[#cfc1a5] shadow-[inset_0_0_32px_rgba(25,20,12,0.28)]">
+          {/* Right: Open Double-Page Broadsheet Letter Folio */}
+          <main className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-7 bg-[#d8cab0] shadow-[inset_0_0_26px_rgba(32,24,14,0.16)]">
             {!activeDossier ? (
-              <div className="h-full flex flex-col items-center justify-center text-center text-[#4c4438] py-12">
-                <div className="w-14 h-14 bg-[#efe6d2] border-2 border-[#191714] flex items-center justify-center text-[#8c2e26] mb-3 shadow-[3px_3px_0_rgba(25,23,20,0.2)]">
-                  <CrpgDossierIcon className="w-7 h-7" />
-                </div>
+              <div className="h-full flex flex-col items-center justify-center text-center py-16 space-y-2">
+                <CrpgDossierIcon className="w-8 h-8 text-[#8c2e26]/70" />
                 <p className="font-display text-base font-bold text-[#191714]">
-                  勘验桌尚未摊开任何案卷
+                  案桌尚未摊开卷宗
                 </p>
-                <p className="text-xs text-[#544d42] mt-1">
-                  请先在雾钟镇等距街区收集纸质资料，随后回到此处逐段采证。
+                <p className="text-xs text-[#574f43]">
+                  前往街区收集带有火漆印记的公文与档案。
                 </p>
               </div>
             ) : (
-              <article className="max-w-2xl mx-auto notebook-ruled border-2 border-[#191714] shadow-[7px_7px_0_rgba(25,23,20,0.28)] pl-12 pr-6 sm:pl-14 sm:pr-9 py-6 sm:py-8 space-y-6 relative">
-                {/* Masking Tape Corner Strip */}
-                <span
-                  className="collage-tape absolute -top-2.5 left-12 w-20 h-4 -rotate-2 pointer-events-none"
-                  aria-hidden="true"
-                />
+              <article className="max-w-3xl mx-auto bg-[#f4ebd8] border border-[#191612]/40 shadow-[0_12px_32px_rgba(24,18,12,0.18)] grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
+                {/* Left Folio Page: Title, Metadata & Drop-Cap Lead */}
+                <div className="lg:col-span-5 p-5 sm:p-6 flex flex-col justify-between gap-6 border-b lg:border-b-0 lg:border-r border-[#191612]/18 bg-gradient-to-br from-[#f8f1e1] via-[#f2e8d3] to-[#e9dcc1]">
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between gap-2 text-[11px] font-mono-num text-[#6e6454]">
+                      <span>{activeDossier.code}</span>
+                      <span>{activeDossier.locationLabel}</span>
+                    </div>
 
-                {/* Angled Verdigris Archival Stamp when fully extracted */}
-                {activeFullyExtracted && (
-                  <div
-                    className="hidden sm:flex absolute top-6 right-7 border-2 border-[#2b5941] px-2.5 py-1 text-[11px] font-mono-num font-bold text-[#2b5941] bg-[#f8f1e0]/90 -rotate-6 select-none"
-                    aria-hidden="true"
-                  >
-                    ARCHIVED · 全卷采证完结
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between gap-2.5">
+                        <h3 className="font-display text-2xl font-bold text-[#191714] leading-tight text-balance flex-1 min-w-0">
+                          {activeDossier.title}
+                        </h3>
+                        <LetterpressStampMark
+                          label={activeFullyExtracted ? '已核' : '待核'}
+                          year="1948"
+                          variant="square"
+                          tone={activeFullyExtracted ? 'verdigris' : 'vermilion'}
+                          size="sm"
+                          tiltDeg={-6}
+                          className="mt-0.5"
+                        />
+                      </div>
+                      <BroadsheetFlourishRule
+                        tone={activeFullyExtracted ? 'ink-on-paper' : 'vermilion-on-paper'}
+                        compact
+                      />
+                    </div>
+
+                    <p className="text-[13px] text-[#3f382e] leading-[1.85] broadsheet-dropcap">
+                      {activeDossier.summary}
+                    </p>
                   </div>
-                )}
 
-                {/* Document Letterhead */}
-                <header className="border-b-2 border-[#191714] pb-4 space-y-2">
-                  <div className="flex items-center justify-between gap-2 text-[10px] font-mono-num tracking-[0.18em] text-[#8c2e26] font-bold uppercase">
-                    <span>FOGBELL MUNICIPAL FOLIO · {activeDossier.code}</span>
-                    <span>采集地：{activeDossier.locationLabel}</span>
-                  </div>
-                  <h3 className="font-display italic text-2xl sm:text-[28px] font-bold text-[#191714] leading-tight">
-                    {activeDossier.title}
-                  </h3>
-                  <p className="text-xs sm:text-[13px] text-[#4c4438] leading-relaxed italic">
-                    {activeDossier.summary}
-                  </p>
-                </header>
-
-                {/* Continuous Flowing Excerpts Inside the Manuscript (Separated by Printer Rules) */}
-                <div className="space-y-6">
-                  <div className="flex items-center justify-between text-xs border-b border-[#9e917b] pb-1.5">
-                    <span className="font-bold text-[#191714] inline-flex items-center gap-1.5">
-                      <CrpgClueIcon className="w-4 h-4 text-[#8c2e26]" />
-                      <span>原文节选与勘验眉批</span>
+                  <div className="pt-4 border-t border-dashed border-[#b0a289] flex items-center justify-between gap-2 text-[11px] font-mono-num">
+                    <span className="text-[#5c5345] tabular-nums">
+                      已划证 {activeExtractedCount}/{activeDossier.passages.length}
                     </span>
-                    <span className="font-mono-num text-[11px] text-[#686257]">
-                      已划证 {activeExtractedCount} / {activeDossier.passages.length} 处
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <LetterpressStampMark
+                        label="归档"
+                        year="1948"
+                        variant="oval"
+                        tone="ink"
+                        size="xs"
+                        tiltDeg={-2}
+                      />
+                      <span
+                        className={`font-bold ${
+                          activeFullyExtracted ? 'text-[#234d37]' : 'text-[#8c2e26]'
+                        }`}
+                      >
+                        {activeFullyExtracted ? '全卷核证完毕' : '待续采证'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right Folio Page: Clean Numbered Excerpts & Expandable Notes */}
+                <div className="lg:col-span-7 p-5 sm:p-6 bg-[#f7f0e0] space-y-4">
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-display font-bold text-[#191714] tracking-[0.1em]">
+                        原文节选
+                      </span>
+                      <span className="text-[11px] text-[#6d6354]">
+                        划出疑点即可入库
+                      </span>
+                    </div>
+                    <BroadsheetFlourishRule tone="ink-on-paper" compact />
                   </div>
 
-                  <div className="divide-y divide-dashed divide-[#b0a289]">
+                  <div className="divide-y divide-dashed divide-[#bfb198]">
                     {activeDossier.passages.map((p, idx) => {
                       const extracted = extractedPassages.has(p.id);
                       const clue = CLUE_MAP[p.extractClueId];
+                      const noteOpen = expandedNotes.has(p.id);
+
                       return (
-                        <section key={p.id} className="py-5 first:pt-1 last:pb-1 space-y-3 relative">
-                          {/* Margin Section Header */}
+                        <section
+                          key={p.id}
+                          className="py-4 first:pt-1 last:pb-1 space-y-2.5"
+                        >
                           <div className="flex items-center justify-between gap-3 flex-wrap">
-                            <div className="flex items-baseline gap-2">
-                              <span className="font-mono-num text-xs font-bold text-[#8c2e26]">
-                                § 0{idx + 1}
+                            <div className="flex items-baseline gap-2 text-xs">
+                              <span className="font-mono-num font-bold text-[#8c2e26] tabular-nums">
+                                0{idx + 1}
                               </span>
-                              <span className="text-xs font-bold text-[#4a4236] tracking-wide">
+                              <span className="font-bold text-[#2f2922]">
                                 {p.label}
                               </span>
                             </div>
 
                             {extracted ? (
-                              <span className="px-2 py-0.5 text-[11px] font-bold border border-[#2b5941] text-[#2b5941] bg-[#e6f0e9]/85 inline-flex items-center gap-1">
-                                <Check className="w-3.5 h-3.5" />
-                                <span>已入库：{clue?.name}</span>
-                              </span>
+                              <div className="flex items-center gap-2 text-[11px]">
+                                <span className="font-semibold text-[#234d37] inline-flex items-center gap-1">
+                                  <Check className="w-3 h-3" />
+                                  <span>{clue?.name}</span>
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => toggleNote(p.id)}
+                                  className="text-[#6d6354] hover:text-[#191714] inline-flex items-center gap-0.5 cursor-pointer"
+                                >
+                                  <span>{noteOpen ? '收起批注' : '批注'}</span>
+                                  {noteOpen ? (
+                                    <ChevronUp className="w-3 h-3" />
+                                  ) : (
+                                    <ChevronDown className="w-3 h-3" />
+                                  )}
+                                </button>
+                              </div>
                             ) : (
                               <button
                                 type="button"
+                                data-cursor="inspect"
                                 onClick={() =>
                                   onExtractPassage(activeDossier.id, p.id, p.extractClueId)
                                 }
-                                className="px-3 py-1 text-xs font-bold bg-[#8c2e26] text-[#faf3e3] hover:bg-[#a6372e] transition-colors cursor-pointer inline-flex items-center gap-1.5 shadow-[2px_2px_0_#191714] whitespace-nowrap"
+                                className="px-2.5 py-1 text-[11px] font-bold bg-[#8c2e26] text-[#faf3e3] hover:bg-[#a6372e] transition-colors inline-flex items-center gap-1 whitespace-nowrap"
                               >
-                                <CrpgClueIcon className="w-3.5 h-3.5 text-[#f3d48a]" />
-                                <span>划红线并提取线索</span>
+                                <CrpgClueIcon className="w-3 h-3 text-[#f3d48a]" />
+                                <span>划线取证</span>
                               </button>
                             )}
                           </div>
 
-                          {/* Manuscript Quotation with Red Fountain-Pen Underline */}
                           <blockquote
-                            className={`font-display text-[15.5px] leading-[28px] transition-colors ${
+                            className={`font-display text-[15px] leading-[1.8] transition-colors ${
                               extracted
-                                ? 'text-[#191714] underline decoration-[#2b5941]/75 decoration-2 underline-offset-4'
-                                : 'text-[#191714] underline decoration-[#8c2e26]/75 decoration-dashed underline-offset-4'
+                                ? 'text-[#191714] underline decoration-[#234d37]/55 decoration-1 underline-offset-4'
+                                : 'text-[#241f1a] underline decoration-[#8c2e26]/55 decoration-dashed underline-offset-4'
                             }`}
                           >
                             “{p.quote}”
                           </blockquote>
 
-                          {/* Fountain-Pen Handwritten Margin Annotation */}
-                          {extracted && (
-                            <p className="text-xs text-[#1f4732] pl-3 border-l-2 border-dotted border-[#2b5941] leading-relaxed italic">
-                              <strong className="not-italic font-mono-num mr-1.5 text-[#2b5941]">
-                                [红笔批注]
-                              </strong>
-                              {p.analysis}（线索「{clue?.name}」已自动送入真相图谱）
+                          {extracted && noteOpen && (
+                            <p className="text-xs text-[#234d37] bg-[#eae4d3] border border-[#234d37]/25 px-3 py-2 leading-relaxed">
+                              <strong className="mr-1.5 font-mono-num">批注 ·</strong>
+                              {p.analysis}
                             </p>
                           )}
                         </section>

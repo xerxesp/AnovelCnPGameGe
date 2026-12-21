@@ -60,6 +60,7 @@ import type { FactionId } from '../data/gameData';
 import { playClick, playContradictionAlert, playPinSnap } from '../utils/sound';
 import { CrpgTruthWebIcon } from './CrpgIcons';
 import { TruthEmblem } from './TruthEmblem';
+import { MastheadOrnamentStrip } from './BroadsheetShell';
 
 interface TruthCanvasModalProps {
   open: boolean;
@@ -1584,21 +1585,18 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
       aria-modal="true"
       aria-label="雾钟真相图谱悬案壁板"
     >
-      <div className="w-full h-full max-w-[1640px] max-h-[960px] walnut-frame border-2 border-[#120d08] shadow-[10px_10px_0_#0b0906] ring-1 ring-[#c59b45]/45 p-1.5 sm:p-2 flex flex-col overflow-hidden animate-fade-slide">
-        <div className="flex-1 min-h-0 border border-[#c59b45]/40 flex flex-col overflow-hidden bg-[#191511]">
+      <div className="w-full h-full max-w-[1640px] max-h-[960px] walnut-frame border border-[#c59b45]/35 shadow-[0_24px_64px_rgba(0,0,0,0.82)] p-1.5 sm:p-2 flex flex-col overflow-hidden animate-fade-slide">
+        <div className="flex-1 min-h-0 border border-[#c59b45]/28 flex flex-col overflow-hidden bg-[#191511]">
           {/* Top Walnut & Engraved Brass Drafting Rail */}
-          <header className="shrink-0 walnut-frame text-[#f1e7d2] border-b-2 border-[#8c2e26] px-4 py-2 flex items-center justify-between gap-4">
+          <header className="shrink-0 broadsheet-masthead text-[#f1e7d2] px-4 py-2 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-8 h-8 shrink-0 bg-[#18130e] border border-[#c59b45]/70 flex items-center justify-center text-[#e2be70] shadow-[inset_0_0_8px_rgba(0,0,0,0.65)]">
+              <div className="w-8 h-8 shrink-0 bg-[#18130e] border border-[#c59b45]/55 flex items-center justify-center text-[#dfb868]">
                 <CrpgTruthWebIcon className="w-4 h-4" />
               </div>
               <div className="flex items-baseline gap-2.5 min-w-0">
-                <h2 className="font-display italic text-lg font-bold tracking-wide text-[#f3ead6] whitespace-nowrap shrink-0">
+                <h2 className="font-display text-lg font-bold tracking-wide text-[#f6eedb] whitespace-nowrap shrink-0">
                   雾钟真相壁板
                 </h2>
-                <span className="hidden 2xl:inline text-[11px] font-mono-num text-[#a89578] whitespace-nowrap">
-                  CASE 1948-FOG
-                </span>
               </div>
               <div className="hidden md:flex items-center gap-2 text-xs text-[#cbbda4] font-mono-num whitespace-nowrap">
                 <span>
@@ -1823,6 +1821,11 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
               </button>
             </div>
           </header>
+
+          <MastheadOrnamentStrip
+            editionLabel="雾钟真相壁板 · 证据图谱 · 一九四八"
+            stampLabel="图谱"
+          />
 
           {/* Integrated Truth Bond Tier Strip (Bond tiers are ONLY shown here inside Truth Web) */}
           {bondSummary && (
@@ -2502,7 +2505,8 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                     <svg
                       width={mapW}
                       height={mapH}
-                      className="block cursor-crosshair select-none"
+                      data-cursor="aim"
+                      className="block select-none"
                       onPointerDown={(e) => {
                         e.stopPropagation();
                         setMinimapDragging(true);

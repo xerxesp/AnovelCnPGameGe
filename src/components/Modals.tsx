@@ -3,6 +3,8 @@ import {
   AlertTriangle,
   Briefcase,
   Check,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Cog,
   Compass,
@@ -89,6 +91,11 @@ import {
 } from '../engine/clockSchedule';
 import type { NpcAttitudeResult, WorldEchoBullet } from '../engine/worldEchoEngine';
 import { playClick, playErrorTone, playStampVerify } from '../utils/sound';
+import {
+  BroadsheetFlourishRule,
+  LetterpressStampMark,
+  MastheadOrnamentStrip,
+} from './BroadsheetShell';
 
 const DISTRICT_SHORT_LABEL: Record<MapId, string> = {
   yard: '旧院北巷',
@@ -253,6 +260,8 @@ const TraitCompassSvg: React.FC<{
 interface ModalShellProps {
   title: string;
   subtitle?: string;
+  editionLabel?: string;
+  stampLabel?: string;
   icon?: React.ReactNode;
   onClose: () => void;
   children: React.ReactNode;
@@ -262,6 +271,8 @@ interface ModalShellProps {
 export const ModalShell: React.FC<ModalShellProps> = ({
   title,
   subtitle,
+  editionLabel,
+  stampLabel,
   icon,
   onClose,
   children,
@@ -277,33 +288,37 @@ export const ModalShell: React.FC<ModalShellProps> = ({
     }}
   >
     <section
-      className={`w-full ${maxWidthClass} max-h-[88vh] print-paper border-2 border-[#191714] shadow-[8px_8px_0_#191714] ring-1 ring-[#c59b45]/40 flex flex-col overflow-hidden animate-fade-slide`}
+      className={`w-full ${maxWidthClass} max-h-[89vh] broadsheet-surface flex flex-col overflow-hidden animate-fade-slide`}
     >
-      <header className="px-5 sm:px-6 py-4 bg-[#161310] text-[#f1e7d2] border-b-2 border-[#8c2e26] flex items-center justify-between gap-4 shrink-0">
-        <div className="flex items-center gap-3.5 min-w-0">
+      <header className="px-5 sm:px-6 py-3.5 broadsheet-masthead text-[#f1e7d2] flex items-center justify-between gap-4 shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
           {icon && (
-            <div className="w-10 h-10 shrink-0 bg-[#251f19] border border-[#c59b45]/60 flex items-center justify-center text-[#d9b66c] shadow-[inset_0_0_8px_rgba(0,0,0,0.5)]">
+            <div className="w-9 h-9 shrink-0 bg-[#251f19] border border-[#c59b45]/50 flex items-center justify-center text-[#dfb868]">
               {icon}
             </div>
           )}
           <div className="min-w-0">
-            <h2 className="font-display italic text-xl font-bold text-[#f1e7d2] tracking-wide truncate">
+            <h2 className="font-display text-xl font-bold text-[#f6eedb] tracking-wide truncate">
               {title}
             </h2>
             {subtitle && (
-              <p className="text-xs text-[#c2b8a3] mt-0.5 truncate">{subtitle}</p>
+              <p className="text-xs text-[#b8ae99] mt-0.5 truncate">{subtitle}</p>
             )}
           </div>
         </div>
         <button
           type="button"
           onClick={onClose}
-          className="px-3 py-1.5 text-xs font-bold bg-[#251f19] border border-[#c59b45]/45 text-[#f1e7d2] hover:bg-[#8c2e26] hover:border-[#f1e7d2] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+          className="px-2.5 py-1.5 text-xs font-semibold bg-[#231d17] border border-[#c59b45]/35 text-[#e6dac3] hover:bg-[#8c2e26] hover:border-[#dfb868] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0"
         >
           <span>关闭</span>
           <X className="w-3.5 h-3.5" />
         </button>
       </header>
+      <MastheadOrnamentStrip
+        editionLabel={editionLabel ?? `${title} · 一九四八`}
+        stampLabel={stampLabel ?? title.slice(0, 2)}
+      />
       <div className="p-5 sm:p-6 overflow-y-auto flex-1">{children}</div>
     </section>
   </div>
@@ -339,6 +354,11 @@ export const TasksModal: React.FC<TasksModalProps> = ({
   onOpenCanvas,
   onClose,
 }) => {
+  const [expandedQuestId, setExpandedQuestId] = useState<string | null>(null);
+  const [expandedEchoId, setExpandedEchoId] = useState<string | null>(
+    worldEchoes[0]?.id ?? null
+  );
+
   const verifiedTargetIds = new Set(
     Object.values(truthDrafts)
       .filter((d) => d.status === 'verified' && d.verifiedTargetId)
@@ -365,170 +385,120 @@ export const TasksModal: React.FC<TasksModalProps> = ({
 
   return (
     <ModalShell
-      title="侦缉案桌与分歧追踪"
-      subtitle={`驻地：${CRPG_MAPS[currentMap].name} · 已录核心 ${verifiedCoreCount}/${unlockedCoreNodes.length} · 闭环关联 ${consistentLinks}/${visibleLinkCount}`}
-      icon={<CrpgQuestIcon className="w-5 h-5" />}
+      title="案件追踪"
+      subtitle={CRPG_MAPS[currentMap].name}
+      editionLabel="雾钟晚报 · 案件追踪 · 一九四八"
+      stampLabel="案卷"
+      icon={<CrpgQuestIcon className="w-4 h-4" />}
       onClose={onClose}
       maxWidthClass="max-w-5xl"
     >
-      <div className="space-y-6">
-        {/* Illustrated Detective Case Desk Hero Banner with Pinned Handwritten Tally Slip */}
-        <div className="relative overflow-hidden border-2 border-[#191714] bg-[#161310] shadow-[4px_4px_0_rgba(25,23,20,0.28)]">
-          <img
-            src={menuCasefileDeskUrl}
-            alt="1948 年雾钟镇侦探木案桌，铺陈蓝图、红线照片与火漆印章"
-            referrerPolicy="no-referrer"
-            className="w-full h-44 sm:h-48 object-cover object-center opacity-70"
-          />
-          <div
-            className="absolute inset-0 bg-gradient-to-t from-[#13100d] via-[#161310]/70 to-[#161310]/25"
-            aria-hidden="true"
-          />
-          <div className="absolute inset-0 p-4 sm:p-5 flex flex-col justify-between">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="space-y-1 max-w-xl">
-                <div className="text-[11px] font-mono-num tracking-[0.18em] text-[#d9b66c] uppercase flex items-center gap-2">
-                  <CrpgDistrictIcon mapId={currentMap} className="w-3.5 h-3.5" />
-                  <span>雾钟档案侦查总览 · {CRPG_MAPS[currentMap].name}</span>
-                </div>
-                <h3 className="font-display italic text-xl sm:text-2xl font-bold text-[#f5eedc]">
-                  夜色案卷拼图与分歧追查板
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenCanvas();
-                }}
-                className="px-4 py-2 text-xs font-bold vermilion-ribbon hover:brightness-110 transition-all cursor-pointer inline-flex items-center gap-2 shadow-[3px_3px_0_#100e0b]"
-              >
-                <CrpgTruthWebIcon className="w-4 h-4" />
-                <span>展开真相图谱推演</span>
-              </button>
-            </div>
-
-            {/* Pinned Paper Tally Strip instead of 4-box metric table */}
-            <div className="relative self-start bg-[#f4ead2] border border-[#191714] px-4 py-2 shadow-[3px_3px_0_#0f0d0a] flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#191714]">
-              <span
-                className="collage-tape absolute -top-2 left-5 w-12 h-3 rotate-2 pointer-events-none"
-                aria-hidden="true"
-              />
-              <span className="inline-flex items-center gap-1.5 font-mono-num">
-                <CrpgTruthWebIcon className="w-3.5 h-3.5 text-[#8c2e26]" />
-                <span className="text-[#5c5345]">核心定论</span>
-                <strong className="text-[#191714]">
-                  {verifiedCoreCount}/{unlockedCoreNodes.length || CORE_TRUTH_NODES.length}
-                </strong>
-              </span>
-              <span className="text-[#9e917b]" aria-hidden="true">/</span>
-              <span className="inline-flex items-center gap-1.5 font-mono-num">
-                <Sparkles className="w-3.5 h-3.5 text-[#8c2e26]" />
-                <span className="text-[#5c5345]">交叉扩展</span>
-                <strong className="text-[#8c2e26]">{unlockedExpandedNodes.length} 项</strong>
-              </span>
-              <span className="text-[#9e917b]" aria-hidden="true">/</span>
-              <span className="inline-flex items-center gap-1.5 font-mono-num">
-                <CrpgDossierIcon className="w-3.5 h-3.5 text-[#6b4d1b]" />
-                <span className="text-[#5c5345]">纸质资料</span>
-                <strong>
-                  {collectedDossiers.size}/{DOSSIERS.length}
-                </strong>
-              </span>
-              <span className="text-[#9e917b]" aria-hidden="true">/</span>
-              <span className="inline-flex items-center gap-1.5 font-mono-num">
-                <CrpgClueIcon className="w-3.5 h-3.5 text-[#2b5941]" />
-                <span className="text-[#5c5345]">收录线索</span>
-                <strong className="text-[#2b5941]">
-                  {collectedClues.size}/{CLUES.length}
-                </strong>
-              </span>
-            </div>
+      <div className="space-y-7">
+        {/* Compact 4-Metric Broadsheet Ribbon */}
+        <div className="border-y border-[#191612]/28 py-3.5 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-x-7 gap-y-2.5 text-xs font-mono-num tabular-nums">
+            <span className="inline-flex items-baseline gap-2">
+              <span className="text-[#6d6354] broadsheet-kicker">核心定论</span>
+              <strong className="text-sm text-[#191612] tracking-[0.04em]">
+                {verifiedCoreCount}/{unlockedCoreNodes.length || CORE_TRUTH_NODES.length}
+              </strong>
+            </span>
+            <span className="inline-flex items-baseline gap-2">
+              <span className="text-[#6d6354] broadsheet-kicker">关联闭环</span>
+              <strong className="text-sm text-[#191612] tracking-[0.04em]">
+                {consistentLinks}/{visibleLinkCount}
+              </strong>
+            </span>
+            <span className="inline-flex items-baseline gap-2">
+              <span className="text-[#6d6354] broadsheet-kicker">纸质档案</span>
+              <strong className="text-sm text-[#191612] tracking-[0.04em]">
+                {collectedDossiers.size}/{DOSSIERS.length}
+              </strong>
+            </span>
+            <span className="inline-flex items-baseline gap-2">
+              <span className="text-[#6d6354] broadsheet-kicker">收录线索</span>
+              <strong className="text-sm text-[#234d37] tracking-[0.04em]">
+                {collectedClues.size}/{CLUES.length}
+              </strong>
+            </span>
           </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenCanvas();
+            }}
+            className="px-4 py-1.5 text-xs font-bold tracking-[0.08em] vermilion-ribbon hover:brightness-110 transition-all inline-flex items-center gap-1.5 whitespace-nowrap"
+          >
+            <CrpgTruthWebIcon className="w-3.5 h-3.5" />
+            <span>打开真相图谱</span>
+          </button>
         </div>
 
-        {/* Asymmetric Split: Left Tactile Corkboard + Right Ruled Handwritten Case Ledger */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Left (7 cols): Red-String Corkboard with Pinned Tilted Evidence Slips */}
-          <div className="lg:col-span-7 relative cork-board border-4 border-[#3a2b1c] p-4 sm:p-5 space-y-4 shadow-[inset_0_0_28px_rgba(32,20,8,0.34),4px_4px_0_rgba(25,23,20,0.24)] overflow-hidden">
-            {/* Subtle Red-String Thread Web behind pinned notes */}
-            <svg
-              viewBox="0 0 400 260"
-              preserveAspectRatio="none"
-              className="pointer-events-none absolute inset-0 w-full h-full opacity-35"
-              aria-hidden="true"
-            >
-              <line x1="95" y1="68" x2="295" y2="85" stroke="#8c2e26" strokeWidth="1.4" />
-              <line x1="295" y1="85" x2="120" y2="210" stroke="#8c2e26" strokeWidth="1.2" strokeDasharray="4 3" />
-              <line x1="95" y1="68" x2="270" y2="215" stroke="#8c2e26" strokeWidth="1.1" />
-            </svg>
-
-            <div className="relative z-10 flex items-center justify-between gap-2 border-b-2 border-[#3a2b1c]/35 pb-2.5">
-              <div>
-                <div className="text-[11px] font-mono-num text-[#6d1f18] font-bold tracking-wider">
-                  RED-STRING PINBOARD · 红线追查软木板
-                </div>
-                <h3 className="font-display text-lg font-bold text-[#191714] mt-0.5">
-                  已由真相裁决触发的后续行动
+        {/* Double-Column Broadsheet Split: Branch Quests (Left) + Truth Ledger Index (Right) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* Left (7 cols): Clean Hairline Branch Quests */}
+          <section className="lg:col-span-7 space-y-3">
+            <div className="space-y-2">
+              <div className="flex items-baseline justify-between">
+                <h3 className="font-display text-base font-bold text-[#191612] broadsheet-heading">
+                  分歧追查
                 </h3>
+                <span className="text-[11px] font-mono-num text-[#6d6354] tabular-nums tracking-[0.08em]">
+                  {activeBranchQuests.length} 项
+                </span>
               </div>
-              <span className="text-xs font-mono-num font-bold text-[#3d3222] bg-[#f4ead2]/80 px-2 py-0.5 border border-[#786549]">
-                {activeBranchQuests.length} 纸在案
-              </span>
+              <BroadsheetFlourishRule tone="ink-on-paper" compact />
             </div>
 
             {activeBranchQuests.length === 0 ? (
-              <div className="relative z-10 p-5 border border-dashed border-[#6e5a3e] bg-[#f7eed9]/95 text-xs text-[#4f483d] leading-relaxed space-y-2 shadow-[3px_3px_0_rgba(25,23,20,0.16)]">
-                <p className="font-bold text-[#191714]">软木板上尚未钉入分歧追查令。</p>
-                <p>
-                  请先在等距街区搜集纸质资料与目击证词，打开「真相图谱」为任意核心真相锁定裁决——不同的归罪与推理路线，将把你引向截然不同的夜访目标与隐藏对峙。
-                </p>
-              </div>
+              <p className="py-7 text-[13px] text-[#615748] broadsheet-prose border-b border-dashed border-[#bfb198]">
+                在真相图谱中锁定任一核心定论后，此处将列出对应追查目标。
+              </p>
             ) : (
-              <div className="relative z-10 columns-1 sm:columns-2 gap-4 space-y-4">
+              <div className="divide-y divide-dashed divide-[#b8aa90]">
                 {activeBranchQuests.map((q) => {
                   const done = completedBranchKeys.has(q.completeByKey);
                   const canTravel = unlockedMaps.has(q.targetMap);
+                  const isOpen = expandedQuestId === q.id;
                   return (
-                    <article
-                      key={q.id}
-                      className={`break-inside-avoid relative pt-5 pb-3.5 px-3.5 border border-[#6e604b] flex flex-col justify-between gap-2.5 shadow-[3px_4px_0_rgba(25,23,20,0.24)] ${
-                        done ? 'bg-[#ecf3ed]' : 'bg-[#fbf4e4]'
-                      }`}
-                    >
-                      {/* Brass or Crimson Thumbtack Pin */}
-                      <span
-                        className={`absolute -top-2 left-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full border-2 border-[#191714] shadow-sm ${
-                          done ? 'bg-[#2b5941]' : 'bg-[#8c2e26]'
-                        }`}
-                        aria-hidden="true"
-                      />
+                    <article key={q.id} className="editorial-row py-4 px-1.5 space-y-2">
+                      <div className="flex items-center justify-between gap-4">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            playClick(470);
+                            setExpandedQuestId(isOpen ? null : q.id);
+                          }}
+                          title={q.summary}
+                          className="flex-1 min-w-0 text-left space-y-1.5 cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2.5 flex-wrap">
+                            <span
+                              className={`text-[10px] font-mono-num font-bold tracking-[0.12em] ${
+                                done ? 'text-[#234d37]' : 'text-[#8c2e26]'
+                              }`}
+                            >
+                              {done ? '已结' : '进行中'}
+                            </span>
+                            <span className="font-display text-[15.5px] font-bold text-[#191612] broadsheet-heading">
+                              {q.title}
+                            </span>
+                            <span className="text-[10px] text-[#756956] tracking-[0.08em]">
+                              {q.tag}
+                            </span>
+                            {isOpen ? (
+                              <ChevronUp className="w-3 h-3 text-[#6d6354]" />
+                            ) : (
+                              <ChevronDown className="w-3 h-3 text-[#9a8e7a]" />
+                            )}
+                          </div>
+                          <div className="text-xs text-[#3f382e] leading-[1.7] tracking-[0.03em] truncate">
+                            {q.objective}
+                          </div>
+                        </button>
 
-                      <div className="space-y-1.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[10px] font-mono-num font-bold text-[#8c2e26] tracking-wide">
-                            {q.tag}
-                          </span>
-                          <span
-                            className={`px-1.5 py-0.5 text-[10px] font-bold border ${
-                              done
-                                ? 'border-[#2b5941] text-[#2b5941]'
-                                : 'border-[#9a6b1f] text-[#8a5d14]'
-                            }`}
-                          >
-                            {done ? '已结案' : '追查中'}
-                          </span>
-                        </div>
-                        <h4 className="font-display text-sm font-bold text-[#191714] leading-snug">
-                          {q.title}
-                        </h4>
-                        <p className="text-xs text-[#4c473e] leading-relaxed">{q.summary}</p>
-                      </div>
-
-                      <div className="pt-2 border-t border-dashed border-[#b8aa90] flex items-center justify-between gap-2 text-xs">
-                        <span className="text-[#24221d] font-medium leading-snug">
-                          {q.objective}
-                        </span>
                         {!done && canTravel && currentMap !== q.targetMap && (
                           <button
                             type="button"
@@ -536,42 +506,46 @@ export const TasksModal: React.FC<TasksModalProps> = ({
                               onClose();
                               onJumpToMap(q.targetMap);
                             }}
-                            className="px-2.5 py-1 text-[11px] font-bold bg-[#161310] text-[#f3ead8] hover:bg-[#8c2e26] transition-colors cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-1"
+                            className="px-3 py-1.5 text-[11px] font-bold tracking-[0.08em] bg-[#191612] text-[#f5eedc] hover:bg-[#8c2e26] transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1"
                           >
-                            <Compass className="w-3 h-3 text-[#d9b66c]" />
+                            <Compass className="w-3 h-3 text-[#dfb868]" />
                             <span>前往</span>
                           </button>
                         )}
                       </div>
+                      {isOpen && (
+                        <p className="text-xs text-[#4f473a] broadsheet-prose pt-1.5 max-w-[56ch]">
+                          {q.summary}
+                        </p>
+                      )}
                     </article>
                   );
                 })}
               </div>
             )}
-          </div>
+          </section>
 
-          {/* Right (5 cols): Continuous Ruled Fountain-Pen Case Ledger (No Spreadsheet Row Cards) */}
-          <div className="lg:col-span-5 notebook-ruled border-2 border-[#191714] pl-11 pr-5 py-5 shadow-[4px_4px_0_rgba(25,23,20,0.2)] flex flex-col justify-between gap-4 relative">
-            <span
-              className="collage-tape absolute -top-2 right-8 w-14 h-3.5 -rotate-2 pointer-events-none"
-              aria-hidden="true"
-            />
-            <div className="space-y-4">
-              <div className="border-b-2 border-[#191714] pb-2.5">
-                <div className="text-[10px] font-mono-num text-[#8c2e26] font-bold tracking-widest">
-                  CASE LEDGER · 手写案件索引簿
+          {/* Right (5 cols): Dot-Leader Core & Extended Truth Index */}
+          <section className="lg:col-span-5 lg:border-l lg:border-[#191612]/16 lg:pl-8 space-y-5">
+            <div className="space-y-2.5">
+              <div className="space-y-2">
+                <div className="flex items-baseline justify-between">
+                  <h3 className="font-display text-base font-bold text-[#191612] broadsheet-heading">
+                    核心卷宗
+                  </h3>
+                  <span className="text-[11px] font-mono-num text-[#6d6354] tabular-nums tracking-[0.08em]">
+                    {verifiedCoreCount}/{unlockedCoreNodes.length}
+                  </span>
                 </div>
-                <h3 className="font-display italic text-lg font-bold text-[#191714] mt-0.5">
-                  核心与交叉扩展卷宗
-                </h3>
+                <BroadsheetFlourishRule tone="ink-on-paper" compact />
               </div>
 
               {unlockedCoreNodes.length === 0 ? (
-                <p className="text-xs text-[#5d564b] italic leading-[28px]">
-                  尚未触发核心案卷。先在旧院北巷勘查损毁脚踏车，触发后将自动书写建档于此。
+                <p className="py-5 text-xs text-[#655b4c] leading-[1.85] tracking-[0.03em]">
+                  尚未解锁核心卷宗。
                 </p>
               ) : (
-                <ol className="divide-y divide-dashed divide-[#b0a289]">
+                <ol className="divide-y divide-dotted divide-[#bfb198]">
                   {unlockedCoreNodes.map((node) => {
                     const draft = truthDrafts[node.id];
                     const target = node.targets.find((t) => t.id === draft.verifiedTargetId);
@@ -579,21 +553,19 @@ export const TasksModal: React.FC<TasksModalProps> = ({
                     return (
                       <li
                         key={node.id}
-                        className="py-2.5 first:pt-0 flex items-center justify-between gap-3"
+                        className="py-2.5 flex items-baseline justify-between gap-3 text-xs broadsheet-ledger-row"
                       >
-                        <div className="min-w-0">
-                          <div className="text-[10px] font-mono-num font-bold text-[#8c2e26]">
+                        <div className="min-w-0 truncate">
+                          <span className="font-mono-num text-[10px] font-bold text-[#8c2e26] tracking-[0.08em] mr-2">
                             {node.caseCode}
-                          </div>
-                          <div className="text-[13px] font-display font-bold text-[#191714] truncate">
+                          </span>
+                          <span className="font-semibold text-[#191612] tracking-[0.03em]">
                             {node.title}
-                          </div>
+                          </span>
                         </div>
                         <span
-                          className={`px-2 py-0.5 text-[10px] font-bold border shrink-0 ${
-                            isVerified
-                              ? 'border-[#2b5941] text-[#2b5941] bg-[#e6f0e9]/80'
-                              : 'border-[#8c8374] text-[#5c5345] border-dashed'
+                          className={`text-[11px] shrink-0 font-semibold tracking-[0.05em] ${
+                            isVerified ? 'text-[#234d37]' : 'text-[#7c7262]'
                           }`}
                         >
                           {isVerified && target ? target.label : '推演中'}
@@ -603,100 +575,113 @@ export const TasksModal: React.FC<TasksModalProps> = ({
                   })}
                 </ol>
               )}
+            </div>
 
-              {unlockedExpandedNodes.length > 0 && (
-                <div className="pt-2 space-y-1.5 border-t border-[#8c7d66]">
-                  <div className="text-[11px] font-mono-num text-[#8c2e26] font-bold">
-                    交叉派生附卷（{unlockedExpandedNodes.length}）
-                  </div>
-                  <ul className="divide-y divide-dotted divide-[#bfb298]">
-                    {unlockedExpandedNodes.map((node) => {
-                      const draft = truthDrafts[node.id];
-                      const target = node.targets.find((t) => t.id === draft.verifiedTargetId);
-                      const isSub = node.kind === 'sub';
-                      return (
-                        <li
-                          key={node.id}
-                          className="py-2 text-xs flex items-center justify-between gap-2"
-                        >
-                          <div className="truncate">
-                            <span
-                              className={`font-mono-num font-bold mr-1.5 text-[10px] ${
-                                isSub ? 'text-[#8f6319]' : 'text-[#8c2e26]'
-                              }`}
-                            >
-                              [{isSub ? '子真相' : '新增真相'}]
-                            </span>
-                            <span className="font-bold text-[#191714]">{node.title}</span>
-                          </div>
-                          <span className="text-[10px] font-bold text-[#2b5941] shrink-0">
-                            {draft.status === 'verified' && target ? target.label : '待核验'}
-                          </span>
-                        </li>
-                      );
-                    })}
-                  </ul>
+            {unlockedExpandedNodes.length > 0 && (
+              <div className="space-y-2 pt-3 border-t border-[#191612]/22">
+                <div className="flex items-baseline justify-between text-xs font-bold text-[#191612] broadsheet-heading">
+                  <span>衍生附卷</span>
+                  <span className="text-[11px] font-mono-num text-[#6d6354] tabular-nums tracking-[0.08em]">
+                    {unlockedExpandedNodes.length}
+                  </span>
                 </div>
-              )}
-            </div>
-
-            <div className="pt-2.5 border-t border-[#191714]/40 flex items-center justify-between text-[11px] font-mono-num text-[#4f473b]">
-              <span>跨案闭环关联</span>
-              <span className="font-bold text-[#191714]">
-                {consistentLinks} / {visibleLinkCount} 条稳固
-              </span>
-            </div>
-          </div>
+                <ul className="divide-y divide-dotted divide-[#bfb198]">
+                  {unlockedExpandedNodes.map((node) => {
+                    const draft = truthDrafts[node.id];
+                    const target = node.targets.find((t) => t.id === draft.verifiedTargetId);
+                    return (
+                      <li
+                        key={node.id}
+                        className="py-2 text-xs flex items-baseline justify-between gap-3 broadsheet-ledger-row"
+                      >
+                        <span className="truncate text-[#2d2720] tracking-[0.03em]">
+                          <span className="text-[10px] text-[#8c2e26] tracking-[0.08em] mr-2">
+                            {node.kind === 'sub' ? '子真相' : '新增'}
+                          </span>
+                          {node.title}
+                        </span>
+                        <span className="text-[11px] text-[#234d37] shrink-0 tracking-[0.04em]">
+                          {draft.status === 'verified' && target ? target.label : '待验'}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+          </section>
         </div>
 
-        {/* 1948 Fogbell Evening Gazette: Genuine Multi-Column Broadsheet Spread (No Box-in-Box Cards) */}
-        <section className="border-2 border-[#191714] bg-[#efe6d2] p-5 sm:p-6 space-y-4 shadow-[4px_4px_0_rgba(25,23,20,0.16)]">
-          <div className="border-y-2 border-[#191714] py-2 flex flex-wrap items-baseline justify-between gap-2">
-            <div>
-              <div className="text-[10px] font-mono-num tracking-[0.26em] text-[#686257] uppercase">
-                THE FOGBELL EVENING GAZETTE · VOL. 1948 · EXTRA EDITION
-              </div>
-              <h3 className="font-display italic text-xl font-bold text-[#191714]">
-                《雾钟晚报》局势回响与街区震荡
+        {/* Fogbell Evening Gazette — 1948 Double-Column Broadsheet Bulletins */}
+        <section className="pt-5 space-y-3.5">
+          <BroadsheetFlourishRule tone="vermilion-on-paper" label="雾钟晚报 · 1948" compact />
+          <div className="flex items-center justify-between gap-3 pt-0.5">
+            <div className="flex items-center gap-2.5">
+              <LetterpressStampMark
+                label="号外"
+                year="1948"
+                variant="oval"
+                tone="vermilion"
+                size="xs"
+                tiltDeg={-4}
+              />
+              <h3 className="font-display text-base font-bold text-[#191612] tracking-[0.1em] leading-[1.4]">
+                局势简讯
               </h3>
             </div>
-            <div className="text-xs font-mono-num font-bold text-[#8c2e26]">
-              已见报 {worldEchoes.length} 则
-            </div>
+            <span className="text-[11px] font-mono-num text-[#8c2e26] tabular-nums tracking-[0.1em]">
+              {worldEchoes.length} 则
+            </span>
           </div>
 
           {worldEchoes.length === 0 ? (
-            <p className="text-xs text-[#544d42] leading-relaxed italic py-1">
-              今夜雾钟镇报摊尚未印出号外。当你在「真相图谱」中锁定定论、闭环跨案关联或触发不可逆红检定后，街区风向与人物立场的改写将第一时间排印见诸此栏。
+            <p className="text-xs text-[#655b4c] leading-[1.85] tracking-[0.03em]">
+              暂无局势号外。
             </p>
           ) : (
-            <div className="md:columns-2 md:gap-7 broadsheet-columns space-y-4">
-              {worldEchoes.map((echo) => (
-                <article
-                  key={echo.id}
-                  className="break-inside-avoid pb-3 border-b border-dashed border-[#bfb298] space-y-1.5"
-                >
-                  <div className="flex items-baseline justify-between gap-2">
-                    <h4
-                      className={`font-display text-base font-bold leading-snug ${
-                        echo.tone === 'verdigris'
-                          ? 'text-[#234d37]'
-                          : echo.tone === 'crimson'
-                          ? 'text-[#8c2e26]'
-                          : 'text-[#191714]'
-                      }`}
+            <div className="relative grid grid-cols-1 md:grid-cols-2 gap-x-10">
+              <div
+                className="hidden md:block absolute left-1/2 top-0 bottom-0 w-px bg-[#191612]/16"
+                aria-hidden="true"
+              />
+              {worldEchoes.map((echo) => {
+                const isOpen = expandedEchoId === echo.id;
+                return (
+                  <article
+                    key={echo.id}
+                    className="py-3.5 border-b border-dashed border-[#bfb198]"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playClick(460);
+                        setExpandedEchoId(isOpen ? null : echo.id);
+                      }}
+                      className="w-full text-left flex items-baseline justify-between gap-3 cursor-pointer"
                     >
-                      {echo.title}
-                    </h4>
-                    <span className="text-[10px] font-mono-num text-[#686257] shrink-0">
-                      {echo.sourceLabel}
-                    </span>
-                  </div>
-                  <p className="text-xs text-[#3a352d] leading-relaxed first-letter:float-left first-letter:font-display first-letter:font-bold first-letter:text-2xl first-letter:leading-none first-letter:mr-1.5 first-letter:text-[#8c2e26]">
-                    {echo.effectText}
-                  </p>
-                </article>
-              ))}
+                      <h4
+                        className={`font-display text-[14.5px] font-bold leading-[1.48] tracking-[0.045em] ${
+                          echo.tone === 'verdigris'
+                            ? 'text-[#234d37]'
+                            : echo.tone === 'crimson'
+                            ? 'text-[#8c2e26]'
+                            : 'text-[#191612]'
+                        }`}
+                      >
+                        {echo.title}
+                      </h4>
+                      <span className="text-[10px] font-mono-num text-[#6d6354] tracking-[0.08em] shrink-0">
+                        {echo.sourceLabel}
+                      </span>
+                    </button>
+                    {isOpen && (
+                      <p className="text-xs text-[#3f382e] broadsheet-prose mt-2">
+                        {echo.effectText}
+                      </p>
+                    )}
+                  </article>
+                );
+              })}
             </div>
           )}
         </section>
@@ -838,31 +823,33 @@ export const DictionaryModal: React.FC<DictionaryModalProps> = ({
 
   return (
     <ModalShell
-      title="人物卷宗与夜间巡行钟盘"
-      subtitle={`当前时辰：${currentPhaseDef.label}（${currentPhaseDef.rangeLabel}）· 拨动怀表指针静候涉案人物跨区现身`}
-      icon={<CrpgRosterIcon className="w-5 h-5" />}
+      title="人物名录"
+      subtitle={`${currentPhaseDef.label} · ${currentPhaseDef.rangeLabel}`}
+      editionLabel="人物志 · 夜间行踪 · 一九四八"
+      stampLabel="名册"
+      icon={<CrpgRosterIcon className="w-4 h-4" />}
       onClose={onClose}
       maxWidthClass="max-w-5xl"
     >
-      <div className="space-y-6">
-        {/* Engraved Brass Pocket-Watch Horology Dial + Mode Switcher */}
-        <div className="bakelite-console border-2 border-[#191714] p-4 sm:p-5 shadow-[5px_5px_0_rgba(25,23,20,0.28)] space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#c59b45]/25 pb-3">
-            <div className="flex items-center gap-2">
+      <div className="space-y-5">
+        {/* Compact Dark Horology Dial Bar */}
+        <div className="broadsheet-sidebar border border-[#191612] p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#c59b45]/20 pb-2.5">
+            <div className="flex items-center gap-4 text-xs">
               <button
                 type="button"
                 onClick={() => {
                   playClick(520);
                   setTab('schedule');
                 }}
-                className={`px-3.5 py-1.5 text-xs font-bold border transition-all cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 ${
+                className={`pb-1 font-bold border-b-2 transition-colors whitespace-nowrap inline-flex items-center gap-1.5 ${
                   tab === 'schedule'
-                    ? 'bg-[#8c2e26] text-[#f5eedc] border-[#d9b66c]'
-                    : 'bg-[#262019] text-[#cfc5b2] border-[#52483b] hover:border-[#d9b66c] hover:text-[#f5eedc]'
+                    ? 'border-[#dfb868] text-[#f6eedb]'
+                    : 'border-transparent text-[#b8ae99] hover:text-[#f6eedb]'
                 }`}
               >
-                <Clock className="w-3.5 h-3.5 text-[#d9b66c]" />
-                <span>夜间轨迹图 ({SCHEDULED_NPC_META.length})</span>
+                <Clock className="w-3.5 h-3.5 text-[#dfb868]" />
+                <span>夜间行踪 ({SCHEDULED_NPC_META.length})</span>
               </button>
               <button
                 type="button"
@@ -870,39 +857,24 @@ export const DictionaryModal: React.FC<DictionaryModalProps> = ({
                   playClick(520);
                   setTab('dossier');
                 }}
-                className={`px-3.5 py-1.5 text-xs font-bold border transition-all cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 ${
+                className={`pb-1 font-bold border-b-2 transition-colors whitespace-nowrap inline-flex items-center gap-1.5 ${
                   tab === 'dossier'
-                    ? 'bg-[#8c2e26] text-[#f5eedc] border-[#d9b66c]'
-                    : 'bg-[#262019] text-[#cfc5b2] border-[#52483b] hover:border-[#d9b66c] hover:text-[#f5eedc]'
+                    ? 'border-[#dfb868] text-[#f6eedb]'
+                    : 'border-transparent text-[#b8ae99] hover:text-[#f6eedb]'
                 }`}
               >
                 <CrpgRosterIcon className="w-3.5 h-3.5" />
-                <span>已遇人物拍立得 ({entries.length})</span>
+                <span>已遇名录 ({entries.length})</span>
               </button>
             </div>
-            <div className="text-[11px] font-mono-num text-[#d9b66c]">
-              拨动下方黄铜时辰轮盘，蹲守涉案人物现身
-            </div>
+            <span className="text-[11px] text-[#b8ae99]">切换时辰静候人物现身</span>
           </div>
 
-          {/* Semicircular Pocket-Watch Escapement + Interactive Curved Stops */}
-          <div className="flex flex-col sm:flex-row items-center gap-5">
-            {/* Brass Pocket Watch Dial SVG */}
-            <div className="shrink-0 w-36 bg-[#efe4c8] border-2 border-[#c59b45] p-2 shadow-[inset_0_2px_10px_rgba(32,20,8,0.3)]">
+          <div className="flex flex-col sm:flex-row items-center gap-4">
+            <div className="shrink-0 w-32 bg-[#efe4c8] border border-[#c59b45]/75 p-1.5">
               <svg viewBox="0 0 128 70" className="w-full h-auto block select-none" aria-hidden="true">
-                <path
-                  d="M 16 58 A 48 48 0 0 1 112 58"
-                  fill="none"
-                  stroke="#3b3228"
-                  strokeWidth="2"
-                />
-                <path
-                  d="M 22 58 A 42 42 0 0 1 106 58"
-                  fill="none"
-                  stroke="#8c2e26"
-                  strokeWidth="0.9"
-                  strokeDasharray="2 2"
-                />
+                <path d="M 16 58 A 48 48 0 0 1 112 58" fill="none" stroke="#3b3228" strokeWidth="1.8" />
+                <path d="M 22 58 A 42 42 0 0 1 106 58" fill="none" stroke="#8c2e26" strokeWidth="0.9" strokeDasharray="2 2" />
                 {TIME_PHASE_ORDER.map((pid) => {
                   const deg = PHASE_HAND_DEG[pid];
                   const rad = ((deg - 90) * Math.PI) / 180;
@@ -914,90 +886,58 @@ export const DictionaryModal: React.FC<DictionaryModalProps> = ({
                       key={pid}
                       cx={dotX}
                       cy={dotY}
-                      r={active ? 4.2 : 2.6}
+                      r={active ? 4 : 2.4}
                       fill={active ? '#8c2e26' : '#574c3d'}
                       stroke="#efe4c8"
                       strokeWidth="1"
                     />
                   );
                 })}
-                <line
-                  x1="64"
-                  y1="58"
-                  x2={handX}
-                  y2={handY}
-                  stroke="#8c2e26"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                />
-                <circle cx="64" cy="58" r="5" fill="#191714" stroke="#c59b45" strokeWidth="1.5" />
-                <text
-                  x="64"
-                  y="32"
-                  textAnchor="middle"
-                  className="fill-[#191714] text-[8px] font-mono-num font-bold"
-                >
+                <line x1="64" y1="58" x2={handX} y2={handY} stroke="#8c2e26" strokeWidth="2.2" strokeLinecap="round" />
+                <circle cx="64" cy="58" r="4.5" fill="#191714" stroke="#c59b45" strokeWidth="1.3" />
+                <text x="64" y="32" textAnchor="middle" className="fill-[#191714] text-[8px] font-mono-num font-bold">
                   {currentPhaseDef.label}
                 </text>
               </svg>
             </div>
 
-            {/* Connected Horology Rail with Staggered Watch Stops */}
-            <div className="flex-1 w-full relative py-1">
-              <div
-                className="hidden sm:block absolute left-6 right-6 top-1/2 -translate-y-1/2 h-[2px] bg-gradient-to-r from-[#6b5d47] via-[#c59b45] to-[#6b5d47]"
-                aria-hidden="true"
-              />
-              <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 relative z-10">
-                {TIME_PHASE_ORDER.map((pid, idx) => {
-                  const pDef = TIME_PHASES[pid];
-                  const active = pid === timePhase;
-                  return (
-                    <button
-                      key={pid}
-                      type="button"
-                      disabled={active || !onJumpToPhase}
-                      onClick={() => {
-                        if (!active && onJumpToPhase) {
-                          playClick(560);
-                          onJumpToPhase(pid);
-                        }
-                      }}
-                      className={`flex-1 min-w-[120px] px-3 py-2 border text-left transition-all flex items-center gap-2.5 ${
-                        idx % 2 === 1 ? 'sm:translate-y-1' : 'sm:-translate-y-1'
-                      } ${
-                        active
-                          ? 'bg-[#8c2e26] border-[#f3d48a] text-[#faf3e3] shadow-[0_0_16px_rgba(197,155,69,0.32)] cursor-default'
-                          : 'bg-[#231d17] border-[#6b5d47] text-[#d6ccb8] hover:border-[#d9b66c] hover:bg-[#2e261d] cursor-pointer'
-                      }`}
-                    >
-                      <span
-                        className={`w-7 h-7 rounded-full shrink-0 border flex items-center justify-center ${
-                          active
-                            ? 'bg-[#161310]/60 border-[#f3d48a] text-[#f3d48a]'
-                            : 'bg-[#14110d] border-[#8c7959] text-[#c59b45]'
-                        }`}
-                      >
-                        <CrpgPhaseIcon phase={pid} className="w-3.5 h-3.5" />
-                      </span>
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold truncate">{pDef.label}</div>
-                        <div className="text-[10px] font-mono-num opacity-80 truncate">
-                          {pDef.rangeLabel}
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+            <div className="flex-1 w-full grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {TIME_PHASE_ORDER.map((pid) => {
+                const pDef = TIME_PHASES[pid];
+                const active = pid === timePhase;
+                return (
+                  <button
+                    key={pid}
+                    type="button"
+                    disabled={active || !onJumpToPhase}
+                    onClick={() => {
+                      if (!active && onJumpToPhase) {
+                        playClick(560);
+                        onJumpToPhase(pid);
+                      }
+                    }}
+                    className={`px-3 py-2 border text-left transition-colors flex items-center gap-2 ${
+                      active
+                        ? 'bg-[#8c2e26] border-[#e6c478] text-[#faf3e3] cursor-default'
+                        : 'bg-[#231d17] border-[#52483b] text-[#d6ccb8] hover:border-[#d9b66c]'
+                    }`}
+                  >
+                    <CrpgPhaseIcon phase={pid} className="w-3.5 h-3.5 shrink-0 text-[#dfb868]" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold truncate">{pDef.label}</div>
+                      <div className="text-[10px] font-mono-num opacity-75 truncate">{pDef.rangeLabel}</div>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
 
-        {/* TAB 1: Pinned Polaroid Suspect Slips with Undulating Ink Patrol Trails */}
+        {/* TAB 1: Clean Broadsheet Patrol Directory */}
         {tab === 'schedule' && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {SCHEDULED_NPC_META.map((npc, idx) => {
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 divide-y md:divide-y-0">
+            {SCHEDULED_NPC_META.map((npc) => {
               const live = resolveEntityScheduleSlot(
                 npc.entityId,
                 npc.homeMap,
@@ -1013,47 +953,25 @@ export const DictionaryModal: React.FC<DictionaryModalProps> = ({
               return (
                 <article
                   key={npc.entityId}
-                  className={`relative border-2 p-4 pt-5 flex flex-col justify-between gap-3 shadow-[4px_4px_0_rgba(25,23,20,0.2)] ${
-                    live.isVisiting
-                      ? 'border-[#2b5941] bg-[#edf4ee]'
-                      : isHere
-                      ? 'border-[#8c2e26] bg-[#faf4e8]'
-                      : 'border-[#5c5345] bg-[#f4ecda]'
-                  }`}
+                  className="py-4 border-b border-dashed border-[#b8aa90] flex flex-col justify-between gap-2.5"
                 >
-                  {/* Masking tape holding the suspect card onto the desk */}
-                  <span
-                    className={`collage-tape absolute -top-2.5 ${
-                      idx % 2 === 0 ? 'left-8 -rotate-2' : 'right-8 rotate-2'
-                    } w-16 h-4 pointer-events-none`}
-                    aria-hidden="true"
-                  />
-
-                  <div className="flex items-start gap-3.5">
-                    <div className="shrink-0">
-                      <PortraitFrame portrait={portrait} sizeClass="w-14 h-[74px]" />
-                    </div>
+                  <div className="flex items-start gap-3">
+                    <PortraitFrame portrait={portrait} sizeClass="w-12 h-16" />
                     <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <h3 className="font-display text-base font-bold text-[#191714]">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <h3 className="font-display text-base font-bold text-[#191612]">
                           {npc.npcName}
                         </h3>
                         {att && (
                           <span
-                            className="px-1.5 py-0.5 text-[10px] font-bold border shrink-0"
+                            className="text-[10px] font-bold shrink-0"
                             style={{
-                              borderColor:
-                                att.level === 'hostile'
-                                  ? '#8c2e26'
-                                  : att.level === 'allied'
-                                  ? '#2b5941'
-                                  : '#7a705f',
                               color:
                                 att.level === 'hostile'
                                   ? '#8c2e26'
                                   : att.level === 'allied'
-                                  ? '#2b5941'
-                                  : '#4c4438',
+                                  ? '#234d37'
+                                  : '#686051',
                             }}
                           >
                             {att.label}
@@ -1061,26 +979,20 @@ export const DictionaryModal: React.FC<DictionaryModalProps> = ({
                         )}
                       </div>
 
-                      <div className="flex items-center gap-1.5 text-[11px] font-mono-num text-[#8c2e26] font-bold">
-                        <CrpgDistrictIcon mapId={live.activeMap} className="w-3.5 h-3.5 shrink-0" />
+                      <div className="flex items-center gap-1.5 text-[11px] font-mono-num text-[#8c2e26] font-semibold">
+                        <CrpgDistrictIcon mapId={live.activeMap} className="w-3 h-3 shrink-0" />
                         <span>{DISTRICT_SHORT_LABEL[live.activeMap]}</span>
-                        {isHere && <span className="text-[#8c2e26]">· 同街区</span>}
-                        {live.isVisiting && <span className="text-[#2b5941]">· 跨区现身</span>}
-                        {!unlockedMaps.has(live.activeMap) && (
-                          <span className="text-[#686257]">· 尚未解锁</span>
-                        )}
+                        {isHere && <span className="text-[#8c2e26]">· 同区</span>}
+                        {live.isVisiting && <span className="text-[#234d37]">· 跨区</span>}
+                        {!unlockedMaps.has(live.activeMap) && <span className="text-[#6d6354]">· 未解锁</span>}
                       </div>
 
-                      <p className="text-xs text-[#3b352d] leading-relaxed">
-                        {live.statusNote ?? '按雾钟镇夜间节律巡行中'}
-                      </p>
-                      <p className="text-[11px] text-[#756b5c] italic leading-snug">
-                        线报：{npc.scheduleHint}
+                      <p className="text-xs text-[#4f473c] leading-snug" title={npc.scheduleHint}>
+                        {live.statusNote ?? npc.scheduleHint}
                       </p>
                     </div>
                   </div>
 
-                  {/* Continuous Dotted Ink Nocturnal Route Trail */}
                   <NocturnalTrailSvg
                     npcName={npc.npcName}
                     homeMap={npc.homeMap}
@@ -1089,7 +1001,7 @@ export const DictionaryModal: React.FC<DictionaryModalProps> = ({
                   />
 
                   {canTravel && (
-                    <div className="flex justify-end pt-1">
+                    <div className="flex justify-end">
                       <button
                         type="button"
                         onClick={() => {
@@ -1097,10 +1009,10 @@ export const DictionaryModal: React.FC<DictionaryModalProps> = ({
                           onJumpToMap?.(live.activeMap);
                           onClose();
                         }}
-                        className="px-3 py-1.5 text-[11px] font-bold bg-[#161310] text-[#f3ead8] hover:bg-[#8c2e26] transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                        className="px-2.5 py-1 text-[11px] font-bold bg-[#191612] text-[#f3ead8] hover:bg-[#8c2e26] transition-colors inline-flex items-center gap-1"
                       >
-                        <Compass className="w-3.5 h-3.5 text-[#d9b66c]" />
-                        <span>立即前往 {DISTRICT_SHORT_LABEL[live.activeMap]}</span>
+                        <Compass className="w-3 h-3 text-[#dfb868]" />
+                        <span>前往{DISTRICT_SHORT_LABEL[live.activeMap]}</span>
                       </button>
                     </div>
                   )}
@@ -1110,18 +1022,16 @@ export const DictionaryModal: React.FC<DictionaryModalProps> = ({
           </div>
         )}
 
-        {/* TAB 2: Tilted Suspect Polaroid Cards & Typewriter Margin Notes */}
+        {/* TAB 2: Clean Editorial Encountered Roster */}
         {tab === 'dossier' &&
           (entries.length === 0 ? (
-            <div className="py-12 px-6 text-center border-2 border-dashed border-[#a59b89] bg-[#efe6d2] text-sm text-[#5d564b]">
-              尚未收录任何人物证词。请在等距街区走近涉案人物展开对话。
-            </div>
+            <p className="py-12 text-center text-sm text-[#5c5345]">尚未收录任何人物证词。</p>
           ) : (
-            <div className="columns-1 sm:columns-2 lg:columns-3 gap-5 space-y-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 divide-y md:divide-y-0">
               {entries.map(([name, recent], idx) => {
                 const meta = FOUNTAIN_NPC_META[name] || {
-                  intro: '雾钟镇相关涉案人员。',
-                  past: '尚待进一步核查。',
+                  intro: '雾钟镇涉案人员。',
+                  past: '尚待核查。',
                   monogram: name.slice(0, 1),
                 };
                 const portrait = resolveSpeakerPortrait(undefined, name, name);
@@ -1129,39 +1039,24 @@ export const DictionaryModal: React.FC<DictionaryModalProps> = ({
                 return (
                   <article
                     key={name}
-                    className="break-inside-avoid relative border-2 border-[#191714] bg-[#f8f1e1] p-4 pt-5 shadow-[4px_4px_0_rgba(25,23,20,0.2)] space-y-3"
+                    className="py-3.5 border-b border-dashed border-[#b8aa90] flex items-start gap-3"
                   >
-                    <span
-                      className="collage-tape absolute -top-2 left-1/2 -translate-x-1/2 w-16 h-3.5 pointer-events-none"
-                      aria-hidden="true"
-                    />
-                    <div className="flex items-center gap-3 border-b border-[#191714]/25 pb-3">
-                      <PortraitFrame portrait={portrait} sizeClass="w-12 h-16" />
-                      <div className="min-w-0">
-                        <div className="text-[10px] font-mono-num text-[#8c2e26] font-bold">
-                          RECORD #{String(idx + 1).padStart(2, '0')}
-                        </div>
-                        <h3 className="font-display text-base font-bold text-[#191714] truncate">
+                    <PortraitFrame portrait={portrait} sizeClass="w-11 h-14" />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <h3 className="font-display text-[15px] font-bold text-[#191612] truncate">
                           {name}
                         </h3>
+                        <span className="text-[10px] font-mono-num text-[#8c2e26] tabular-nums shrink-0">
+                          {String(idx + 1).padStart(2, '0')}
+                        </span>
                       </div>
-                    </div>
-
-                    <div className="space-y-2 text-xs leading-relaxed">
-                      <p className="text-[#3b352d]">
-                        <strong className="text-[#191714]">档案简介：</strong>
+                      <p className="text-xs text-[#4a4236] leading-snug" title={meta.past}>
                         {meta.intro}
                       </p>
-                      <p className="text-[#544d42]">
-                        <strong className="text-[#191714]">旧事背景：</strong>
-                        {meta.past}
-                      </p>
-                      <blockquote className="pt-2 border-t border-dashed border-[#c2b59e] text-[#6d221c] italic">
-                        <span className="not-italic font-mono-num text-[10px] font-bold block text-[#8c2e26] mb-0.5">
-                          最近交锋摘录
-                        </span>
+                      <p className="text-[11px] text-[#6d221c] italic truncate" title={recent}>
                         “{recent}”
-                      </blockquote>
+                      </p>
                     </div>
                   </article>
                 );
@@ -1250,6 +1145,10 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
 }) => {
   const [tab, setTab] = useState<'traits' | 'gear' | 'factions'>('traits');
   const [selectedSlot, setSelectedSlot] = useState<GearSlotId>('coat');
+  const [expandedTrait, setExpandedTrait] = useState<TraitId | null>(null);
+  const [expandedSkill, setExpandedSkill] = useState<string | null>(null);
+  const [expandedFaction, setExpandedFaction] = useState<string | null>(null);
+
   const { effective, gearBonus, thoughtBonus, activeTags } = computeEffectiveTraits(
     traits,
     equippedGear,
@@ -1268,33 +1167,23 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
 
   return (
     <ModalShell
-      title="调查员角色卡 · 裁缝假人与特质罗盘"
-      subtitle={`特质构筑 · 纸娃娃换装 · 思维信条 · 四方阵营天平（持有 ${coins} 金币 · 特质点 ${traitPoints}）`}
-      icon={<CrpgCharacterIcon className="w-5 h-5" />}
+      title="调查员"
+      subtitle={`金币 ${coins} · 特质点 ${traitPoints}`}
+      editionLabel="雾钟档案局 · 调查员录 · 一九四八"
+      stampLabel="探印"
+      icon={<CrpgCharacterIcon className="w-4 h-4" />}
       onClose={onClose}
       maxWidthClass="max-w-5xl"
     >
-      <div className="space-y-5">
-        {/* Top Segmented Atelier Tabs + Ink Telemetry */}
-        <div className="flex items-center justify-between gap-3 flex-wrap border-b-2 border-[#191714]/70 pb-3">
-          <div className="flex items-center gap-1.5 flex-wrap">
+      <div className="space-y-6">
+        {/* Flat Broadsheet Underline Tabs */}
+        <div className="flex items-center justify-between gap-4 border-b border-[#191612]/28">
+          <nav aria-label="角色分页" className="flex items-center gap-7">
             {(
               [
-                {
-                  id: 'traits',
-                  label: '特质罗盘与思维殿堂',
-                  icon: <CrpgTraitIcon trait="doubt" className="w-3.5 h-3.5" />,
-                },
-                {
-                  id: 'gear',
-                  label: `随身装备与行囊 (${ownedGearIds.length})`,
-                  icon: <CrpgSatchelIcon className="w-3.5 h-3.5" />,
-                },
-                {
-                  id: 'factions',
-                  label: '四方阵营天平',
-                  icon: <Shield className="w-3.5 h-3.5" />,
-                },
+                { id: 'traits', label: '属性' },
+                { id: 'gear', label: `行囊 ${ownedGearIds.length}` },
+                { id: 'factions', label: '阵营' },
               ] as const
             ).map((t) => (
               <button
@@ -1304,44 +1193,40 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
                   playClick(520);
                   setTab(t.id);
                 }}
-                className={`px-3.5 py-2 text-xs font-bold border-2 transition-all cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 ${
+                className={`pb-3 text-xs font-bold tracking-[0.12em] border-b-2 transition-colors whitespace-nowrap ${
                   tab === t.id
-                    ? 'bg-[#161310] text-[#f3ead8] border-[#191714] shadow-[2px_2px_0_#8c2e26]'
-                    : 'bg-[#f3ead8] text-[#433d35] border-[#8c8374] hover:border-[#191714] hover:bg-[#e5dac2]'
+                    ? 'border-[#8c2e26] text-[#191612]'
+                    : 'border-transparent text-[#655b4c] hover:text-[#191612]'
                 }`}
               >
-                {t.icon}
-                <span>{t.label}</span>
+                {t.label}
               </button>
             ))}
-          </div>
+          </nav>
 
-          <div className="flex items-center gap-3 text-xs font-mono-num">
-            <span className="font-bold text-[#8c2e26] inline-flex items-center gap-1">
-              <CrpgCoinIcon className="w-4 h-4 text-[#9a6b1f]" />
-              <span>{coins} 金币</span>
+          <div className="pb-2.5 flex items-center gap-5 text-xs font-mono-num tabular-nums tracking-[0.05em]">
+            <span className="font-bold text-[#8c2e26] inline-flex items-center gap-1.5">
+              <CrpgCoinIcon className="w-3.5 h-3.5 text-[#9a6b1f]" />
+              <span>{coins}</span>
             </span>
-            <span className="text-[#7a7163]" aria-hidden="true">
-              /
-            </span>
-            <span className="font-bold text-[#191714]">特质点 {traitPoints}</span>
+            <span className="font-bold text-[#191612]">点数 {traitPoints}</span>
           </div>
         </div>
 
-        {/* TABS 1 & 2: Split Interactive Mannequin Paper-Doll + Right Workspace */}
+        {/* TABS 1 & 2: Left Tailor Mannequin + Right Minimal Instrument Panel */}
         {(tab === 'traits' || tab === 'gear') && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            {/* Left (5 cols): Tailor Mannequin Paper-Doll with Clickable Equipment Pins */}
-            <aside className="lg:col-span-5 border-2 border-[#191714] bg-[#161310] shadow-[5px_5px_0_rgba(25,23,20,0.28)] overflow-hidden">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
+            {/* Left (5 cols): Clean Woodcut Mannequin Paper-Doll */}
+            <aside className="lg:col-span-5 border border-[#191612]/40 bg-[#14110e] overflow-hidden">
               <div className="relative aspect-[3/4] w-full bg-[#120f0c] overflow-hidden">
                 <img
                   src={menuMannequinUrl}
-                  alt="1940 年代裁缝假人，披挂侦探风衣、怀表、证件与勘查皮包"
+                  alt="裁缝假人"
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover object-center opacity-90"
                 />
                 <div
-                  className="absolute inset-0 bg-gradient-to-t from-[#120f0c] via-[#120f0c]/25 to-[#120f0c]/35"
+                  className="absolute inset-0 bg-gradient-to-t from-[#120f0c] via-transparent to-[#120f0c]/20"
                   aria-hidden="true"
                 />
 
@@ -1359,84 +1244,78 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
                         setSelectedSlot(slotId);
                         setTab('gear');
                       }}
-                      className={`absolute ${pin.posClass} max-w-[46%] text-left px-2.5 py-1.5 border transition-all cursor-pointer ${
+                      className={`absolute ${pin.posClass} max-w-[46%] text-left px-2.5 py-1.5 border transition-colors ${
                         isFocused
-                          ? 'bg-[#8c2e26]/95 border-[#f3d48a] text-[#faf3e3] shadow-[0_0_14px_rgba(217,182,108,0.45)]'
-                          : 'bg-[#161310]/85 border-[#c59b45]/65 text-[#f1e7d2] hover:border-[#f3d48a] hover:bg-[#241e18]/95'
+                          ? 'bg-[#8c2e26]/95 border-[#f3d48a] text-[#faf3e3]'
+                          : 'bg-[#161310]/85 border-[#c59b45]/55 text-[#f1e7d2] hover:border-[#f3d48a]'
                       }`}
                     >
-                      <div className="text-[9px] font-mono-num tracking-wider text-[#d9b66c] uppercase">
+                      <div className="text-[9px] font-mono-num text-[#dfb868] broadsheet-kicker">
                         {pin.short}
                       </div>
-                      <div className="text-[11px] font-bold truncate leading-tight mt-0.5">
+                      <div className="text-[11px] font-semibold truncate mt-0.5 tracking-[0.04em] leading-[1.45]">
                         {eqItem ? eqItem.name : '未穿戴'}
                       </div>
                     </button>
                   );
                 })}
 
-                <div className="absolute inset-x-0 bottom-0 p-3.5 bg-gradient-to-t from-[#120f0c] via-[#120f0c]/92 to-transparent">
-                  <div className="flex items-end gap-3">
-                    <PortraitFrame portrait={PROTAGONIST_PORTRAIT} sizeClass="w-12 h-16" darkFrame />
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <h3 className="font-display italic text-base font-bold text-[#f5eedc] truncate">
-                        无名调查员 · 雾钟持卷人
-                      </h3>
-                      <div className="text-[11px] font-mono-num text-[#d9b66c] truncate">
-                        {activeTags.length > 0
-                          ? `生效标签：${activeTags.join(' · ')}`
-                          : '点击假人槽位穿戴夜间装束'}
-                      </div>
-                      <div className="text-[10px] text-[#b8ae99]">
-                        点击人台上的黄铜槽位，即可随时更换对应随身装备
-                      </div>
+                <div className="absolute inset-x-0 bottom-0 p-4 bg-gradient-to-t from-[#120f0c] via-[#120f0c]/88 to-transparent flex items-end gap-3.5">
+                  <PortraitFrame portrait={PROTAGONIST_PORTRAIT} sizeClass="w-11 h-14" darkFrame />
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <h3 className="font-display text-base font-bold text-[#f5eedc] tracking-[0.12em] leading-[1.35] truncate">
+                      无名调查员
+                    </h3>
+                    <div className="text-[11px] font-mono-num text-[#dfb868] tracking-[0.06em] leading-[1.6] truncate">
+                      {activeTags.length > 0 ? activeTags.join(' · ') : '暂无标签'}
                     </div>
                   </div>
                 </div>
               </div>
             </aside>
 
-            {/* Right (7 cols): Trait Compass + Tilted Doctrine Slips + Ruled Notebook Skills */}
-            <div className="lg:col-span-7 space-y-5">
+            {/* Right (7 cols): Broadsheet Instrument Panel with Hairline Divider */}
+            <div className="lg:col-span-7 lg:border-l lg:border-[#191612]/16 lg:pl-7 space-y-6">
               {tab === 'traits' ? (
                 <>
-                  {/* Trait Compass + Ink-Rule Calibration Gauges (No Box-Row Table) */}
-                  <div className="border-2 border-[#191714]/85 bg-[#f4ecda] p-4 grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-                    <div className="md:col-span-5 flex flex-col items-center justify-center border-b md:border-b-0 md:border-r border-dashed border-[#a69880] pb-3 md:pb-0 md:pr-3">
-                      <div className="text-[10px] font-mono-num tracking-widest text-[#8c2e26] font-bold mb-1">
-                        TRAIT COMPASS · 四维罗盘
-                      </div>
+                  {/* Trait Compass + 4 Minimal Gauges (Hover/Click for description) */}
+                  <section className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center pb-6 border-b border-[#191612]/22">
+                    <div className="md:col-span-5 flex flex-col items-center justify-center">
                       <TraitCompassSvg base={traits} effective={effective} />
-                      <div className="text-[10px] text-[#686257] mt-1 font-mono-num">
-                        虚线基础值 · 朱红线含装备与信条
-                      </div>
                     </div>
 
-                    <div className="md:col-span-7 divide-y divide-dashed divide-[#c2b59e]">
+                    <div className="md:col-span-7 divide-y divide-dotted divide-[#bfb198]">
                       {(Object.keys(TRAITS) as TraitId[]).map((tid) => {
                         const def = TRAITS[tid];
                         const baseVal = traits[tid];
                         const bonus = gearBonus[tid] + thoughtBonus[tid];
                         const total = effective[tid];
+                        const isOpen = expandedTrait === tid;
                         return (
-                          <div key={tid} className="py-2 first:pt-0 last:pb-0 space-y-1">
+                          <div key={tid} className="py-2.5 first:pt-0 last:pb-0 space-y-1.5">
                             <div className="flex items-center justify-between gap-2">
-                              <div className="inline-flex items-center gap-1.5 min-w-0">
+                              <button
+                                type="button"
+                                onClick={() => setExpandedTrait(isOpen ? null : tid)}
+                                title={def.desc}
+                                className="inline-flex items-center gap-2 min-w-0 cursor-pointer"
+                              >
                                 <span style={{ color: def.color }}>
-                                  <CrpgTraitIcon trait={tid} className="w-4 h-4 shrink-0" />
+                                  <CrpgTraitIcon trait={tid} className="w-3.5 h-3.5 shrink-0" />
                                 </span>
-                                <span className="text-xs font-bold" style={{ color: def.color }}>
+                                <span
+                                  className="text-xs font-bold tracking-[0.1em] leading-[1.45]"
+                                  style={{ color: def.color }}
+                                >
                                   {def.name}
                                 </span>
-                                <span className="text-[10px] font-mono-num text-[#787063] hidden sm:inline">
-                                  {def.en}
-                                </span>
-                              </div>
-                              <div className="flex items-center gap-2 shrink-0">
-                                <span className="font-mono-num text-xs font-bold text-[#191714]">
+                              </button>
+
+                              <div className="flex items-center gap-2.5 shrink-0">
+                                <span className="font-mono-num text-xs font-bold text-[#191612] tabular-nums tracking-[0.04em]">
                                   {total}
                                   {bonus > 0 && (
-                                    <span className="text-[11px] text-[#2b5941] ml-1">
+                                    <span className="text-[11px] text-[#234d37] ml-1">
                                       ({baseVal}+{bonus})
                                     </span>
                                   )}
@@ -1445,106 +1324,70 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
                                   type="button"
                                   disabled={traitPoints <= 0 || baseVal >= 6}
                                   onClick={() => onUpgradeTrait(tid)}
-                                  className="p-1 bg-[#161310] text-[#f3ead8] hover:bg-[#8c2e26] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                                  title={`提升基础${def.name}`}
-                                  aria-label={`提升基础${def.name}`}
+                                  className="w-5 h-5 flex items-center justify-center bg-[#191612] text-[#f3ead8] hover:bg-[#8c2e26] disabled:opacity-30 disabled:cursor-not-allowed"
+                                  title={`提升${def.name}`}
+                                  aria-label={`提升${def.name}`}
                                 >
                                   <Plus className="w-3 h-3" />
                                 </button>
                               </div>
                             </div>
-                            {/* Ink-notch gauge */}
                             <div className="flex items-center gap-1">
                               {[1, 2, 3, 4, 5, 6, 7, 8].map((pip) => (
                                 <span
                                   key={pip}
-                                  className={`h-1.5 flex-1 ${
+                                  className={`h-1 flex-1 ${
                                     pip <= baseVal
-                                      ? 'bg-[#191714]'
+                                      ? 'bg-[#191612]'
                                       : pip <= total
                                       ? 'bg-[#8c2e26]'
-                                      : 'bg-[#d5cab4]'
+                                      : 'bg-[#d0c4ad]'
                                   }`}
                                 />
                               ))}
                             </div>
-                            <p className="text-[11px] text-[#575045] leading-snug">{def.desc}</p>
+                            {isOpen && (
+                              <p className="text-[11px] text-[#4f473a] broadsheet-prose pt-1">
+                                {def.desc}
+                              </p>
+                            )}
                           </div>
                         );
                       })}
                     </div>
-                  </div>
+                  </section>
 
-                  {/* Thought Cabinet: Tilted Wax-Pinned Doctrine Slips */}
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between gap-2 border-b border-[#8c7d66] pb-1.5">
-                      <span className="font-display text-sm font-bold text-[#191714]">
-                        思维殿堂 · 蜡封信条残页（已内化 {activeThoughts.length}/2）
-                      </span>
-                      <span className="text-[10px] font-mono-num text-[#686257]">
-                        点击残页启用或卸下
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                      {THOUGHT_DOCTRINES.map((th) => {
-                        const isActive = activeThoughts.includes(th.id);
-                        const bonusText = (Object.entries(th.bonuses) as [TraitId, number][])
-                          .map(([k, v]) => `${TRAITS[k].name} +${v}`)
-                          .join(' · ');
-                        return (
-                          <button
-                            key={th.id}
-                            type="button"
-                            onClick={() => onToggleThought(th.id)}
-                            className={`relative text-left p-3.5 pt-4 border transition-all cursor-pointer space-y-1 ${
-                              isActive
-                                ? 'bg-[#1a1612] text-[#f5eedc] border-[#8c2e26] shadow-[3px_3px_0_#8c2e26]'
-                                : 'bg-[#fbf4e3] text-[#191714] border-[#8c8374] hover:border-[#191714] shadow-[2px_2px_0_rgba(25,23,20,0.14)]'
-                            }`}
-                          >
-                            <span
-                              className={`absolute -top-1.5 left-4 w-3 h-3 rounded-full border border-[#191714] ${
-                                isActive ? 'bg-[#8c2e26]' : 'bg-[#c59b45]'
-                              }`}
-                              aria-hidden="true"
-                            />
-                            <div className="flex items-center justify-between gap-2 text-xs">
-                              <span className="font-display font-bold">{th.name}</span>
-                              <span
-                                className={`font-mono-num text-[10px] font-bold ${
-                                  isActive ? 'text-[#e5c176]' : 'text-[#2b5941]'
-                                }`}
-                              >
-                                {bonusText}
-                              </span>
-                            </div>
-                            <p
-                              className={`text-[11px] leading-snug italic ${
-                                isActive ? 'text-[#cfc5b2]' : 'text-[#5c5345]'
-                              }`}
-                            >
-                              “{th.motto}”
-                            </p>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* 8 Derived Skills: Continuous Ruled Investigator Notebook Spread (ZERO 4x2 Box Grid!) */}
-                  <div className="notebook-ruled border-2 border-[#191714] pl-11 pr-5 py-4 space-y-3 shadow-[3px_3px_0_rgba(25,23,20,0.16)]">
-                    <div className="flex items-center justify-between border-b border-[#191714]/45 pb-1.5">
-                      <span className="font-display italic text-sm font-bold text-[#191714]">
-                        手抄八项衍生探案本领
-                      </span>
-                      <span className="text-[10px] font-mono-num text-[#8c2e26] font-bold">
-                        随特质与装备实时浮动
-                      </span>
+                  {/* 8 Derived Skills: Double-Column Broadsheet Dot-Leader Directory */}
+                  <section className="space-y-3.5 pb-6 border-b border-[#191612]/22">
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <h4 className="font-display text-sm font-bold text-[#191612] broadsheet-heading">
+                            衍生本领
+                          </h4>
+                          <LetterpressStampMark
+                            label="探录"
+                            year="1948"
+                            variant="square"
+                            tone="vermilion"
+                            size="xs"
+                            tiltDeg={-5}
+                          />
+                        </div>
+                        <span className="text-[10px] text-[#756956] tracking-[0.08em]">
+                          点击本领看用途
+                        </span>
+                      </div>
+                      <BroadsheetFlourishRule tone="ink-on-paper" compact />
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
+                    <div className="relative grid grid-cols-1 sm:grid-cols-2 gap-x-9 gap-y-4">
+                      <div
+                        className="hidden sm:block absolute left-1/2 top-0 bottom-0 w-px bg-[#191612]/14"
+                        aria-hidden="true"
+                      />
                       {[leftTraits, rightTraits].map((colTraits, colIdx) => (
-                        <div key={colIdx} className="space-y-3">
+                        <div key={colIdx} className="space-y-4">
                           {colTraits.map((tid) => {
                             const pDef = TRAITS[tid];
                             const rating = effective[tid];
@@ -1552,281 +1395,259 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
                             return (
                               <div key={tid} className="space-y-1.5">
                                 <div
-                                  className="text-[10px] font-mono-num font-bold tracking-wider uppercase border-b border-dotted border-[#8c7d66] pb-0.5 flex items-center justify-between"
+                                  className="text-[10px] font-bold broadsheet-kicker pb-1 border-b border-[#191612]/14"
                                   style={{ color: pDef.color }}
                                 >
-                                  <span>{pDef.name}系 · {pDef.en}</span>
-                                  <span>基础加成 +{rating}</span>
+                                  {pDef.name}
                                 </div>
-                                {groupSkills.map((sk) => (
-                                  <div key={sk.id} title={sk.desc} className="space-y-0.5">
-                                    <div className="flex items-baseline gap-1.5 text-xs">
-                                      <span className="font-bold text-[#191714] shrink-0">
-                                        {sk.name}
-                                      </span>
-                                      <span
-                                        className="flex-1 border-b border-dotted border-[#9e917b] -translate-y-1"
-                                        aria-hidden="true"
-                                      />
-                                      <span
-                                        className="font-mono-num font-bold shrink-0"
-                                        style={{ color: pDef.color }}
+                                {groupSkills.map((sk) => {
+                                  const skOpen = expandedSkill === sk.id;
+                                  return (
+                                    <div key={sk.id}>
+                                      <button
+                                        type="button"
+                                        title={sk.desc}
+                                        onClick={() => setExpandedSkill(skOpen ? null : sk.id)}
+                                        className="w-full flex items-baseline gap-2 text-xs py-1 tracking-[0.045em] leading-[1.6] hover:text-[#8c2e26] transition-colors cursor-pointer"
                                       >
-                                        +{rating}
-                                      </span>
+                                        <span className="font-semibold text-[#191612] shrink-0">
+                                          {sk.name}
+                                        </span>
+                                        <span
+                                          className="flex-1 border-b border-dotted border-[#a69880] -translate-y-1"
+                                          aria-hidden="true"
+                                        />
+                                        <span
+                                          className="font-mono-num font-bold shrink-0 tabular-nums tracking-[0.03em]"
+                                          style={{ color: pDef.color }}
+                                        >
+                                          +{rating}
+                                        </span>
+                                      </button>
+                                      {skOpen && (
+                                        <p className="text-[11px] text-[#544c3f] leading-[1.82] tracking-[0.03em] pt-0.5 pb-2">
+                                          {sk.desc}
+                                        </p>
+                                      )}
                                     </div>
-                                    <p className="text-[10px] text-[#5e564a] leading-snug">
-                                      {sk.desc}
-                                    </p>
-                                  </div>
-                                ))}
+                                  );
+                                })}
                               </div>
                             );
                           })}
                         </div>
                       ))}
                     </div>
-                  </div>
+                  </section>
+
+                  {/* Thought Cabinet: Minimal Bookmark Strips */}
+                  <section className="space-y-3">
+                    <div className="flex items-baseline justify-between pb-1.5 border-b border-[#191612]/35">
+                      <h4 className="font-display text-sm font-bold text-[#191612] broadsheet-heading">
+                        思维信条
+                      </h4>
+                      <span className="text-[11px] font-mono-num text-[#6d6354] tabular-nums tracking-[0.08em]">
+                        {activeThoughts.length}/2
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {THOUGHT_DOCTRINES.map((th) => {
+                        const isActive = activeThoughts.includes(th.id);
+                        const bonusText = (Object.entries(th.bonuses) as [TraitId, number][])
+                          .map(([k, v]) => `${TRAITS[k].name}+${v}`)
+                          .join(' · ');
+                        return (
+                          <button
+                            key={th.id}
+                            type="button"
+                            title={th.motto}
+                            onClick={() => onToggleThought(th.id)}
+                            className={`text-left px-3.5 py-2.5 border transition-colors ${
+                              isActive
+                                ? 'bg-[#191612] text-[#f6eedb] border-[#8c2e26]'
+                                : 'bg-[#f4ebd8] text-[#191612] border-[#191612]/25 hover:border-[#191612]/65'
+                            }`}
+                          >
+                            <div className="flex items-baseline justify-between gap-2 text-xs">
+                              <span className="font-display font-bold tracking-[0.055em] leading-[1.45] truncate">
+                                {th.name}
+                              </span>
+                              <span
+                                className={`font-mono-num text-[10px] font-bold tracking-[0.04em] shrink-0 ${
+                                  isActive ? 'text-[#e5c176]' : 'text-[#234d37]'
+                                }`}
+                              >
+                                {bonusText}
+                              </span>
+                            </div>
+                            {isActive && (
+                              <p className="text-[11px] text-[#d2c8b4] italic mt-1.5 leading-[1.78] tracking-[0.03em]">
+                                “{th.motto}”
+                              </p>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
                 </>
               ) : (
-                <>
-                  {/* Gear Tab: Hanging Brass Tailor Baggage Tags + Stitched Cloth Swatches */}
-                  <div className="space-y-4">
-                    {/* Hanging Brass Wardrobe Rail */}
-                    <div className="relative pt-2">
-                      <div
-                        className="absolute left-3 right-3 top-2 h-0.5 bg-[#8c723f]"
-                        aria-hidden="true"
-                      />
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2">
-                        {(Object.keys(GEAR_SLOTS) as GearSlotId[]).map((slotId) => {
-                          const active = selectedSlot === slotId;
-                          const eq = equippedGear[slotId] ? GEAR_MAP[equippedGear[slotId]!] : null;
-                          return (
+                /* Gear Tab: Flat Slot Strip + Ledger Candidate Rows */
+                <div className="space-y-5">
+                  <div className="flex items-center gap-6 border-b border-[#191612]/22 overflow-x-auto">
+                    {(Object.keys(GEAR_SLOTS) as GearSlotId[]).map((slotId) => {
+                      const active = selectedSlot === slotId;
+                      return (
+                        <button
+                          key={slotId}
+                          type="button"
+                          onClick={() => {
+                            playClick(500);
+                            setSelectedSlot(slotId);
+                          }}
+                          className={`pb-2.5 text-xs font-bold tracking-[0.1em] border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                            active
+                              ? 'border-[#8c2e26] text-[#191612]'
+                              : 'border-transparent text-[#6a6050] hover:text-[#191612]'
+                          }`}
+                        >
+                          {GEAR_SLOTS[slotId].label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="space-y-3.5">
+                    <div className="flex items-baseline justify-between gap-3 pb-2.5 border-b border-dashed border-[#b8aa90]">
+                      <div className="space-y-0.5">
+                        <h4 className="font-display text-lg font-bold text-[#191612] broadsheet-heading">
+                          {selectedEquipped ? selectedEquipped.name : '未穿戴'}
+                        </h4>
+                        <span className="text-[11px] text-[#6d6354] tracking-[0.03em] leading-[1.6]">
+                          {selectedSlotMeta.hint}
+                        </span>
+                      </div>
+                      {selectedEquipped && (
+                        <span className="text-xs font-mono-num font-bold text-[#234d37] tracking-[0.04em] shrink-0">
+                          {(Object.entries(selectedEquipped.bonuses) as [TraitId, number][])
+                            .map(([k, v]) => `${TRAITS[k].name}+${v}`)
+                            .join(' · ')}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="divide-y divide-dashed divide-[#bfb198]">
+                      {selectedCandidates.map((item) => {
+                        const isWorn = item.id === selectedEquippedId;
+                        return (
+                          <div
+                            key={item.id}
+                            title={item.desc}
+                            className="py-3 flex items-center justify-between gap-3 broadsheet-ledger-row"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-baseline gap-2.5 flex-wrap">
+                                <span className="text-sm font-bold text-[#191612] tracking-[0.04em]">
+                                  {item.name}
+                                </span>
+                                <span className="text-[11px] font-mono-num text-[#234d37] tracking-[0.04em]">
+                                  {(Object.entries(item.bonuses) as [TraitId, number][])
+                                    .map(([k, v]) => `${TRAITS[k].name}+${v}`)
+                                    .join(' · ')}
+                                </span>
+                                {item.tag && (
+                                  <span className="text-[10px] text-[#8c2e26] tracking-[0.06em]">
+                                    「{item.tag}」
+                                  </span>
+                                )}
+                              </div>
+                            </div>
                             <button
-                              key={slotId}
                               type="button"
-                              onClick={() => {
-                                playClick(500);
-                                setSelectedSlot(slotId);
-                              }}
-                              className={`relative px-3 py-2.5 text-left border-2 transition-all cursor-pointer ${
-                                active
-                                  ? 'bg-[#8c2e26] text-[#faf3e3] border-[#191714] shadow-[3px_3px_0_#191714]'
-                                  : 'bg-[#f4ead2] text-[#191714] border-[#6e604b] hover:border-[#191714]'
+                              onClick={() => onEquipGear(selectedSlot, isWorn ? null : item.id)}
+                              className={`px-3.5 py-1 text-xs font-bold tracking-[0.08em] shrink-0 transition-colors ${
+                                isWorn
+                                  ? 'bg-[#8c2e26] text-[#faf3e3] hover:bg-[#a6372e]'
+                                  : 'bg-[#191612] text-[#f3ead8] hover:bg-[#8c2e26]'
                               }`}
                             >
-                              <span
-                                className="absolute -top-2 left-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-[#c59b45] border border-[#191714]"
-                                aria-hidden="true"
-                              />
-                              <div
-                                className={`text-[10px] font-mono-num ${
-                                  active ? 'text-[#f3d48a]' : 'text-[#8c2e26] font-bold'
-                                }`}
-                              >
-                                {GEAR_SLOTS[slotId].label}
-                              </div>
-                              <div className="text-xs font-bold truncate mt-0.5">
-                                {eq ? eq.name : '空槽位'}
-                              </div>
+                              {isWorn ? '卸下' : '穿戴'}
                             </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    {/* Active Slot Showcase & Candidate Tailor Swatches */}
-                    <div className="border-2 border-[#191714] bg-[#f4ecda] p-4 space-y-4 shadow-[3px_3px_0_rgba(25,23,20,0.18)]">
-                      <div className="flex items-start justify-between gap-3 flex-wrap border-b border-dashed border-[#a69880] pb-3">
-                        <div>
-                          <div className="text-[10px] font-mono-num text-[#8c2e26] font-bold">
-                            TAILOR INSPECTION · {selectedSlotMeta.label}
                           </div>
-                          <h4 className="font-display text-lg font-bold text-[#191714]">
-                            {selectedEquipped ? selectedEquipped.name : '尚未穿戴任何装备'}
-                          </h4>
-                          <p className="text-xs text-[#544d42] mt-0.5">{selectedSlotMeta.hint}</p>
-                        </div>
-                        {selectedEquipped && (
-                          <div className="text-right font-mono-num">
-                            <div className="text-xs font-bold text-[#2b5941]">
-                              {(Object.entries(selectedEquipped.bonuses) as [TraitId, number][])
-                                .map(([k, v]) => `${TRAITS[k].name} +${v}`)
-                                .join(' · ')}
-                            </div>
-                            {selectedEquipped.tag && (
-                              <div className="text-[11px] text-[#8c2e26] font-bold mt-0.5">
-                                对话标签「{selectedEquipped.tag}」
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-
-                      {selectedEquipped && (
-                        <p className="text-xs text-[#3f3a32] italic leading-relaxed">
-                          “{selectedEquipped.desc}”
-                        </p>
-                      )}
-
-                      <div className="space-y-2.5">
-                        <div className="text-xs font-bold text-[#191714] flex items-center gap-1.5">
-                          <Briefcase className="w-3.5 h-3.5 text-[#8c2e26]" />
-                          <span>备选布样与随身物（{selectedCandidates.length} 件）</span>
-                        </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          {selectedCandidates.map((item) => {
-                            const isWorn = item.id === selectedEquippedId;
-                            return (
-                              <div
-                                key={item.id}
-                                className={`p-3 border-2 border-dashed flex flex-col justify-between gap-2 ${
-                                  isWorn
-                                    ? 'bg-[#1a1612] text-[#f5eedc] border-[#d9b66c]'
-                                    : 'bg-[#fbf6ea] text-[#191714] border-[#8c7d66]'
-                                }`}
-                              >
-                                <div className="space-y-1">
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span className="text-xs font-bold">{item.name}</span>
-                                    <span
-                                      className={`text-[10px] font-mono-num font-bold ${
-                                        isWorn ? 'text-[#e5c176]' : 'text-[#2b5941]'
-                                      }`}
-                                    >
-                                      {(Object.entries(item.bonuses) as [TraitId, number][])
-                                        .map(([k, v]) => `${TRAITS[k].name}+${v}`)
-                                        .join(' ')}
-                                    </span>
-                                  </div>
-                                  <p
-                                    className={`text-[11px] leading-snug ${
-                                      isWorn ? 'text-[#cfc5b2]' : 'text-[#575045]'
-                                    }`}
-                                  >
-                                    {item.desc}
-                                  </p>
-                                </div>
-                                <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-current/15">
-                                  <span className="text-[10px] font-mono-num opacity-80">
-                                    {item.tag ? `标签「${item.tag}」` : '常规装束'}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => onEquipGear(selectedSlot, isWorn ? null : item.id)}
-                                    className={`px-2.5 py-1 text-[11px] font-bold cursor-pointer transition-colors ${
-                                      isWorn
-                                        ? 'bg-[#8c2e26] text-[#faf3e3] hover:bg-[#a6372e]'
-                                        : 'bg-[#161310] text-[#f3ead8] hover:bg-[#8c2e26]'
-                                    }`}
-                                  >
-                                    {isWorn ? '卸下' : '立即穿戴'}
-                                  </button>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Key Story Keepsakes as Brass-Eyelet Pocket Tags */}
-                    <div className="border-t-2 border-dashed border-[#8c7d66] pt-3 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-display text-sm font-bold text-[#191714]">
-                          随身贴袋信物
-                        </span>
-                        <span className="text-[10px] font-mono-num text-[#686257]">
-                          高阶装备可前往「暗巷情报行」购置
-                        </span>
-                      </div>
-                      {items.length > 0 ? (
-                        <div className="flex flex-wrap gap-2.5 pt-1">
-                          {items.map((it) => (
-                            <span
-                              key={it}
-                              className="px-3 py-1 text-xs font-bold bg-[#fbf4e3] border border-[#7a6f5e] text-[#191714] inline-flex items-center gap-1.5 shadow-[2px_2px_0_rgba(25,23,20,0.14)]"
-                            >
-                              <span
-                                className="w-1.5 h-1.5 rounded-full bg-[#8c2e26]"
-                                aria-hidden="true"
-                              />
-                              <span>{it}</span>
-                            </span>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="text-xs text-[#686257] italic">尚未拾得额外剧情信物。</p>
-                      )}
+                        );
+                      })}
                     </div>
                   </div>
-                </>
+
+                  {/* Story Keepsakes: Clean Inline Text List */}
+                  <div className="pt-4 border-t border-[#191612]/22 space-y-2">
+                    <div className="flex items-baseline justify-between text-xs">
+                      <span className="font-bold text-[#191612] tracking-[0.08em] inline-flex items-center gap-1.5">
+                        <Briefcase className="w-3.5 h-3.5 text-[#8c2e26]" />
+                        <span>随身信物</span>
+                      </span>
+                      <span className="text-[10px] text-[#756956] tracking-[0.06em]">
+                        更多装备见暗巷商铺
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#433c32] leading-[1.95] tracking-[0.04em]">
+                      {items.length > 0 ? items.join(' · ') : '暂无信物'}
+                    </p>
+                  </div>
+                </div>
               )}
             </div>
           </div>
         )}
 
-        {/* TAB 3: Mechanical Brass Four-Faction Balance Scales */}
+        {/* TAB 3: Minimal Four-Faction Brass Balance Scales */}
         {tab === 'factions' && (
-          <div className="space-y-4">
-            <p className="text-xs text-[#4c473e] leading-relaxed italic border-b border-dashed border-[#a69880] pb-2.5">
-              你在「真相图谱」中锁定的每一份裁决、交出的证据与完成的追查，都会直接撬动雾钟镇四方势力的政治天平与对你态度。
-            </p>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {WORLD_FACTIONS.map((fac) => {
-                const score = factions[fac.id];
-                const standing = getStandingLabel(score);
+          <div className="relative grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-5">
+            <div
+              className="hidden md:block absolute left-1/2 top-0 bottom-0 w-px bg-[#191612]/16"
+              aria-hidden="true"
+            />
+            {WORLD_FACTIONS.map((fac) => {
+              const score = factions[fac.id];
+              const standing = getStandingLabel(score);
+              const isOpen = expandedFaction === fac.id;
 
-                return (
-                  <article
-                    key={fac.id}
-                    className="border-2 border-[#191714] bg-[#f6efe0] shadow-[4px_4px_0_rgba(25,23,20,0.18)] flex flex-col justify-between p-4 space-y-3"
+              return (
+                <article
+                  key={fac.id}
+                  className="py-3.5 border-b border-dashed border-[#b8aa90] space-y-2.5"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setExpandedFaction(isOpen ? null : fac.id)}
+                    title={fac.desc}
+                    className="w-full text-left flex items-center justify-between gap-2 cursor-pointer"
                   >
-                    <div className="flex items-start justify-between gap-2 border-b border-[#191714]/25 pb-2.5">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div
-                          className="w-8 h-8 shrink-0 border border-[#191714] flex items-center justify-center bg-[#191714]"
-                          style={{ color: fac.color }}
-                        >
-                          <Shield className="w-4 h-4" />
-                        </div>
-                        <div className="min-w-0">
-                          <h4 className="font-display text-base font-bold text-[#191714] truncate">
-                            {fac.name}
-                          </h4>
-                          <div className="text-[10px] font-mono-num text-[#686257] truncate">
-                            {fac.en}
-                          </div>
-                        </div>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <div className="font-mono-num text-base font-bold text-[#8c2e26]">
-                          {score > 0 ? `+${score}` : score}
-                        </div>
-                        <span className="inline-block px-1.5 py-0.5 text-[10px] font-bold border border-[#191714] text-[#191714]">
-                          {standing.label}
-                        </span>
-                      </div>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Shield className="w-4 h-4 shrink-0" style={{ color: fac.color }} />
+                      <h4 className="font-display text-base font-bold text-[#191612] tracking-[0.06em] leading-[1.42] truncate">
+                        {fac.name}
+                      </h4>
                     </div>
-
-                    {/* SVG Mechanical Tilting Brass Balance Scale */}
-                    <div className="py-1">
-                      <FactionBalanceScaleSvg score={score} color={fac.color} />
-                      <div className="flex items-center justify-between text-[10px] font-mono-num text-[#686257] px-3">
-                        <span>敌视 -100</span>
-                        <span>中立支点</span>
-                        <span>结盟 +100</span>
-                      </div>
+                    <div className="flex items-baseline gap-2.5 shrink-0 font-mono-num tabular-nums">
+                      <span className="text-xs text-[#686051] tracking-[0.08em]">
+                        {standing.label}
+                      </span>
+                      <span className="text-sm font-bold text-[#8c2e26] tracking-[0.03em]">
+                        {score > 0 ? `+${score}` : score}
+                      </span>
                     </div>
+                  </button>
 
-                    <p className="text-xs text-[#433d35] leading-relaxed border-t border-dotted border-[#bfb298] pt-2">
-                      {fac.desc}
-                    </p>
-                  </article>
-                );
-              })}
-            </div>
+                  <FactionBalanceScaleSvg score={score} color={fac.color} />
+
+                  {isOpen && (
+                    <p className="text-xs text-[#4f473a] broadsheet-prose pt-1.5">{fac.desc}</p>
+                  )}
+                </article>
+              );
+            })}
           </div>
         )}
       </div>
@@ -2088,13 +1909,15 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
   onClose,
 }) => (
   <ModalShell
-    title="红木档案柜 · 存读档抽屉"
-    subtitle="本地多槽位卷宗归档（1 格自动归档 + 3 格手动封存抽屉，离线持久保存）"
-    icon={<Save className="w-5 h-5" />}
+    title="档案柜"
+    subtitle="本地多槽位卷宗归档"
+    editionLabel="档案柜 · 封存索引 · 一九四八"
+    stampLabel="归档"
+    icon={<Save className="w-4 h-4" />}
     onClose={onClose}
     maxWidthClass="max-w-4xl"
   >
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-[#1a140f] border-2 border-[#191714] p-4 shadow-[inset_0_0_24px_rgba(0,0,0,0.55)]">
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
       {SAVE_SLOT_META.map((meta, idx) => {
         const snap = slots[meta.id];
         const isAuto = meta.id === 'auto';
@@ -2109,31 +1932,16 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
         return (
           <section
             key={meta.id}
-            className="relative border-2 border-[#3b2c1d] bg-[#2a1f16] p-3.5 shadow-[inset_0_1px_0_rgba(217,182,108,0.18),4px_4px_0_#0d0a08] flex flex-col justify-between gap-3"
+            className="border border-[#191612]/28 bg-[#f4ebd8] p-4 flex flex-col justify-between gap-3"
           >
-            {/* Hanging Silk Bookmark Ribbon when Occupied */}
-            {snap && (
-              <span
-                className={`absolute -top-1 right-4 w-3.5 h-7 border-x border-b border-[#191714] shadow-sm ${
-                  isAuto ? 'bg-[#2b5941]' : 'bg-[#8c2e26]'
-                }`}
-                aria-hidden="true"
-              />
-            )}
-
-            {/* Drawer Top Nameplate + Sculpted Brass Handle Pull */}
-            <div className="flex items-center justify-between gap-2 text-[10px] font-mono-num text-[#d9b66c] pr-5">
-              <span className="tracking-widest uppercase font-bold">
-                DRAWER 0{idx + 1} · {isAuto ? 'AUTO' : 'MANUAL'}
+            <div className="flex items-center justify-between text-[10px] font-mono-num text-[#6d6354] border-b border-dashed border-[#bfb198] pb-1.5">
+              <span>槽位 0{idx + 1} · {isAuto ? '自动' : '手动'}</span>
+              <span className="tabular-nums">
+                {snap?.savedAt ? formatSavedTimestamp(snap.savedAt) : '空置'}
               </span>
-              <span
-                className="w-16 h-2 border-2 border-[#c59b45] bg-[#16110c] shadow-[0_2px_0_#0d0a08]"
-                aria-hidden="true"
-              />
             </div>
 
-            {/* Protruding Cream Manila Folio Face inside the Mahogany Drawer */}
-            <div className="bg-[#f6eedb] border border-[#8c7d66] p-3.5 space-y-3 flex-1 flex flex-col justify-between shadow-[inset_0_0_12px_rgba(120,96,60,0.12)]">
+            <div className="space-y-3 flex-1 flex flex-col justify-between">
               <div className="flex items-start gap-3">
                 <div className="w-10 h-10 shrink-0 bg-[#1a1612] border border-[#c59b45]/60 flex items-center justify-center text-[#d9b66c]">
                   {snap ? (
@@ -2145,11 +1953,8 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
 
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="font-display text-base font-bold text-[#191714]">
+                    <span className="font-display text-base font-bold text-[#191612]">
                       {meta.label}
-                    </span>
-                    <span className="text-[10px] font-mono-num text-[#686257] shrink-0">
-                      {snap?.savedAt ? formatSavedTimestamp(snap.savedAt) : '空置'}
                     </span>
                   </div>
 
@@ -2248,6 +2053,8 @@ export const SewerPuzzleModal: React.FC<SewerPuzzleModalProps> = ({ onSolved, on
     <ModalShell
       title="下水道检修闸"
       subtitle="按维修工刻在管壁上的顺序依次扳动三枚铸铁手轮，开启通往雾海码头的暗渠"
+      editionLabel="市政暗渠 · 检修图 · 一九四八"
+      stampLabel="闸印"
       icon={<Cog className="w-5 h-5" />}
       onClose={onClose}
       maxWidthClass="max-w-md"
@@ -2347,16 +2154,16 @@ export const EndingScreen: React.FC<EndingScreenProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-[#14120f] text-[#f1e7d2] overflow-y-auto flex items-start justify-center p-5 md:p-8">
-      <div className="w-full max-w-4xl border-2 border-[#8c2e26] bg-[#161310] shadow-[8px_8px_0_#8c2e26] ring-1 ring-[#c59b45]/35 p-6 md:p-10 space-y-7 animate-fade-slide my-auto">
-        {/* Top 1940s Printmaking Masthead with Protagonist Woodblock Portrait */}
-        <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6 border-b-2 border-[#8c2e26]/60 pb-6">
+      <div className="w-full max-w-4xl border border-[#c59b45]/45 bg-[#161310] shadow-[0_24px_64px_rgba(0,0,0,0.82)] p-6 md:p-10 space-y-7 animate-fade-slide my-auto">
+        {/* Top Broadsheet Proclamation Masthead with Protagonist Woodblock Portrait */}
+        <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6 border-b border-[#8c2e26]/70 pb-6">
           <PortraitFrame
             portrait={PROTAGONIST_PORTRAIT}
             sizeClass="w-24 h-[128px]"
             darkFrame
           />
           <div className="flex-1 text-center sm:text-left space-y-2">
-            <div className="inline-block vermilion-ribbon px-2.5 py-0.5 text-[11px] font-mono-num tracking-[0.18em] font-bold">
+            <div className="inline-block vermilion-ribbon px-2.5 py-0.5 text-[11px] font-mono-num tracking-[0.12em] font-bold">
               {ending.code} · {ending.coherenceGrade} · 历经 {day} 夜
             </div>
             <h1 className="font-display italic text-3xl md:text-4xl text-[#f4ede0] text-balance">
@@ -2383,13 +2190,21 @@ export const EndingScreen: React.FC<EndingScreenProps> = ({
 
         {/* Aged Newsprint Broadsheet Verdict Proclamation (No 4-box KPI grid) */}
         <section className="print-paper text-[#191714] border-2 border-[#c59b45]/75 p-5 sm:p-6 space-y-4 shadow-[4px_4px_0_#0c0a08]">
-          <div className="border-y-2 border-[#191714] py-2 flex items-baseline justify-between gap-2">
-            <span className="font-display italic text-lg font-bold">
-              雾钟镇终审定论号外 · 结案公告
-            </span>
-            <span className="text-[10px] font-mono-num text-[#8c2e26] font-bold">
-              CASE VERDICT PROCLAMATION
-            </span>
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-3">
+              <span className="font-display italic text-lg font-bold tracking-[0.06em]">
+                雾钟镇终审定论号外 · 结案公告
+              </span>
+              <LetterpressStampMark
+                label="结案"
+                year="1948"
+                variant="square"
+                tone="vermilion"
+                size="sm"
+                tiltDeg={-6}
+              />
+            </div>
+            <BroadsheetFlourishRule tone="vermilion-on-paper" compact />
           </div>
 
           <div className="md:columns-2 md:gap-7 broadsheet-columns space-y-3.5">

@@ -13,6 +13,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import { MastheadOrnamentStrip } from './BroadsheetShell';
 import {
   BGM_TRACKS,
   DEFAULT_AUDIO_SETTINGS,
@@ -53,36 +54,36 @@ interface ChannelDef {
 const CHANNELS: ChannelDef[] = [
   {
     key: 'music',
-    code: 'CH-I',
+    code: '轨一',
     label: '背景配乐',
-    subtitle: 'NOIR SCORE',
-    description: '7 首随街区与图谱切换的 1940 年代毛毡钢琴、大提琴与留声机配乐',
+    subtitle: '配乐',
+    description: '随街区、图谱与战斗切换的毛毡钢琴、大提琴与夜雨配乐',
     icon: Music2,
     onPreview: () => previewBgmTrack(getActiveBgmTrack()),
   },
   {
     key: 'ambientRain',
-    code: 'CH-II',
+    code: '轨二',
     label: '环境夜雨',
-    subtitle: 'RAIN & FOGHORN',
+    subtitle: '环境',
     description: '雾钟镇持续夜雨、港口低频雾鸣与时序切换铜钟声',
     icon: CloudRain,
     onPreview: previewAmbientRain,
   },
   {
     key: 'footsteps',
-    code: 'CH-III',
+    code: '轨三',
     label: '脚步声',
-    subtitle: 'COBBLE STEPS',
+    subtitle: '行走',
     description: '人物在湿润石板路与码头木栈道移动时的踏步声',
     icon: Footprints,
     onPreview: previewFootstep,
   },
   {
     key: 'uiClicks',
-    code: 'CH-IV',
+    code: '轨四',
     label: '交互拟音',
-    subtitle: 'FOLEY & STAMP',
+    subtitle: '拟音',
     description: '线索收录、案卷解锁、火漆印章、骰子检定、翻页与抵牾警报',
     icon: MousePointerClick,
     onPreview: previewUiClick,
@@ -256,11 +257,11 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-4xl max-h-[92vh] bakelite-console border-2 border-[#c59b45]/65 shadow-[10px_10px_0_#090806] ring-1 ring-[#191714] text-[#f1e7d2] flex flex-col overflow-hidden animate-fade-slide">
-        {/* Engraved Brass Broadcast Header Plate */}
-        <div className="shrink-0 bg-[#120f0c] px-5 sm:px-6 py-3.5 flex items-center justify-between gap-4 border-b-2 border-[#8c2e26]">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-10 h-10 shrink-0 bg-[#251f19] border border-[#c59b45]/70 flex items-center justify-center text-[#d9b66c] shadow-[inset_0_0_8px_rgba(0,0,0,0.6)]">
+      <div className="w-full max-w-4xl max-h-[92vh] bakelite-console border border-[#c59b45]/50 shadow-[0_22px_58px_rgba(0,0,0,0.75)] text-[#f1e7d2] flex flex-col overflow-hidden animate-fade-slide">
+        {/* Clean Broadsheet Broadcast Header */}
+        <div className="shrink-0 broadsheet-masthead px-5 sm:px-6 py-3.5 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 shrink-0 bg-[#251f19] border border-[#c59b45]/50 flex items-center justify-center text-[#dfb868]">
               {settings.muted ? (
                 <VolumeX className="w-5 h-5 text-[#ef8e85]" />
               ) : (
@@ -268,15 +269,15 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
               )}
             </div>
             <div className="min-w-0">
-              <div className="text-[10px] font-mono-num tracking-[0.22em] text-[#c59b45] uppercase">
-                FOGBELL WIRELESS STUDIO · 1948 GRAMOPHONE &amp; FOLEY DESK
-              </div>
               <h2
                 id="audio-settings-title"
-                className="font-display italic text-xl font-bold tracking-wide truncate text-[#f5eedc]"
+                className="font-display text-xl font-bold tracking-wide truncate text-[#f6eedb]"
               >
-                监听调音台 · 留声机选曲与拟音刻度
+                音频与留声机
               </h2>
+              <p className="text-xs text-[#b8ae99] truncate">
+                独立调节配乐、夜雨环境、脚步与界面拟音音量
+              </p>
             </div>
           </div>
 
@@ -284,12 +285,17 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="关闭音频设置"
-            className="px-3 py-1.5 text-xs font-bold bg-[#251f19] border border-[#c59b45]/45 text-[#f1e7d2] hover:bg-[#8c2e26] hover:border-[#f1e7d2] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="px-2.5 py-1.5 text-xs font-semibold bg-[#231d17] border border-[#c59b45]/35 text-[#e6dac3] hover:bg-[#8c2e26] hover:border-[#dfb868] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0"
           >
             <span>关闭</span>
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
+
+        <MastheadOrnamentStrip
+          editionLabel="留声机调音台 · 一九四八"
+          stampLabel="音律"
+        />
 
         <div className="flex-1 min-h-0 overflow-y-auto">
           {/* Top Instrument Switchboard: Master Knife-Switch + Etched Preset Selector Strip */}

@@ -12,6 +12,7 @@ import {
   CrpgPhaseIcon,
   CrpgRosterIcon,
 } from './CrpgIcons';
+import { MastheadOrnamentStrip } from './BroadsheetShell';
 import {
   BRANCH_QUESTS,
   CRPG_MAPS,
@@ -54,7 +55,7 @@ interface DistrictPinMeta {
 const DISTRICT_PINS: DistrictPinMeta[] = [
   {
     mapId: 'yard',
-    code: 'ZONE I',
+    code: '第一区',
     shortName: '旧院与雾钟街角',
     leftPct: 31,
     topPct: 30,
@@ -62,7 +63,7 @@ const DISTRICT_PINS: DistrictPinMeta[] = [
   },
   {
     mapId: 'cellar',
-    code: 'ZONE II',
+    code: '第二区',
     shortName: '无名者地库',
     leftPct: 21,
     topPct: 71,
@@ -70,7 +71,7 @@ const DISTRICT_PINS: DistrictPinMeta[] = [
   },
   {
     mapId: 'park',
-    code: 'ZONE III',
+    code: '第三区',
     shortName: '钟楼公园与下水道口',
     leftPct: 63,
     topPct: 51,
@@ -78,7 +79,7 @@ const DISTRICT_PINS: DistrictPinMeta[] = [
   },
   {
     mapId: 'harbor',
-    code: 'ZONE IV',
+    code: '第四区',
     shortName: '雾海码头与走私货船',
     leftPct: 84,
     topPct: 65,
@@ -179,21 +180,21 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-6xl max-h-[92vh] print-paper border-2 border-[#191714] shadow-[8px_8px_0_#191714] ring-1 ring-[#c59b45]/40 flex flex-col overflow-hidden animate-fade-slide">
-        {/* Top Archival Cartography Header */}
-        <div className="shrink-0 bg-[#161310] text-[#f1e7d2] px-5 py-3.5 flex items-center justify-between gap-4 border-b-2 border-[#8c2e26]">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-10 h-10 shrink-0 bg-[#251f19] border border-[#c59b45]/60 flex items-center justify-center text-[#d9b66c] shadow-[inset_0_0_8px_rgba(0,0,0,0.5)]">
+      <div className="w-full max-w-6xl max-h-[92vh] broadsheet-surface flex flex-col overflow-hidden animate-fade-slide">
+        {/* Top Archival Cartography Masthead */}
+        <div className="shrink-0 broadsheet-masthead text-[#f1e7d2] px-5 py-3.5 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 shrink-0 bg-[#251f19] border border-[#c59b45]/50 flex items-center justify-center text-[#dfb868]">
               <Compass className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="font-display italic text-lg sm:text-xl font-bold tracking-wide truncate">
-                雾钟港全城手绘勘查图
+              <h2 className="font-display text-lg sm:text-xl font-bold tracking-wide truncate text-[#f6eedb]">
+                雾钟港全城勘查图
               </h2>
-              <div className="flex items-center gap-2 text-[11px] font-mono-num text-[#c2b8a3] whitespace-nowrap">
-                <span>FOGBELL HARBOR · 1948 EDITION</span>
+              <div className="flex items-center gap-2 text-[11px] font-mono-num text-[#b8ae99] whitespace-nowrap">
+                <span>手绘城区舆图</span>
                 <span aria-hidden="true">·</span>
-                <span className="text-[#d9b66c] inline-flex items-center gap-1">
+                <span className="text-[#dfb868] inline-flex items-center gap-1">
                   <CrpgPhaseIcon phase={timePhase} className="w-3.5 h-3.5" />
                   <span>{clockInfo.fullLabel}</span>
                 </span>
@@ -204,12 +205,17 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-3 py-1.5 text-xs font-bold bg-[#251f19] border border-[#c59b45]/45 text-[#f1e7d2] hover:bg-[#8c2e26] hover:border-[#f1e7d2] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="px-3 py-1.5 text-xs font-semibold bg-[#231d17] border border-[#c59b45]/35 text-[#e6dac3] hover:bg-[#8c2e26] hover:border-[#dfb868] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
-            <span>返回探索</span>
+            <span>关闭</span>
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
+
+        <MastheadOrnamentStrip
+          editionLabel="雾钟港舆图 · 勘查版画 · 一九四八"
+          stampLabel="舆图"
+        />
 
         {/* Main Split Body */}
         <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-y-auto lg:overflow-hidden">

@@ -4889,61 +4889,71 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         onPointerUp={handlePointerUp}
         onContextMenu={(e) => e.preventDefault()}
         onWheel={handleWheel}
-        className={`w-full h-full block ${hoveredTarget ? 'cursor-pointer' : 'cursor-crosshair'}`}
+        data-cursor={
+          combatState
+            ? combatState.actionMode === 'move'
+              ? 'walk'
+              : 'aim'
+            : hoveredTarget
+            ? hoveredTarget.attitude
+              ? 'talk'
+              : 'inspect'
+            : 'walk'
+        }
+        className="w-full h-full block"
         aria-label={`2.5D 等距夜色探索地图：${mapDef.name}`}
       />
 
-      {/* Top-Left Diegetic CRPG Area & Nocturnal Pocket-Watch Plaque (hidden during tactical combat to avoid overlapping enemy dossier) */}
+      {/* Compact Top-Left District & Pocket-Watch Strip (hidden during tactical combat) */}
       {!combatState && (
-      <div className="absolute top-3.5 left-3.5 z-20 flex flex-col items-start gap-2 max-w-[calc(100%-28px)]">
-        <div className="crpg-hud-plate px-3.5 py-2.5 text-[#ece4d4]">
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 shrink-0 bg-[#251f19] border border-[#c59b45]/55 flex items-center justify-center text-[#d9b66c]">
-                <CrpgDistrictIcon mapId={mapId} className="w-5 h-5" />
-              </div>
-              <div className="min-w-0">
-                <div className="text-sm font-bold tracking-wide text-[#f4ede0] truncate">
-                  {mapDef.name}
-                </div>
-                <div className="flex items-center gap-1.5 text-xs font-mono-num text-[#bdb39f] mt-0.5 whitespace-nowrap">
-                  <CrpgPhaseIcon phase={clockInfo.phase.id} className="w-3.5 h-3.5 text-[#d4a359] shrink-0" />
-                  <span>第 {day} 夜</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="text-[#d9b66c] font-semibold">{clockInfo.phase.label}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="text-[#f1e7d2]">{clockInfo.clock}</span>
-                </div>
-              </div>
+      <div className="absolute top-3.5 left-3.5 z-20 flex flex-col items-start gap-1.5 max-w-[calc(100%-28px)]">
+        {/* Row 1: Single-line District Plaque + Quick Map / Wait */}
+        <div className="crpg-hud-plate px-2.5 py-1.5 text-[#ece4d4] flex items-center gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-7 h-7 shrink-0 bg-[#241e18] border border-[#c59b45]/45 flex items-center justify-center text-[#dfb868]">
+              <CrpgDistrictIcon mapId={mapId} className="w-4 h-4" />
             </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              {onOpenWorldMap && (
-                <button
-                  type="button"
-                  onClick={onOpenWorldMap}
-                  title="打开雾钟港手绘全城地图与人物动向"
-                  className="px-2.5 py-1.5 text-xs font-semibold bg-[#281e19] border border-[#c59b45]/50 text-[#f2e4c6] hover:bg-[#8c2e26] hover:border-[#f2e4c6] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                >
-                  <MapIcon className="w-3.5 h-3.5 text-[#d4a359]" />
-                  <span>全城地图</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => onWaitNextPhase('街角静候')}
-                title="推进至下一个夜间时段，观察光影变化与人物日程迁徙"
-                className="px-2.5 py-1.5 text-xs bg-[#211d18] border border-[#c59b45]/30 text-[#e6dac4] hover:border-[#c59b45] hover:text-[#f6efe2] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-              >
-                <Clock className="w-3.5 h-3.5 text-[#d4a359]" />
-                <span>静候时段</span>
-              </button>
+            <div className="min-w-0 flex items-baseline gap-2 whitespace-nowrap">
+              <span className="text-[13px] font-bold tracking-wide text-[#f4ede0]">
+                {mapDef.name.split('与')[0]}
+              </span>
+              <span className="inline-flex items-center gap-1 text-[11px] font-mono-num text-[#bdb39f]">
+                <CrpgPhaseIcon phase={clockInfo.phase.id} className="w-3 h-3 text-[#d4a359] shrink-0" />
+                <span>{day}夜</span>
+                <span aria-hidden="true">·</span>
+                <span className="text-[#dfb868]">{clockInfo.clock}</span>
+              </span>
             </div>
           </div>
 
-          {/* Integrated 4-District Quick-Travel Strip (replaces legacy top web bar) */}
+          <div className="flex items-center gap-1 shrink-0 border-l border-[#c59b45]/20 pl-2">
+            {onOpenWorldMap && (
+              <button
+                type="button"
+                onClick={onOpenWorldMap}
+                title="全城手绘地图"
+                className="px-2 py-1 text-[11px] font-medium bg-[#251d17] border border-[#c59b45]/35 text-[#f2e4c6] hover:bg-[#8c2e26] hover:border-[#f2e4c6] transition-colors inline-flex items-center gap-1 whitespace-nowrap"
+              >
+                <MapIcon className="w-3.5 h-3.5 text-[#d4a359]" />
+                <span>地图</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onWaitNextPhase('街角静候')}
+              title="静候至下一夜间时段"
+              className="px-2 py-1 text-[11px] bg-[#1e1a15] border border-[#c59b45]/25 text-[#dfd5bf] hover:border-[#c59b45] transition-colors inline-flex items-center gap-1 whitespace-nowrap"
+            >
+              <Clock className="w-3.5 h-3.5 text-[#d4a359]" />
+              <span>静候</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Row 2: Unified District Switcher + Minimal Camera Icons */}
+        <div className="flex items-center gap-1.5 flex-wrap">
           {onTravelToMap && (
-            <div className="mt-2 pt-2 border-t border-[#c59b45]/20 flex items-center gap-1 flex-wrap">
+            <div className="flex items-center bg-[#15120f]/88 border border-[#c59b45]/28 divide-x divide-[#c59b45]/15">
               {MAP_ORDER.map((mid) => {
                 const def = CRPG_MAPS[mid];
                 const active = mapId === mid;
@@ -4954,21 +4964,21 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
                     key={mid}
                     type="button"
                     onClick={() => onTravelToMap(mid)}
-                    title={unlocked ? `快速前往：${def.name}` : `${def.name}（尚未解锁）`}
-                    className={`px-2 py-1 text-[11px] border transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
+                    title={unlocked ? `前往：${def.name}` : `${def.name}（未解锁）`}
+                    className={`px-2 py-1 text-[10.5px] transition-colors inline-flex items-center gap-1 whitespace-nowrap ${
                       active
-                        ? 'bg-[#2b2218] border-[#c59b45] text-[#f4ede0] font-bold'
+                        ? 'bg-[#2e2418] text-[#f5ecd9] font-bold'
                         : unlocked
-                        ? 'bg-[#1a1612] border-[#524a3e]/70 text-[#c2b8a3] hover:border-[#c59b45] hover:text-[#f4ede0]'
-                        : 'bg-[#14110e] border-[#332e27] text-[#6c655a] hover:text-[#9c9282]'
+                        ? 'text-[#bfb49d] hover:bg-[#231d16] hover:text-[#f4ede0]'
+                        : 'text-[#665f54] hover:text-[#9c9282]'
                     }`}
                   >
                     <CrpgDistrictIcon
                       mapId={mid}
-                      className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-[#d9b66c]' : 'opacity-75'}`}
+                      className={`w-3 h-3 shrink-0 ${active ? 'text-[#dfb868]' : 'opacity-70'}`}
                     />
                     <span>{def.name.split('与')[0]}</span>
-                    {!unlocked && <Lock className="w-2.5 h-2.5 opacity-60 shrink-0" />}
+                    {!unlocked && <Lock className="w-2.5 h-2.5 opacity-55 shrink-0" />}
                     {unlocked && hasQuest && (
                       <Sparkles className="w-2.5 h-2.5 text-[#c59b45] shrink-0" />
                     )}
@@ -4977,49 +4987,44 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
               })}
             </div>
           )}
-        </div>
 
-        {/* Compact Camera & Field Exploration Strip docked right beneath top-left plaque */}
-        <div className="flex items-center gap-1.5 flex-wrap">
-          <button
-            type="button"
-            onClick={() => setInspectHighlight((v) => !v)}
-            className={`px-2.5 py-1 text-[11px] border transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap ${
-              inspectHighlight
-                ? 'bg-[#c59b45] text-[#14120f] border-[#f1e7d2] font-bold'
-                : 'bg-[#171411]/92 text-[#dfd5bf] border-[#c59b45]/30 hover:border-[#c59b45]'
-            }`}
-          >
-            <Eye className="w-3.5 h-3.5" />
-            <span>探查高亮 [Space]</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={recenterCamera}
-            className="px-2 py-1 text-[11px] bg-[#171411]/92 text-[#dfd5bf] border border-[#c59b45]/30 hover:border-[#c59b45] transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
-            title="将镜头居中回到调查员"
-          >
-            <Crosshair className="w-3.5 h-3.5 text-[#c59b45]" />
-            <span>居中</span>
-          </button>
-
-          <div className="flex items-center bg-[#171411]/92 border border-[#c59b45]/30 text-[#dfd5bf]">
+          <div className="flex items-center bg-[#15120f]/88 border border-[#c59b45]/28 divide-x divide-[#c59b45]/15 text-[#dfd5bf]">
+            <button
+              type="button"
+              onClick={() => setInspectHighlight((v) => !v)}
+              title="探查高亮 [Space]"
+              className={`px-2 py-1 text-[10.5px] transition-colors inline-flex items-center gap-1 whitespace-nowrap ${
+                inspectHighlight
+                  ? 'bg-[#c59b45] text-[#14120f] font-bold'
+                  : 'hover:bg-[#231d16]'
+              }`}
+            >
+              <Eye className="w-3 h-3" />
+              <span>高亮</span>
+            </button>
+            <button
+              type="button"
+              onClick={recenterCamera}
+              title="镜头居中"
+              className="px-1.5 py-1 hover:bg-[#231d16] transition-colors"
+            >
+              <Crosshair className="w-3 h-3 text-[#c59b45]" />
+            </button>
             <button
               type="button"
               onClick={() => setZoom((z) => Math.max(0.48, Number((z - 0.14).toFixed(2))))}
-              className="px-1.5 py-1 hover:bg-[#2a241d] transition-colors cursor-pointer"
+              className="px-1.5 py-1 hover:bg-[#231d16] transition-colors"
               aria-label="缩小地图"
             >
               <Minus className="w-3 h-3" />
             </button>
-            <span className="px-1.5 text-[11px] font-mono-num text-[#c2b8a3] whitespace-nowrap">
+            <span className="px-1.5 text-[10px] font-mono-num text-[#bfb49d] whitespace-nowrap">
               {Math.round(zoom * 100)}%
             </span>
             <button
               type="button"
               onClick={() => setZoom((z) => Math.min(1.55, Number((z + 0.14).toFixed(2))))}
-              className="px-1.5 py-1 hover:bg-[#2a241d] transition-colors cursor-pointer"
+              className="px-1.5 py-1 hover:bg-[#231d16] transition-colors"
               aria-label="放大地图"
             >
               <Plus className="w-3 h-3" />

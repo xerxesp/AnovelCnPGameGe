@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { CrpgQuestIcon, CrpgTraitIcon, CrpgTruthWebIcon } from './CrpgIcons';
+import { MastheadOrnamentStrip } from './BroadsheetShell';
 import {
   TRAITS,
   type DialogueChoice,
@@ -372,14 +373,14 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
 
   return (
     <aside
-      aria-label="CRPG 叙事与对话窗"
-      className="absolute top-3.5 right-3.5 bottom-[88px] z-25 w-[min(456px,calc(100%-28px))] print-paper border-2 border-[#191714] shadow-[7px_7px_0_#191714] flex flex-col min-h-0 text-[#191714] animate-fade-slide"
+      aria-label="叙事与对话"
+      className="absolute top-3.5 right-3.5 bottom-[76px] z-25 w-[min(440px,calc(100%-28px))] broadsheet-surface flex flex-col min-h-0 text-[#1d1914] animate-fade-slide"
     >
-      {/* Header: Deep Charcoal Printmaking Slab with Vermilion-Framed Character Portrait */}
-      <div className="shrink-0 px-4 py-3 bg-[#191714] text-[#f1e7d2] border-b-2 border-[#8c2e26] flex items-center justify-between gap-3">
+      {/* Header: Deep Charcoal Broadsheet Masthead with Framed Portrait */}
+      <div className="shrink-0 px-4 py-3 broadsheet-masthead text-[#f1e7d2] flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           {/* 3:4 1940s Woodblock Portrait Frame */}
-          <div className="w-14 h-[74px] shrink-0 overflow-hidden border-2 border-[#f1e7d2] bg-[#8c2e26] shadow-[3px_3px_0_#8c2e26] relative">
+          <div className="w-13 h-[68px] shrink-0 overflow-hidden border border-[#c59b45]/60 bg-[#251d17] relative">
             {portrait.src && !portraitFailed ? (
               <img
                 src={portrait.src}
@@ -440,6 +441,11 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
           <X className="w-3.5 h-3.5" />
         </button>
       </div>
+
+      <MastheadOrnamentStrip
+        editionLabel="口供纪要 · 一九四八"
+        stampLabel="口供"
+      />
 
       {/* Live NPC Attitude & Truth-Echo Banner */}
       {activeNode && activeAttitude && (

@@ -12,6 +12,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { MastheadOrnamentStrip } from './BroadsheetShell';
 import {
   getActiveContentConfig,
   isUsingCustomContentConfig,
@@ -245,21 +246,21 @@ export const ConfigStudioModal: React.FC<ConfigStudioModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-5xl max-h-[90vh] print-paper border-2 border-[#191714] shadow-[8px_8px_0_#191714] ring-1 ring-[#c59b45]/40 flex flex-col overflow-hidden animate-fade-slide">
+      <div className="w-full max-w-5xl max-h-[90vh] broadsheet-surface flex flex-col overflow-hidden animate-fade-slide">
         {/* Header */}
-        <header className="shrink-0 bg-[#161310] text-[#f1e7d2] border-b-2 border-[#8c2e26] px-5 py-3.5 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-10 h-10 shrink-0 bg-[#251f19] border border-[#c59b45]/60 flex items-center justify-center text-[#d9b66c] shadow-[inset_0_0_8px_rgba(0,0,0,0.5)]">
+        <header className="shrink-0 broadsheet-masthead text-[#f1e7d2] px-5 py-3.5 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 shrink-0 bg-[#251f19] border border-[#c59b45]/50 flex items-center justify-center text-[#dfb868]">
               <FileJson className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h2 className="font-display italic text-xl font-bold tracking-wide truncate">
-                  雾钟配置工坊 · JSON 热更新
+                <h2 className="font-display text-xl font-bold tracking-wide truncate text-[#f6eedb]">
+                  配置工坊
                 </h2>
                 {isCustom && (
-                  <span className="px-2 py-0.5 text-[10px] font-mono-num font-bold bg-[#8c2e26] text-[#f3ead8] border border-[#f3ead8]/40 shrink-0">
-                    已加载自定义配置
+                  <span className="text-[11px] font-mono-num font-semibold text-[#dfb868] shrink-0">
+                    · 已覆写
                   </span>
                 )}
               </div>
@@ -292,6 +293,11 @@ export const ConfigStudioModal: React.FC<ConfigStudioModalProps> = ({
             </button>
           </div>
         </header>
+
+        <MastheadOrnamentStrip
+          editionLabel="排印工坊 · 校样编排 · 一九四八"
+          stampLabel="校样"
+        />
 
         {/* Tabs */}
         <nav className="shrink-0 bg-[#ded3bc] border-b-2 border-[#191714] px-5 pt-2.5 flex items-center gap-2">

@@ -17,6 +17,8 @@ import {
   Swords,
   X,
 } from 'lucide-react';
+import { BroadsheetModalShell, EditorialFigurePlate } from './BroadsheetShell';
+import menuCasefileDeskUrl from '../assets/images/menu_casefile_desk_1797332638815.jpg';
 import {
   ACT1_TUTORIAL_STEPS,
   COMBAT_HOTKEYS,
@@ -67,16 +69,16 @@ export const Act1TutorialTracker: React.FC<Act1TutorialTrackerProps> = ({
 
   if (collapsed) {
     return (
-      <div className="pointer-events-auto absolute left-3.5 top-[168px] z-20 hidden sm:flex items-center gap-1">
+      <div className="pointer-events-auto absolute left-3.5 top-[104px] z-20 hidden sm:flex items-center gap-1">
         <button
           type="button"
           onClick={onToggleCollapse}
-          className="crpg-hud-plate inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-[#f1e7d2] transition-colors hover:text-[#d9b66c] cursor-pointer"
-          title="展开第一幕新手引导清单"
+          className="crpg-hud-plate inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold text-[#f1e7d2] transition-colors hover:text-[#dfb868]"
+          title="展开第一幕引导"
         >
           <BookOpen className="h-3.5 w-3.5 text-[#c59b45]" />
-          <span>第一幕引导</span>
-          <span className="font-mono-num text-[10px] text-[#d9b66c]">
+          <span>第一幕</span>
+          <span className="font-mono-num text-[10px] text-[#dfb868]">
             {doneCount}/{totalCount}
           </span>
           <ChevronDown className="h-3 w-3 opacity-75" />
@@ -87,15 +89,15 @@ export const Act1TutorialTracker: React.FC<Act1TutorialTrackerProps> = ({
 
   return (
     <aside
-      aria-label="第一幕新手引导"
-      className="crpg-hud-plate pointer-events-auto absolute left-3.5 top-[168px] z-20 hidden w-[252px] text-[#ece4d4] sm:block animate-fade-slide"
+      aria-label="第一幕引导"
+      className="crpg-hud-plate pointer-events-auto absolute left-3.5 top-[104px] z-20 hidden w-[236px] text-[#ece4d4] sm:block animate-fade-slide"
     >
       {/* Header */}
-      <div className="flex items-center justify-between gap-2 border-b border-[#c59b45]/25 bg-[#120f0c]/80 px-2.5 py-1.5">
+      <div className="flex items-center justify-between gap-2 border-b border-[#c59b45]/20 bg-[#120f0c]/80 px-2.5 py-1.5">
         <div className="flex min-w-0 items-center gap-1.5">
           <BookOpen className="h-3.5 w-3.5 shrink-0 text-[#c59b45]" />
-          <span className="truncate text-[11px] font-bold tracking-wider text-[#f3dfb6]">
-            {allDone ? '第一幕引导 · 已完成' : '第一幕新手引导'}
+          <span className="truncate text-[11px] font-semibold text-[#f3dfb6]">
+            {allDone ? '第一幕 · 已完成' : '第一幕引导'}
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -243,7 +245,7 @@ export const ContextTutorialHintBanner: React.FC<ContextTutorialHintBannerProps>
     <div
       role="status"
       aria-label={def.title}
-      className={`${placementClass} pointer-events-auto print-paper border-2 border-[#191714] p-3 text-[#191714] shadow-[5px_6px_0_rgba(16,13,10,0.68)] animate-fade-slide`}
+      className={`${placementClass} pointer-events-auto broadsheet-surface border border-[#191714]/75 p-3 text-[#191714] shadow-[0_14px_32px_rgba(12,9,6,0.48)] animate-fade-slide`}
     >
       <div className="flex items-start justify-between gap-2 border-b border-[#191714]/20 pb-1.5">
         <div className="min-w-0">
@@ -320,66 +322,89 @@ export const TutorialGuideModal: React.FC<TutorialGuideModalProps> = ({
   if (!open) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-[#0d0b08]/82 p-3 sm:p-5"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="print-paper flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden border-2 border-[#191714] text-[#191714] shadow-[10px_12px_0_rgba(12,10,8,0.75)]">
-        {/* Header */}
-        <header className="flex shrink-0 items-center justify-between gap-4 border-b-2 border-[#8c2e26] bg-[#161310] px-5 py-3.5 text-[#f1e7d2]">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center border border-[#c59b45]/60 bg-[#261f18] text-[#d9b66c]">
-              <BookOpen className="h-5 w-5" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="truncate font-serif text-base sm:text-lg font-bold tracking-wider">
-                雾钟镇夜行 · 第一幕新手调查手册
-              </h2>
-              <p className="truncate font-mono text-[10.5px] tracking-widest text-[#b9ae98]">
-                FIELD MANUAL · 探索 / 档案提取 / 真相图谱 / 战术对峙
-              </p>
-            </div>
+    <BroadsheetModalShell
+      title="第一幕调查手册"
+      issueMeta="特刊附录 · 操作指南"
+      subtitle="探索、档案提取、真相图谱核验与夜巡战旗对峙速查"
+      icon={<BookOpen className="h-5 w-5" />}
+      maxWidthClass="max-w-5xl"
+      zIndexClass="z-[60]"
+      onClose={onClose}
+      footer={
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-4">
+            <label className="inline-flex items-center gap-2 text-[#2d251b] select-none">
+              <input
+                type="checkbox"
+                checked={autoContextTips}
+                onChange={onToggleAutoContextTips}
+                className="accent-[#8c2e26]"
+              />
+              <span>首次进入界面时自动弹出简短提示</span>
+            </label>
+            <button
+              type="button"
+              onClick={onResetTutorial}
+              className="inline-flex items-center gap-1 text-[#6e5638] transition-colors hover:text-[#8c2e26]"
+            >
+              <RotateCcw className="h-3 w-3" />
+              <span>重置进度</span>
+            </button>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="shrink-0 border border-[#c59b45]/45 bg-[#231d17] p-1.5 text-[#e6dac4] transition-colors hover:bg-[#8c2e26] hover:text-[#f8efe0] cursor-pointer"
-            title="关闭手册 [Esc]"
+            className="bg-[#191612] px-4 py-1.5 text-xs font-bold text-[#f1e7d2] transition-colors hover:bg-[#8c2e26]"
           >
-            <X className="h-4 w-4" />
+            合上手册
           </button>
-        </header>
+        </div>
+      }
+    >
+      <div className="flex flex-1 min-h-0 flex-col md:flex-row">
+        {/* Left Broadsheet Dark Index Sidebar */}
+        <aside className="broadsheet-sidebar w-full md:w-[244px] shrink-0 p-3.5 flex flex-col justify-between gap-4 border-b md:border-b-0 md:border-r border-[#191612]">
+          <div className="space-y-1">
+            <div className="px-2 pb-1.5 text-[10.5px] font-mono-num text-[#b8a57d] border-b border-[#c59b45]/20 mb-2">
+              目录 · 四个章节
+            </div>
+            {([
+              { id: 'explore', num: '01', label: '探索与操作', icon: <Compass className="h-4 w-4" /> },
+              { id: 'dossier', num: '02', label: '资料与提取', icon: <FileText className="h-4 w-4" /> },
+              { id: 'truth', num: '03', label: '真相图谱', icon: <GitBranch className="h-4 w-4" /> },
+              { id: 'combat', num: '04', label: '战术战斗', icon: <Swords className="h-4 w-4" /> },
+            ] as { id: TutorialTabId; num: string; label: string; icon: React.ReactNode }[]).map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => onChangeTab(tab.id)}
+                  className={`w-full flex items-center gap-2.5 px-2.5 py-2 text-left text-xs transition-colors ${
+                    active
+                      ? 'vermilion-ribbon font-bold text-[#faf2e1]'
+                      : 'text-[#d4c8b0] hover:bg-[#2a2219] hover:text-[#f6eedb]'
+                  }`}
+                >
+                  <span className="font-mono-num text-[10px] opacity-75">{tab.num}</span>
+                  {tab.icon}
+                  <span className="whitespace-nowrap">{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
 
-        {/* Tab Strip */}
-        <nav className="grid shrink-0 grid-cols-2 border-b border-[#191714]/30 bg-[#e6dac2] sm:grid-cols-4">
-          {([
-            { id: 'explore', label: '1. 探索与操作', icon: <Compass className="h-4 w-4" /> },
-            { id: 'dossier', label: '2. 资料与提取', icon: <FileText className="h-4 w-4" /> },
-            { id: 'truth', label: '3. 真相图谱', icon: <GitBranch className="h-4 w-4" /> },
-            { id: 'combat', label: '4. 战术战斗', icon: <Swords className="h-4 w-4" /> },
-          ] as { id: TutorialTabId; label: string; icon: React.ReactNode }[]).map((tab) => {
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => onChangeTab(tab.id)}
-                className={`flex items-center justify-center gap-1.5 border-r border-[#191714]/15 px-3 py-2.5 text-xs font-bold transition-colors last:border-r-0 cursor-pointer whitespace-nowrap ${
-                  active
-                    ? 'bg-[#f4ebd6] text-[#8c2e26] shadow-[inset_0_-3px_0_#8c2e26]'
-                    : 'text-[#4d4335] hover:bg-[#eee2c9] hover:text-[#191714]'
-                }`}
-              >
-                {tab.icon}
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </nav>
+          <div className="hidden md:block">
+            <EditorialFigurePlate
+              src={menuCasefileDeskUrl}
+              alt="案卷勘查桌面版画"
+              caption="图例 · 案卷勘验手稿"
+              heightClass="h-28"
+            />
+          </div>
+        </aside>
 
-        {/* Body */}
+        {/* Right Broadsheet Body */}
         <div className="flex-1 overflow-y-auto px-5 py-4 sm:px-6 sm:py-5 space-y-5 text-[13px] leading-relaxed">
           {activeTab === 'explore' && (
             <>
@@ -651,37 +676,7 @@ export const TutorialGuideModal: React.FC<TutorialGuideModalProps> = ({
             </>
           )}
         </div>
-
-        {/* Footer */}
-        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[#191714]/25 bg-[#e6dac2] px-5 py-2.5 text-xs">
-          <div className="flex flex-wrap items-center gap-4">
-            <label className="inline-flex items-center gap-2 text-[#2d251b] cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={autoContextTips}
-                onChange={onToggleAutoContextTips}
-                className="accent-[#8c2e26]"
-              />
-              <span>首次进入资料 / 图谱 / 战斗时自动弹出简短提示</span>
-            </label>
-            <button
-              type="button"
-              onClick={onResetTutorial}
-              className="inline-flex items-center gap-1 text-[#6e5638] transition-colors hover:text-[#8c2e26] cursor-pointer"
-            >
-              <RotateCcw className="h-3 w-3" />
-              <span>重置提示进度</span>
-            </button>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="bg-[#191714] px-4 py-1.5 font-serif text-xs font-bold tracking-wider text-[#f1e7d2] transition-colors hover:bg-[#312a22] cursor-pointer"
-          >
-            合上手册，继续调查
-          </button>
-        </footer>
       </div>
-    </div>
+    </BroadsheetModalShell>
   );
 };

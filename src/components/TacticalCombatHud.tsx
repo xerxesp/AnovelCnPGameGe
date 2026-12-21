@@ -222,13 +222,13 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
       <div className="flex items-start justify-between gap-3">
         {/* Officer Card */}
         <div
-          className={`print-dark-slab pointer-events-auto flex max-w-md items-center gap-3 px-3 py-2.5 shadow-2xl transition-all duration-150 ${
+          className={`crpg-hud-plate pointer-events-auto flex max-w-md items-center gap-3 px-3 py-2 shadow-2xl transition-all duration-150 ${
             combat.skillAnims.some(
               (a) => a.hitTarget === 'enemy' && performance.now() - a.createdAt < a.durationMs
             )
-              ? 'scale-[1.015] border border-[#e3b25d]'
+              ? 'scale-[1.015] border-[#e3b25d]'
               : isElite
-              ? 'border border-[#a83832]/85'
+              ? 'border-[#a83832]/85'
               : ''
           }`}
         >
@@ -332,17 +332,17 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
           </div>
         </div>
 
-        {/* Officer Live Quote / Speech Bubble (Compact) */}
-        <div className="print-paper pointer-events-auto hidden max-w-sm border border-[#191714] px-3 py-2 shadow-xl md:block">
-          <div className="mb-0.5 flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-[#6e5d43]">
+        {/* Officer Live Quote / Speech Bubble (Compact Broadsheet Slip) */}
+        <div className="broadsheet-surface pointer-events-auto hidden max-w-xs px-3 py-2 md:block">
+          <div className="mb-0.5 flex items-center gap-1.5 text-[10.5px] font-semibold text-[#6e5d43] border-b border-[#1d1914]/15 pb-0.5">
             <Volume2 className="h-3 w-3 text-[#8c2e26]" />
-            <span>{officer.name} · 现场盘问</span>
+            <span>{officer.name}</span>
           </div>
-          <p className="font-serif text-[13px] leading-snug text-[#191714]">
+          <p className="font-serif text-[12.5px] leading-snug text-[#1d1914] mt-1">
             「{enemy.lastSpeechText}」
           </p>
-          <p className="mt-1 border-t border-[#191714]/15 pt-1 text-[10px] text-[#5f5039]">
-            弱点提示：{officer.weaknessHint}
+          <p className="mt-1 text-[10px] text-[#5f5039]">
+            破绽：{officer.weaknessHint}
           </p>
         </div>
       </div>
@@ -516,9 +516,9 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
         )}
       </div>
 
-      {/* BOTTOM BAR: Compact 1940s Printmaking Tactical Command Dock */}
+      {/* BOTTOM BAR: Refined 1940s Broadsheet Tactical Command Dock */}
       {!isEnded && (
-        <div className="print-dark-slab pointer-events-auto mx-auto w-full max-w-4xl border border-[#b59049]/50 px-3 py-2 shadow-2xl">
+        <div className="crpg-hud-plate pointer-events-auto mx-auto w-full max-w-4xl px-3 py-2">
           {/* Status / Hint row */}
           <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 border-b border-[#f1e7d2]/15 pb-1 text-[11px]">
             <div className="flex items-center gap-3">
