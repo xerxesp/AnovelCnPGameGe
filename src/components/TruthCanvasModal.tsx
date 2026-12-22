@@ -54,6 +54,7 @@ import {
   formatClueFactionLabel,
   type BondTierIndex,
   type DebugTierOverrideMap,
+  type FactionPointsMap,
   type TruthBondSummary,
 } from '../data/truthBond';
 import type { FactionId } from '../data/gameData';
@@ -88,6 +89,9 @@ interface TruthCanvasModalProps {
   debugTierOverrides?: DebugTierOverrideMap;
   onSetDebugTier?: (faction: FactionId, tier: BondTierIndex | 0 | null) => void;
   onResetDebugTiers?: () => void;
+  factionPoints?: FactionPointsMap;
+  unbindCards?: number;
+  onOpenBondPrivileges?: (tab?: 'innovation' | 'order' | 'doubt') => void;
 }
 
 type ArmedSlot =
@@ -510,6 +514,9 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
   debugTierOverrides,
   onSetDebugTier,
   onResetDebugTiers,
+  factionPoints,
+  unbindCards,
+  onOpenBondPrivileges,
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const cardRefs = useRef<Partial<Record<TruthId, HTMLElement | null>>>({});
@@ -1937,6 +1944,11 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                               <span className="ml-1 text-[10px] text-[#5c5345]">
                                 {st.isOverridden ? `调试(${st.effectiveCount}张)` : `${st.realCount}张`}
                               </span>
+                              {factionPoints && fid !== 'economy' && (
+                                <span className="ml-1.5 text-[10px] font-bold text-[#6e521e]">
+                                  · {factionPoints[fid] ?? 0}点
+                                </span>
+                              )}
                             </div>
                           </div>
 
@@ -2009,12 +2021,29 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                                   )}
                                   <div className="min-w-0 leading-snug">
                                     <span className="font-bold font-mono-num">T{b.tier}({b.threshold}张)：</span>
-                                    <span>{b.faction === 'economy' ? b.effect : '拥有羁绊 Buff'}</span>
+                                    <span>{b.effect}</span>
                                   </div>
                                 </div>
                               );
                             })}
                           </div>
+
+                          {onOpenBondPrivileges && fid !== 'economy' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                playClick(540);
+                                onOpenBondPrivileges(fid as 'innovation' | 'order' | 'doubt');
+                              }}
+                              className={`w-full mt-1 py-1 px-2 text-[10.5px] font-bold border transition-colors cursor-pointer ${
+                                st.highestTier > 0
+                                  ? `${vis.stampClass} hover:brightness-110`
+                                  : 'bg-[#efe6d4] text-[#5d5344] border-[#b6a78b] hover:border-[#191714]'
+                              }`}
+                            >
+                              {st.highestTier > 0 ? `打开${vis.name}特权台 →` : `预览${vis.name}特权台`}
+                            </button>
+                          )}
                         </div>
                       );
                     })}
@@ -2025,6 +2054,11 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                     <span className="font-bold text-[#3d352a] shrink-0">
                       已核验结局卡（{bondSummary.totalOutcomeCount} 张，无阵营 {bondSummary.neutralOutcomeCount} 张）：
                     </span>
+                    {typeof unbindCards === 'number' && unbindCards > 0 && (
+                      <span className="px-2 py-0.5 text-[10px] font-bold border border-[#8c2e26] bg-[#f5e4e1] text-[#681f19]">
+                        解绑卡 ×{unbindCards}
+                      </span>
+                    )}
                     {bondSummary.verifiedOutcomes.length === 0 ? (
                       <span className="text-[#695f4f]">暂未核验结局卡，填入带阵营分数的线索后自动计入。</span>
                     ) : (

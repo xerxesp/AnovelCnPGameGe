@@ -19,6 +19,7 @@ import {
   formatClueFactionLabel,
   getClueFactionScores,
   getClueSellPrice,
+  getDynamicCluePrice,
   type TruthBondSummary,
 } from '../data/truthBond';
 import menuMerchantStallUrl from '../assets/images/menu_clue_merchant_stall_1797689181312.jpg';
@@ -55,6 +56,8 @@ interface ClueMerchantModalProps {
   investments: { bar: boolean; store: boolean };
   gambleHistory: GambleHistoryEntry[];
   investmentLogs: InvestmentLogEntry[];
+  dynamicMarketActive?: boolean;
+  day?: number;
   onBuyClue: (clueId: number, cost: number) => void;
   onSellClue: (clueId: number, payout: number) => void;
   onBuyGear: (gearId: string, cost: number) => void;
@@ -78,6 +81,8 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
   investments,
   gambleHistory,
   investmentLogs,
+  dynamicMarketActive = false,
+  day = 1,
   onBuyClue,
   onSellClue,
   onBuyGear,
@@ -356,11 +361,19 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
                     </button>
                   ))}
                 </div>
-                {bondSummary.hasEconomyT3 && (
-                  <span className="text-[11px] font-semibold text-[#7d5210] tracking-[0.06em]">
-                    线人搭头 · 购卡 20% 概率赠 1 张
-                  </span>
-                )}
+                <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold tracking-[0.06em]">
+                  {bondSummary.hasOrderT1 && (
+                    <span className="text-[#23425c]">秩序T1 · 购卡随机 +1~2 点</span>
+                  )}
+                  {dynamicMarketActive && (
+                    <span className="text-[#275943]">创新T5 · 供需浮动物价</span>
+                  )}
+                  {bondSummary.hasEconomyT3 && (
+                    <span className="text-[#7d5210]">
+                      线人搭头 · 购卡 20% 概率赠 1 张
+                    </span>
+                  )}
+                </div>
               </div>
 
               {filteredAvailableClues.length === 0 ? (
@@ -370,7 +383,9 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
               ) : (
                 <div className="divide-y divide-dashed divide-[#b8aa90]">
                   {filteredAvailableClues.map((clue) => {
-                    const canAfford = coins >= clue.price;
+                    const price = getDynamicCluePrice(clue, dynamicMarketActive, day);
+                    const delta = price - clue.price;
+                    const canAfford = coins >= price;
                     const factionInfo = formatClueFactionLabel(clue);
                     const rowKey = `buy-${clue.id}`;
                     const isOpen = expandedId === rowKey;
@@ -400,13 +415,22 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
                           </button>
 
                           <div className="flex items-center gap-3 shrink-0">
-                            <span className="font-mono-num text-sm font-bold text-[#8c2e26] tabular-nums w-14 text-right tracking-[0.04em]">
-                              {clue.price} 金
+                            <span className="font-mono-num text-sm font-bold text-[#8c2e26] tabular-nums w-20 text-right tracking-[0.04em] whitespace-nowrap">
+                              {price} 金
+                              {dynamicMarketActive && delta !== 0 && (
+                                <span
+                                  className={`ml-1 text-[10px] ${
+                                    delta < 0 ? 'text-[#275943]' : 'text-[#8c2e26]'
+                                  }`}
+                                >
+                                  ({delta > 0 ? `+${delta}` : delta})
+                                </span>
+                              )}
                             </span>
                             <button
                               type="button"
                               disabled={!canAfford}
-                              onClick={() => onBuyClue(clue.id, clue.price)}
+                              onClick={() => onBuyClue(clue.id, price)}
                               className="px-3 py-1 text-xs font-bold tracking-[0.08em] bg-[#191612] text-[#f5eedc] hover:bg-[#8c2e26] disabled:opacity-35 disabled:cursor-not-allowed transition-colors whitespace-nowrap inline-flex items-center gap-1"
                             >
                               <ShoppingBag className="w-3 h-3" />

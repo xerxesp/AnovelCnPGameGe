@@ -749,6 +749,58 @@ body,
   }
 }
 
+@keyframes crpgMistDriftAlt {
+  0% {
+    transform: translate3d(3%, 0, 0);
+    opacity: 0.14;
+  }
+  50% {
+    transform: translate3d(-3.5%, 1.2%, 0);
+    opacity: 0.28;
+  }
+  100% {
+    transform: translate3d(3%, 0, 0);
+    opacity: 0.14;
+  }
+}
+
+@keyframes crpgGaslampPulse {
+  0%, 100% {
+    opacity: 0.48;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  32% {
+    opacity: 0.66;
+    transform: scale(1.035) translate3d(0, -0.4%, 0);
+  }
+  58% {
+    opacity: 0.52;
+    transform: scale(0.99) translate3d(0.3%, 0.2%, 0);
+  }
+  78% {
+    opacity: 0.7;
+    transform: scale(1.025) translate3d(-0.2%, 0, 0);
+  }
+}
+
+@keyframes crpgGrainShift {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  25% {
+    transform: translate3d(-1.2%, 0.8%, 0);
+  }
+  50% {
+    transform: translate3d(0.9%, -1.1%, 0);
+  }
+  75% {
+    transform: translate3d(-0.7%, -0.5%, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
 .crpg-keyart-breathe {
   animation: crpgKeyArtBreathe 28s ease-in-out infinite;
   will-change: transform;
@@ -759,14 +811,46 @@ body,
   will-change: transform, opacity;
 }
 
+.crpg-mist-drift-alt {
+  animation: crpgMistDriftAlt 26s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.crpg-gaslamp-pulse {
+  background:
+    radial-gradient(ellipse 30% 40% at 73% 41%, rgba(242, 186, 98, 0.28) 0%, rgba(196, 128, 48, 0.12) 40%, transparent 74%),
+    radial-gradient(ellipse 46% 36% at 69% 22%, rgba(214, 174, 108, 0.11) 0%, transparent 70%);
+  mix-blend-mode: screen;
+  animation: crpgGaslampPulse 7.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* 1948 Copperplate Edge-Burn Vignette (warm sepia-charcoal ink falloff) */
+.crpg-vintage-vignette {
+  background:
+    radial-gradient(ellipse 84% 78% at 58% 46%, transparent 38%, rgba(12, 8, 5, 0.42) 72%, rgba(6, 4, 2, 0.86) 100%),
+    linear-gradient(180deg, rgba(8, 5, 3, 0.56) 0%, transparent 18%, transparent 78%, rgba(6, 4, 2, 0.78) 100%);
+  box-shadow: inset 0 0 130px 28px rgba(5, 3, 2, 0.72);
+}
+
+/* Subtle 1948 broadsheet / silver-gelatin film grain overlay */
+.crpg-archival-grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.65'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+  opacity: 0.075;
+  mix-blend-mode: overlay;
+  animation: crpgGrainShift 0.9s steps(2, end) infinite;
+}
+
+/* Subtle static angled rain haze fallback layer under the live canvas rain */
 .crpg-rain-layer {
   background-image: repeating-linear-gradient(
-    -14deg,
-    transparent 0 28px,
-    rgba(232, 220, 194, 0.045) 28px 29px
+    -13deg,
+    transparent 0 46px,
+    rgba(232, 218, 188, 0.028) 46px 47px
   );
   background-size: 100% 100%;
-  animation: crpgRainFall 2.4s linear infinite;
+  animation: crpgRainFall 2.1s linear infinite;
   will-change: transform;
 }
 
@@ -990,6 +1074,9 @@ body,
 @media (prefers-reduced-motion: reduce) {
   .crpg-keyart-breathe,
   .crpg-mist-drift,
+  .crpg-mist-drift-alt,
+  .crpg-gaslamp-pulse,
+  .crpg-archival-grain,
   .crpg-rain-layer,
   .crpg-vinyl-spin,
   .crpg-metal-sheen {

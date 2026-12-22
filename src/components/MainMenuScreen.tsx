@@ -55,6 +55,261 @@ const RegistrationCorner: React.FC<{ className?: string }> = ({ className = '' }
   </svg>
 );
 
+interface RainStreak {
+  x: number;
+  y: number;
+  len: number;
+  speed: number;
+  alpha: number;
+  width: number;
+  layer: 0 | 1 | 2;
+}
+
+interface RainRipple {
+  x: number;
+  y: number;
+  rx: number;
+  maxRx: number;
+  alpha: number;
+  speed: number;
+}
+
+interface MistMote {
+  x: number;
+  y: number;
+  r: number;
+  vx: number;
+  vy: number;
+  phase: number;
+  alpha: number;
+}
+
+/**
+ * Lightweight DPR-scaled 1948 nocturnal rain canvas:
+ * Three parallax rain planes that catch warm amber gaslamp light over the right harbor
+ * while dimming into cool sepia mist on the left, paired with wet-cobble micro-ripples
+ * and drifting gaslamp drizzle motes. Honors prefers-reduced-motion.
+ */
+const NocturnalRainCanvas: React.FC = () => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const prefersReduced =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    let width = 0;
+    let height = 0;
+    let rafId = 0;
+    let lastTime = 0;
+
+    const streaks: RainStreak[] = [];
+    const ripples: RainRipple[] = [];
+    const motes: MistMote[] = [];
+
+    const seedScene = (w: number, h: number) => {
+      streaks.length = 0;
+      ripples.length = 0;
+      motes.length = 0;
+
+      const areaFactor = Math.min(1.35, Math.max(0.65, (w * h) / (1440 * 900)));
+      const farCount = Math.round(68 * areaFactor);
+      const midCount = Math.round(46 * areaFactor);
+      const nearCount = Math.round(12 * areaFactor);
+
+      for (let i = 0; i < farCount; i++) {
+        streaks.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          len: 14 + Math.random() * 14,
+          speed: 360 + Math.random() * 140,
+          alpha: 0.06 + Math.random() * 0.08,
+          width: 0.65,
+          layer: 0,
+        });
+      }
+      for (let i = 0; i < midCount; i++) {
+        streaks.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          len: 26 + Math.random() * 24,
+          speed: 580 + Math.random() * 220,
+          alpha: 0.1 + Math.random() * 0.13,
+          width: 0.95,
+          layer: 1,
+        });
+      }
+      for (let i = 0; i < nearCount; i++) {
+        streaks.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          len: 46 + Math.random() * 34,
+          speed: 880 + Math.random() * 260,
+          alpha: 0.12 + Math.random() * 0.12,
+          width: 1.35,
+          layer: 2,
+        });
+      }
+
+      for (let i = 0; i < 14; i++) {
+        motes.push({
+          x: w * (0.48 + Math.random() * 0.44),
+          y: h * (0.16 + Math.random() * 0.62),
+          r: 1.1 + Math.random() * 2.1,
+          vx: -7 + Math.random() * 14,
+          vy: -4 - Math.random() * 8,
+          phase: Math.random() * Math.PI * 2,
+          alpha: 0.14 + Math.random() * 0.24,
+        });
+      }
+    };
+
+    const resize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.max(1, Math.floor(width * dpr));
+      canvas.height = Math.max(1, Math.floor(height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      seedScene(width, height);
+    };
+
+    const windRatio = -0.22; // ~12.4° wind slant matching the stormy night art
+
+    const drawFrame = (dt: number, elapsedSec: number) => {
+      ctx.clearRect(0, 0, width, height);
+
+      // Harbor gaslamp cone coordinates (aligns with key art lantern on right two-thirds)
+      const lampX = width * 0.72;
+      const lampY = height * 0.43;
+      const lampRadius = Math.max(width, height) * 0.34;
+
+      // 1. Subtle warm drifting mist motes catching gaslamp backlight
+      for (const m of motes) {
+        if (dt > 0) {
+          m.x += m.vx * dt;
+          m.y += m.vy * dt;
+          if (m.y < height * 0.08 || m.x < width * 0.4 || m.x > width * 0.98) {
+            m.x = width * (0.56 + Math.random() * 0.34);
+            m.y = height * (0.64 + Math.random() * 0.24);
+          }
+        }
+        const flicker = 0.65 + 0.35 * Math.sin(elapsedSec * 1.4 + m.phase);
+        const grad = ctx.createRadialGradient(m.x, m.y, 0, m.x, m.y, m.r * 2.8);
+        grad.addColorStop(0, `rgba(250, 218, 146, ${(m.alpha * flicker).toFixed(3)})`);
+        grad.addColorStop(1, 'rgba(218, 162, 76, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, m.r * 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 2. Three-plane parallax rain streaks with dynamic amber gaslamp scattering
+      ctx.lineCap = 'round';
+      for (const s of streaks) {
+        if (dt > 0) {
+          s.y += s.speed * dt;
+          s.x += s.speed * windRatio * dt;
+          if (s.y - s.len > height + 20 || s.x < -80) {
+            s.x = Math.random() * (width + 180) - 40;
+            s.y = -20 - Math.random() * 140;
+          }
+        }
+
+        const dx = s.x - lampX;
+        const dy = s.y - lampY;
+        const distSq = dx * dx + dy * dy;
+        const lampBoost = Math.max(0, 1 - Math.sqrt(distSq) / lampRadius);
+
+        const tailX = s.x - s.len * windRatio;
+        const tailY = s.y - s.len;
+
+        const r = Math.round(212 + lampBoost * 42);
+        const g = Math.round(206 + lampBoost * 14);
+        const b = Math.round(190 - lampBoost * 44);
+        const alpha = Math.min(0.46, s.alpha + lampBoost * (s.layer === 1 ? 0.18 : 0.1));
+
+        const grad = ctx.createLinearGradient(tailX, tailY, s.x, s.y);
+        grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0)`);
+        grad.addColorStop(0.7, `rgba(${r}, ${g}, ${b}, ${(alpha * 0.55).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`);
+
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = s.width;
+        ctx.beginPath();
+        ctx.moveTo(tailX, tailY);
+        ctx.lineTo(s.x, s.y);
+        ctx.stroke();
+      }
+
+      // 3. Occasional subtle wet-pavement splash ripples in lower harbor strip
+      if (dt > 0 && ripples.length < 7 && Math.random() < dt * 4.2) {
+        ripples.push({
+          x: width * (0.36 + Math.random() * 0.58),
+          y: height * (0.8 + Math.random() * 0.16),
+          rx: 2,
+          maxRx: 14 + Math.random() * 16,
+          alpha: 0.24 + Math.random() * 0.14,
+          speed: 22 + Math.random() * 14,
+        });
+      }
+
+      for (let i = ripples.length - 1; i >= 0; i--) {
+        const rp = ripples[i];
+        if (dt > 0) {
+          rp.rx += rp.speed * dt;
+          if (rp.rx >= rp.maxRx) {
+            ripples.splice(i, 1);
+            continue;
+          }
+        }
+        const progress = rp.rx / rp.maxRx;
+        const fade = (1 - progress) * rp.alpha;
+        ctx.strokeStyle = `rgba(232, 206, 152, ${fade.toFixed(3)})`;
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.ellipse(rp.x, rp.y, rp.rx, rp.rx * 0.26, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    };
+
+    resize();
+    window.addEventListener('resize', resize);
+
+    if (prefersReduced) {
+      drawFrame(0, 0);
+    } else {
+      const start = performance.now();
+      lastTime = start;
+      const tick = (now: number) => {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        drawFrame(dt, (now - start) / 1000);
+        rafId = window.requestAnimationFrame(tick);
+      };
+      rafId = window.requestAnimationFrame(tick);
+    }
+
+    return () => {
+      window.removeEventListener('resize', resize);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      className="pointer-events-none absolute inset-0 w-full h-full"
+      aria-hidden="true"
+    />
+  );
+};
+
 /**
  * Hidden inline SVG filter bank imparting subtle 1948 letterpress edge distress,
  * horizontal brushed-brass micro-pitting, and aged patina strictly within glyph silhouettes.
@@ -484,18 +739,26 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
           <div className="w-full h-full bg-[radial-gradient(ellipse_at_72%_38%,rgba(148,108,48,0.28)_0%,rgba(22,26,30,0.92)_46%,#0c0a08_85%)]" />
         )}
 
-        {/* Ambient Swirling Mist Veil (Compositor-Only) */}
-        <div className="crpg-mist-drift pointer-events-none absolute -inset-x-16 bottom-0 h-[55%] bg-[radial-gradient(ellipse_at_35%_85%,rgba(168,176,174,0.16)_0%,rgba(30,36,38,0.08)_42%,transparent_72%)]" />
+        {/* Layered Harbor Mist Banks (Compositor-Only Counter-Drift) */}
+        <div className="crpg-mist-drift-alt pointer-events-none absolute -inset-x-20 top-[18%] h-[42%] bg-[radial-gradient(ellipse_at_68%_45%,rgba(196,176,136,0.12)_0%,rgba(42,38,34,0.06)_44%,transparent_72%)]" />
+        <div className="crpg-mist-drift pointer-events-none absolute -inset-x-16 bottom-0 h-[56%] bg-[radial-gradient(ellipse_at_35%_85%,rgba(168,176,174,0.16)_0%,rgba(30,36,38,0.08)_42%,transparent_72%)]" />
 
-        {/* Subtle Rain Streaks Overlay */}
-        <div className="crpg-rain-layer pointer-events-none absolute -inset-y-12 inset-x-0 opacity-60" />
+        {/* Subtle Breathing Warm Gaslamp Volumetric Glow */}
+        <div className="crpg-gaslamp-pulse pointer-events-none absolute inset-0" />
 
-        {/* Organic Seamless Vignette Scrim — Zero Boxy Slab Cutoffs */}
+        {/* Atmospheric Base Rain Haze + Live Three-Plane Gaslamp-Lit Rain Canvas */}
+        <div className="crpg-rain-layer pointer-events-none absolute -inset-y-12 inset-x-0 opacity-75" />
+        <NocturnalRainCanvas />
+
+        {/* Organic Left Scrim + 1948 Copperplate Edge-Burn Vignette */}
         <div className="crpg-atmospheric-scrim pointer-events-none absolute inset-0" />
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#080604]/72 via-transparent via-24% to-[#080604]/42" />
+        <div className="crpg-vintage-vignette pointer-events-none absolute inset-0" />
+
+        {/* Subtle 1948 Archival Silver-Gelatin Film Grain */}
+        <div className="crpg-archival-grain pointer-events-none absolute -inset-8" />
 
         {/* Whisper-Subtle Outer Hairline Frame with Pure Geometric Registration Marks */}
-        <div className="pointer-events-none absolute inset-3 sm:inset-5 border border-[#c59b45]/18">
+        <div className="pointer-events-none absolute inset-3 sm:inset-5 border border-[#c59b45]/20 shadow-[inset_0_0_0_1px_rgba(248,228,176,0.05)]">
           <RegistrationCorner className="absolute -top-[6.5px] -left-[6.5px]" />
           <RegistrationCorner className="absolute -top-[6.5px] -right-[6.5px]" />
           <RegistrationCorner className="absolute -bottom-[6.5px] -left-[6.5px]" />
