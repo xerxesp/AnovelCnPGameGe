@@ -4,12 +4,8 @@
  * and crops panoramic nocturnal district backdrops for zero-allocation 60fps Canvas 2D rendering.
  */
 
-import terrainAtlasAUrl from '../assets/images/map_terrain_atlas_a_1796626018315.jpg';
-import terrainAtlasBUrl from '../assets/images/map_terrain_atlas_b_1796626042784.jpg';
-import backdropYardUrl from '../assets/images/backdrop_old_yard_1797689184553.jpg';
-import backdropParkUrl from '../assets/images/backdrop_clocktower_park_1797332633941.jpg';
-import backdropCellarUrl from '../assets/images/backdrop_cellar_vault_1797690802632.jpg';
-import backdropHarborUrl from '../assets/images/map_backdrop_harbor_1796626023702.jpg';
+import terrainAtlasUrl from '../assets/images/atlas_map_terrain.jpg';
+import backdropsAtlasUrl from '../assets/images/atlas_map_backdrops.jpg';
 import worldOverviewMapUrl from '../assets/images/map_world_overview_1796626009039.jpg';
 
 import type { MapId } from '../data/crpgWorld';
@@ -51,7 +47,7 @@ export type SpritePrintFilterKey = keyof typeof SPRITE_PRINT_FILTERS;
 
 interface TerrainCellSpec {
   type: TexturedTileType;
-  col: 0 | 1;
+  col: 0 | 1 | 2 | 3;
   row: 0 | 1;
   /** Subtle darkness veil so terrain sits naturally under bright woodcut characters/props */
   shadeAlpha: number;
@@ -59,23 +55,21 @@ interface TerrainCellSpec {
   tintRgba: string;
 }
 
-const TERRAIN_ATLAS_SPECS: Array<{ url: string; cells: TerrainCellSpec[] }> = [
+// atlas_map_terrain.jpg (4x2 uniform grid inside 2048x1024)
+const TERRAIN_ATLAS_SPECS: Array<{ url: string; cols: number; rows: number; cells: TerrainCellSpec[] }> = [
   {
-    url: terrainAtlasAUrl,
+    url: terrainAtlasUrl,
+    cols: 4,
+    rows: 2,
     cells: [
       { type: 'cobble', col: 0, row: 0, shadeAlpha: 0.24, tintRgba: 'rgba(14, 24, 38, 0.14)' },
       { type: 'stone', col: 1, row: 0, shadeAlpha: 0.44, tintRgba: 'rgba(22, 36, 52, 0.28)' },
       { type: 'wood', col: 0, row: 1, shadeAlpha: 0.26, tintRgba: 'rgba(18, 28, 38, 0.18)' },
       { type: 'water', col: 1, row: 1, shadeAlpha: 0.26, tintRgba: 'rgba(12, 26, 40, 0.16)' },
-    ],
-  },
-  {
-    url: terrainAtlasBUrl,
-    cells: [
-      { type: 'mud', col: 0, row: 0, shadeAlpha: 0.28, tintRgba: 'rgba(18, 30, 34, 0.18)' },
-      { type: 'carpet', col: 1, row: 0, shadeAlpha: 0.26, tintRgba: 'rgba(18, 20, 28, 0.18)' },
-      { type: 'grate', col: 0, row: 1, shadeAlpha: 0.24, tintRgba: 'rgba(14, 28, 38, 0.22)' },
-      { type: 'wall', col: 1, row: 1, shadeAlpha: 0.52, tintRgba: 'rgba(12, 20, 30, 0.24)' },
+      { type: 'mud', col: 2, row: 0, shadeAlpha: 0.28, tintRgba: 'rgba(18, 30, 34, 0.18)' },
+      { type: 'carpet', col: 3, row: 0, shadeAlpha: 0.26, tintRgba: 'rgba(18, 20, 28, 0.18)' },
+      { type: 'grate', col: 2, row: 1, shadeAlpha: 0.24, tintRgba: 'rgba(14, 28, 38, 0.22)' },
+      { type: 'wall', col: 3, row: 1, shadeAlpha: 0.52, tintRgba: 'rgba(12, 20, 30, 0.24)' },
     ],
   },
 ];
@@ -93,16 +87,18 @@ let startedLoading = false;
  */
 function bakeIsoTileVariants(
   img: HTMLImageElement,
-  spec: TerrainCellSpec
+  spec: TerrainCellSpec,
+  cols: number,
+  rows: number
 ): HTMLCanvasElement[] {
-  const halfW = Math.floor(img.naturalWidth / 2);
-  const halfH = Math.floor(img.naturalHeight / 2);
+  const cellW = Math.floor(img.naturalWidth / cols);
+  const cellH = Math.floor(img.naturalHeight / rows);
   // Generous 14px inset strips any faint divider hairline between quadrants
-  const inset = Math.max(12, Math.floor(halfW * 0.03));
-  const qx = spec.col * halfW + inset;
-  const qy = spec.row * halfH + inset;
-  const qw = halfW - inset * 2;
-  const qh = halfH - inset * 2;
+  const inset = Math.max(12, Math.floor(cellW * 0.03));
+  const qx = spec.col * cellW + inset;
+  const qy = spec.row * cellH + inset;
+  const qw = cellW - inset * 2;
+  const qh = cellH - inset * 2;
   const subW = Math.floor(qw / 2);
   const subH = Math.floor(qh / 2);
 
@@ -188,13 +184,13 @@ export function ensureMapArtLoaded(): void {
   if (startedLoading) return;
   startedLoading = true;
 
-  // 1. Load & bake 8 woodcut terrain textures
+  // 1. Load & bake all 8 woodcut terrain textures from a single merged 4x2 atlas
   for (const atlas of TERRAIN_ATLAS_SPECS) {
     const img = new Image();
     img.decoding = 'async';
     img.onload = () => {
       for (const cell of atlas.cells) {
-        const baked = bakeIsoTileVariants(img, cell);
+        const baked = bakeIsoTileVariants(img, cell, atlas.cols, atlas.rows);
         if (baked.length >= 4) {
           isoTileCache[cell.type] = baked;
         }
@@ -203,58 +199,61 @@ export function ensureMapArtLoaded(): void {
     img.src = atlas.url;
   }
 
-  // 2. Load 4 dedicated panoramic nocturnal backdrops (Yard, Park Clocktower, Cellar, Harbor)
-  const loadBackdrop = (
-    url: string,
-    targets: MapId[],
-    crop: { cropX: number; cropY: number; cropW: number; cropH: number; focusY: number; baseAlpha: number }
-  ) => {
-    const img = new Image();
-    img.decoding = 'async';
-    img.onload = () => {
-      const entry: CroppedBackdrop = { image: img, ...crop };
-      targets.forEach((m) => {
-        backdropCache[m] = entry;
-      });
+  // 2. Load all 4 panoramic nocturnal backdrops from a single merged 2x2 atlas
+  const backdropImg = new Image();
+  backdropImg.decoding = 'async';
+  backdropImg.onload = () => {
+    const setQuad = (
+      mapId: MapId,
+      qCol: 0 | 1,
+      qRow: 0 | 1,
+      crop: { cropX: number; cropY: number; cropW: number; cropH: number; focusY: number; baseAlpha: number }
+    ) => {
+      backdropCache[mapId] = {
+        image: backdropImg,
+        cropX: qCol * 0.5 + crop.cropX * 0.5,
+        cropY: qRow * 0.5 + crop.cropY * 0.5,
+        cropW: crop.cropW * 0.5,
+        cropH: crop.cropH * 0.5,
+        focusY: crop.focusY,
+        baseAlpha: crop.baseAlpha,
+      };
     };
-    img.src = url;
+
+    setQuad('yard', 0, 0, {
+      cropX: 0.03,
+      cropY: 0.04,
+      cropW: 0.94,
+      cropH: 0.92,
+      focusY: 0.3,
+      baseAlpha: 0.56,
+    });
+    setQuad('park', 1, 0, {
+      cropX: 0.01,
+      cropY: 0.01,
+      cropW: 0.98,
+      cropH: 0.98,
+      focusY: 0.34,
+      baseAlpha: 0.6,
+    });
+    setQuad('cellar', 0, 1, {
+      cropX: 0.03,
+      cropY: 0.04,
+      cropW: 0.94,
+      cropH: 0.92,
+      focusY: 0.34,
+      baseAlpha: 0.54,
+    });
+    setQuad('harbor', 1, 1, {
+      cropX: 0.04,
+      cropY: 0.05,
+      cropW: 0.92,
+      cropH: 0.88,
+      focusY: 0.34,
+      baseAlpha: 0.56,
+    });
   };
-
-  loadBackdrop(backdropYardUrl, ['yard'], {
-    cropX: 0.03,
-    cropY: 0.04,
-    cropW: 0.94,
-    cropH: 0.92,
-    focusY: 0.3,
-    baseAlpha: 0.56,
-  });
-
-  loadBackdrop(backdropParkUrl, ['park'], {
-    cropX: 0,
-    cropY: 0,
-    cropW: 1,
-    cropH: 1,
-    focusY: 0.34,
-    baseAlpha: 0.6,
-  });
-
-  loadBackdrop(backdropCellarUrl, ['cellar'], {
-    cropX: 0.03,
-    cropY: 0.04,
-    cropW: 0.94,
-    cropH: 0.92,
-    focusY: 0.34,
-    baseAlpha: 0.54,
-  });
-
-  loadBackdrop(backdropHarborUrl, ['harbor'], {
-    cropX: 0.04,
-    cropY: 0.05,
-    cropW: 0.92,
-    cropH: 0.88,
-    focusY: 0.34,
-    baseAlpha: 0.56,
-  });
+  backdropImg.src = backdropsAtlasUrl;
 }
 
 export function getIsoTerrainTile(

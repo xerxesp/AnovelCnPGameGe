@@ -4,28 +4,9 @@
  * halo-free, tightly cropped offscreen HTMLCanvasElement sprites for 60fps Canvas 2D rendering.
  */
 
-import castASheetUrl from '../assets/images/iso_sprites_cast_a_1796619645853.jpg';
-import castBSheetUrl from '../assets/images/iso_sprites_cast_b_1796619655177.jpg';
-import heroPropsSheetUrl from '../assets/images/iso_sprites_hero_props_1796619649891.jpg';
-import buildingsSheetUrl from '../assets/images/iso_buildings_atlas_1796619652938.jpg';
-import propsASheetUrl from '../assets/images/iso_props_atlas_a_1796619653473.jpg';
-import propsBSheetUrl from '../assets/images/iso_props_atlas_b_1796619655150.jpg';
-import sceneDetailsAtlasUrl from '../assets/images/iso_scene_details_atlas_1797332634157.jpg';
-import itemsCellarAtlasUrl from '../assets/images/iso_items_cellar_atlas_1797345557097.jpg';
-import itemsParkYardAtlasUrl from '../assets/images/iso_items_park_yard_atlas_1797345535899.jpg';
-import itemsHarborAtlasUrl from '../assets/images/iso_items_harbor_atlas_1797345534484.jpg';
-import urbanVariantsAtlasUrl from '../assets/images/iso_urban_variants_atlas_1797689182145.jpg';
-import storyPropsAtlasUrl from '../assets/images/iso_story_props_atlas_1797689183992.jpg';
-import merchantSpriteUrl from '../assets/images/sprite_clue_merchant_1797689180941.jpg';
-import cellarArchV2Url from '../assets/images/sprite_cellar_arch_v2_1797737223562.jpg';
-import patrolPoliceSpriteUrl from '../assets/images/patrol_police_sprite_1797775616570.jpg';
-import elitePoliceSpriteUrl from '../assets/images/elite_police_sprite_1797776449095.jpg';
-import walkProtagonistSheetUrl from '../assets/images/walk_sheet_protagonist_1797330245466.jpg';
-import walkProtagonistBackSheetUrl from '../assets/images/walk_protagonist_back_1797332633343.jpg';
-import walkFriendJudgeSheetUrl from '../assets/images/walk_sheet_friend_judge_1797330244806.jpg';
-import walkPhdBloggerSheetUrl from '../assets/images/walk_sheet_phd_blogger_1797330246993.jpg';
-import walkNeighborAstroSheetUrl from '../assets/images/walk_sheet_neighbor_astro_1797330249033.jpg';
-import walkStreamerCaptainSheetUrl from '../assets/images/walk_sheet_streamer_captain_1797330258051.jpg';
+import isoMainAtlasUrl from '../assets/images/atlas_iso_main.jpg';
+import isoPropsAtlasUrl from '../assets/images/atlas_iso_props.jpg';
+import isoWalksAtlasUrl from '../assets/images/atlas_iso_walks.jpg';
 import {
   buildRiggedCharacterSprite,
   type CharacterRigSpec,
@@ -117,8 +98,16 @@ interface CellSpec {
   minInteriorPocketPx?: number;
 }
 
+interface AtlasRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 interface SheetSpec {
   url: string;
+  rect: AtlasRect;
   cols: number;
   rows: number;
   cells: CellSpec[];
@@ -135,14 +124,17 @@ interface WalkRowSpec {
 
 interface WalkSheetSpec {
   url: string;
+  rect: AtlasRect;
   cols: number;
   rows: number;
   entries: WalkRowSpec[];
 }
 
 const SHEET_SPECS: SheetSpec[] = [
+  // atlas_iso_main.jpg (4x2 slots of 1024x1024 inside 4096x2048)
   {
-    url: castASheetUrl,
+    url: isoMainAtlasUrl,
+    rect: { x: 0, y: 0, w: 0.25, h: 0.5 },
     cols: 2,
     rows: 2,
     cells: [
@@ -153,7 +145,8 @@ const SHEET_SPECS: SheetSpec[] = [
     ],
   },
   {
-    url: castBSheetUrl,
+    url: isoMainAtlasUrl,
+    rect: { x: 0.25, y: 0, w: 0.25, h: 0.5 },
     cols: 2,
     rows: 2,
     cells: [
@@ -164,7 +157,8 @@ const SHEET_SPECS: SheetSpec[] = [
     ],
   },
   {
-    url: heroPropsSheetUrl,
+    url: isoMainAtlasUrl,
+    rect: { x: 0.5, y: 0, w: 0.25, h: 0.5 },
     cols: 2,
     rows: 2,
     cells: [
@@ -175,7 +169,8 @@ const SHEET_SPECS: SheetSpec[] = [
     ],
   },
   {
-    url: buildingsSheetUrl,
+    url: isoMainAtlasUrl,
+    rect: { x: 0.75, y: 0, w: 0.25, h: 0.5 },
     cols: 2,
     rows: 2,
     cells: [
@@ -185,15 +180,8 @@ const SHEET_SPECS: SheetSpec[] = [
     ],
   },
   {
-    url: cellarArchV2Url,
-    cols: 1,
-    rows: 1,
-    cells: [
-      { key: 'prop_cellar_arch', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 28 },
-    ],
-  },
-  {
-    url: propsASheetUrl,
+    url: isoMainAtlasUrl,
+    rect: { x: 0, y: 0.5, w: 0.25, h: 0.5 },
     cols: 2,
     rows: 2,
     cells: [
@@ -204,7 +192,8 @@ const SHEET_SPECS: SheetSpec[] = [
     ],
   },
   {
-    url: propsBSheetUrl,
+    url: isoMainAtlasUrl,
+    rect: { x: 0.25, y: 0.5, w: 0.25, h: 0.5 },
     cols: 2,
     rows: 2,
     cells: [
@@ -215,7 +204,8 @@ const SHEET_SPECS: SheetSpec[] = [
     ],
   },
   {
-    url: sceneDetailsAtlasUrl,
+    url: isoMainAtlasUrl,
+    rect: { x: 0.5, y: 0.5, w: 0.25, h: 0.5 },
     cols: 2,
     rows: 2,
     cells: [
@@ -226,7 +216,8 @@ const SHEET_SPECS: SheetSpec[] = [
     ],
   },
   {
-    url: itemsCellarAtlasUrl,
+    url: isoMainAtlasUrl,
+    rect: { x: 0.75, y: 0.5, w: 0.25, h: 0.5 },
     cols: 2,
     rows: 2,
     cells: [
@@ -236,8 +227,10 @@ const SHEET_SPECS: SheetSpec[] = [
       { key: 'prop_typewriter_desk', col: 1, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 70 },
     ],
   },
+  // atlas_iso_props.jpg (4x2 slots of 1024x1024 inside 4096x2048)
   {
-    url: itemsParkYardAtlasUrl,
+    url: isoPropsAtlasUrl,
+    rect: { x: 0, y: 0, w: 0.25, h: 0.5 },
     cols: 2,
     rows: 2,
     cells: [
@@ -248,7 +241,8 @@ const SHEET_SPECS: SheetSpec[] = [
     ],
   },
   {
-    url: itemsHarborAtlasUrl,
+    url: isoPropsAtlasUrl,
+    rect: { x: 0.25, y: 0, w: 0.25, h: 0.5 },
     cols: 2,
     rows: 2,
     cells: [
@@ -259,31 +253,8 @@ const SHEET_SPECS: SheetSpec[] = [
     ],
   },
   {
-    url: merchantSpriteUrl,
-    cols: 1,
-    rows: 1,
-    cells: [
-      { key: 'char_merchant', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 30 },
-    ],
-  },
-  {
-    url: patrolPoliceSpriteUrl,
-    cols: 1,
-    rows: 1,
-    cells: [
-      { key: 'char_police', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 26 },
-    ],
-  },
-  {
-    url: elitePoliceSpriteUrl,
-    cols: 1,
-    rows: 1,
-    cells: [
-      { key: 'char_police_elite', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 26 },
-    ],
-  },
-  {
-    url: urbanVariantsAtlasUrl,
+    url: isoPropsAtlasUrl,
+    rect: { x: 0.5, y: 0, w: 0.25, h: 0.5 },
     cols: 2,
     rows: 2,
     cells: [
@@ -294,7 +265,8 @@ const SHEET_SPECS: SheetSpec[] = [
     ],
   },
   {
-    url: storyPropsAtlasUrl,
+    url: isoPropsAtlasUrl,
+    rect: { x: 0.75, y: 0, w: 0.25, h: 0.5 },
     cols: 2,
     rows: 2,
     cells: [
@@ -304,11 +276,49 @@ const SHEET_SPECS: SheetSpec[] = [
       { key: 'prop_cask_rack', col: 1, row: 1, defaultFacing: 1, removeAllInteriorWhite: true },
     ],
   },
+  {
+    url: isoPropsAtlasUrl,
+    rect: { x: 0, y: 0.5, w: 0.25, h: 0.5 },
+    cols: 1,
+    rows: 1,
+    cells: [
+      { key: 'prop_cellar_arch', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 28 },
+    ],
+  },
+  {
+    url: isoPropsAtlasUrl,
+    rect: { x: 0.25, y: 0.5, w: 0.25, h: 0.5 },
+    cols: 1,
+    rows: 1,
+    cells: [
+      { key: 'char_merchant', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 30 },
+    ],
+  },
+  {
+    url: isoPropsAtlasUrl,
+    rect: { x: 0.5, y: 0.5, w: 0.25, h: 0.5 },
+    cols: 1,
+    rows: 1,
+    cells: [
+      { key: 'char_police', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 26 },
+    ],
+  },
+  {
+    url: isoPropsAtlasUrl,
+    rect: { x: 0.75, y: 0.5, w: 0.25, h: 0.5 },
+    cols: 1,
+    rows: 1,
+    cells: [
+      { key: 'char_police_elite', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 26 },
+    ],
+  },
 ];
 
+// atlas_iso_walks.jpg (2x3 blocks of 1376x768 inside 2752x2304)
 const WALK_SHEET_SPECS: WalkSheetSpec[] = [
   {
-    url: walkProtagonistSheetUrl,
+    url: isoWalksAtlasUrl,
+    rect: { x: 0, y: 0, w: 0.5, h: 1 / 3 },
     cols: 4,
     rows: 1,
     entries: [
@@ -316,7 +326,8 @@ const WALK_SHEET_SPECS: WalkSheetSpec[] = [
     ],
   },
   {
-    url: walkFriendJudgeSheetUrl,
+    url: isoWalksAtlasUrl,
+    rect: { x: 0, y: 1 / 3, w: 0.5, h: 1 / 3 },
     cols: 4,
     rows: 2,
     entries: [
@@ -325,7 +336,8 @@ const WALK_SHEET_SPECS: WalkSheetSpec[] = [
     ],
   },
   {
-    url: walkPhdBloggerSheetUrl,
+    url: isoWalksAtlasUrl,
+    rect: { x: 0.5, y: 1 / 3, w: 0.5, h: 1 / 3 },
     cols: 4,
     rows: 2,
     entries: [
@@ -334,7 +346,8 @@ const WALK_SHEET_SPECS: WalkSheetSpec[] = [
     ],
   },
   {
-    url: walkNeighborAstroSheetUrl,
+    url: isoWalksAtlasUrl,
+    rect: { x: 0, y: 2 / 3, w: 0.5, h: 1 / 3 },
     cols: 4,
     rows: 2,
     entries: [
@@ -343,7 +356,8 @@ const WALK_SHEET_SPECS: WalkSheetSpec[] = [
     ],
   },
   {
-    url: walkStreamerCaptainSheetUrl,
+    url: isoWalksAtlasUrl,
+    rect: { x: 0.5, y: 2 / 3, w: 0.5, h: 1 / 3 },
     cols: 4,
     rows: 2,
     entries: [
@@ -355,7 +369,8 @@ const WALK_SHEET_SPECS: WalkSheetSpec[] = [
 
 const BACK_WALK_SHEET_SPECS: WalkSheetSpec[] = [
   {
-    url: walkProtagonistBackSheetUrl,
+    url: isoWalksAtlasUrl,
+    rect: { x: 0.5, y: 0, w: 0.5, h: 1 / 3 },
     cols: 4,
     rows: 1,
     entries: [
@@ -551,18 +566,29 @@ function extractGridCellSprite(
     removeAllInteriorWhite: boolean;
     minInteriorPocketPx?: number;
     computeTorsoAnchor?: boolean;
+    rect?: AtlasRect;
   }
 ): ProcessedSprite | null {
-  const cellW = Math.floor(img.naturalWidth / cols);
-  const cellH = Math.floor(img.naturalHeight / rows);
+  const rx = opts.rect ? Math.round(opts.rect.x * img.naturalWidth) : 0;
+  const ry = opts.rect ? Math.round(opts.rect.y * img.naturalHeight) : 0;
+  const rw = opts.rect ? Math.round(opts.rect.w * img.naturalWidth) : img.naturalWidth;
+  const rh = opts.rect ? Math.round(opts.rect.h * img.naturalHeight) : img.naturalHeight;
+  const cellW = Math.floor(rw / cols);
+  const cellH = Math.floor(rh / rows);
   if (cellW <= 8 || cellH <= 8) return null;
 
-  // Slight inset avoids any pixel bleeding across grid midlines
+  // Slight inset avoids any pixel bleeding across grid midlines or atlas block borders
   const padInset = 2;
-  const sx = col * cellW + (col > 0 ? padInset : 0);
-  const sy = row * cellH + (row > 0 ? padInset : 0);
-  const sw = cellW - (col > 0 ? padInset : 0) - (col < cols - 1 ? padInset : 0);
-  const sh = cellH - (row > 0 ? padInset : 0) - (row < rows - 1 ? padInset : 0);
+  const sx = rx + col * cellW + (col > 0 || rx > 0 ? padInset : 0);
+  const sy = ry + row * cellH + (row > 0 || ry > 0 ? padInset : 0);
+  const sw =
+    cellW -
+    (col > 0 || rx > 0 ? padInset : 0) -
+    (col < cols - 1 || rx + rw < img.naturalWidth ? padInset : 0);
+  const sh =
+    cellH -
+    (row > 0 || ry > 0 ? padInset : 0) -
+    (row < rows - 1 || ry + rh < img.naturalHeight ? padInset : 0);
   if (sw <= 8 || sh <= 8) return null;
 
   const work = document.createElement('canvas');
@@ -798,15 +824,22 @@ export function ensureIsoSpritesLoaded(onUpdate?: () => void): void {
   if (loadingStarted) return;
   loadingStarted = true;
 
+  // Deduplicate image fetches so each merged atlas URL is downloaded strictly once (3 requests total)
+  const atlasCallbacks = new Map<string, Array<(img: HTMLImageElement) => void>>();
+  const registerAtlas = (url: string, cb: (img: HTMLImageElement) => void) => {
+    const list = atlasCallbacks.get(url);
+    if (list) list.push(cb);
+    else atlasCallbacks.set(url, [cb]);
+  };
+
   for (const sheet of SHEET_SPECS) {
-    const img = new Image();
-    img.decoding = 'async';
-    img.onload = () => {
+    registerAtlas(sheet.url, (img) => {
       for (const cell of sheet.cells) {
         const processed = extractGridCellSprite(img, cell.col, cell.row, sheet.cols, sheet.rows, {
           defaultFacing: cell.defaultFacing,
           removeAllInteriorWhite: cell.removeAllInteriorWhite,
           minInteriorPocketPx: cell.minInteriorPocketPx,
+          rect: sheet.rect,
         });
         if (processed) {
           spriteCache[cell.key] = processed;
@@ -819,15 +852,11 @@ export function ensureIsoSpritesLoaded(onUpdate?: () => void): void {
           }
         }
       }
-      listeners.forEach((fn) => fn());
-    };
-    img.src = sheet.url;
+    });
   }
 
   for (const walkSheet of WALK_SHEET_SPECS) {
-    const img = new Image();
-    img.decoding = 'async';
-    img.onload = () => {
+    registerAtlas(walkSheet.url, (img) => {
       for (const entry of walkSheet.entries) {
         const extracted: ProcessedSprite[] = [];
         for (let col = 0; col < walkSheet.cols; col++) {
@@ -836,6 +865,7 @@ export function ensureIsoSpritesLoaded(onUpdate?: () => void): void {
             removeAllInteriorWhite: false,
             minInteriorPocketPx: entry.minInteriorPocketPx,
             computeTorsoAnchor: true,
+            rect: walkSheet.rect,
           });
           if (frame) extracted.push(frame);
         }
@@ -852,15 +882,11 @@ export function ensureIsoSpritesLoaded(onUpdate?: () => void): void {
           walkSpriteCache[entry.key] = ordered;
         }
       }
-      listeners.forEach((fn) => fn());
-    };
-    img.src = walkSheet.url;
+    });
   }
 
   for (const walkSheet of BACK_WALK_SHEET_SPECS) {
-    const img = new Image();
-    img.decoding = 'async';
-    img.onload = () => {
+    registerAtlas(walkSheet.url, (img) => {
       for (const entry of walkSheet.entries) {
         const extracted: ProcessedSprite[] = [];
         for (let col = 0; col < walkSheet.cols; col++) {
@@ -869,6 +895,7 @@ export function ensureIsoSpritesLoaded(onUpdate?: () => void): void {
             removeAllInteriorWhite: false,
             minInteriorPocketPx: entry.minInteriorPocketPx,
             computeTorsoAnchor: true,
+            rect: walkSheet.rect,
           });
           if (frame) extracted.push(frame);
         }
@@ -891,10 +918,18 @@ export function ensureIsoSpritesLoaded(onUpdate?: () => void): void {
           }
         }
       }
+    });
+  }
+
+  atlasCallbacks.forEach((cbs, url) => {
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      for (const cb of cbs) cb(img);
       listeners.forEach((fn) => fn());
     };
-    img.src = walkSheet.url;
-  }
+    img.src = url;
+  });
 }
 
 export function getIsoSprite(key: IsoSpriteKey): ProcessedSprite | null {

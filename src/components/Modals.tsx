@@ -221,9 +221,9 @@ export const TasksModal: React.FC<TasksModalProps> = ({
   onOpenCanvas,
   onClose,
 }) => {
-  const [activeTab, setActiveTab] = useState<'quests' | 'truths' | 'echoes'>('quests');
   const [expandedQuestId, setExpandedQuestId] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState<boolean>(true);
+  const [showEchoes, setShowEchoes] = useState<boolean>(false);
 
   const verifiedTargetIds = new Set(
     Object.values(truthDrafts)
@@ -237,17 +237,12 @@ export const TasksModal: React.FC<TasksModalProps> = ({
   const focalQuest = pendingQuests[0] ?? null;
   const secondaryPendingQuests = pendingQuests.slice(1);
 
-  const activeCoreNodes = CORE_TRUTH_NODES.map((node, idx) => ({ node, idx })).filter(
-    ({ node }) => unlockedTruths.has(node.id) && truthDrafts[node.id]?.status !== 'verified'
-  );
-  const resolvedCoreNodes = CORE_TRUTH_NODES.map((node, idx) => ({ node, idx })).filter(
-    ({ node }) => unlockedTruths.has(node.id) && truthDrafts[node.id]?.status === 'verified'
-  );
-  const lockedCoreNodes = CORE_TRUTH_NODES.map((node, idx) => ({ node, idx })).filter(
-    ({ node }) => !unlockedTruths.has(node.id)
-  );
-
-  const verifiedCoreCount = resolvedCoreNodes.length;
+  const activeCoreCount = CORE_TRUTH_NODES.filter(
+    (node) => unlockedTruths.has(node.id) && truthDrafts[node.id]?.status !== 'verified'
+  ).length;
+  const verifiedCoreCount = CORE_TRUTH_NODES.filter(
+    (node) => unlockedTruths.has(node.id) && truthDrafts[node.id]?.status === 'verified'
+  ).length;
   const unlockedExpandedNodes = TRUTH_NODES.filter(
     (n) => n.kind !== 'core' && unlockedTruths.has(n.id)
   );
@@ -284,7 +279,7 @@ export const TasksModal: React.FC<TasksModalProps> = ({
     if (currentMap === targetMap) {
       return (
         <span
-          className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold whitespace-nowrap ${
+          className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold whitespace-nowrap ${
             darkSurface
               ? 'border border-[#7bc29a]/45 bg-[#234d37]/40 text-[#b7e4c9]'
               : 'border border-[#234d37]/35 bg-[#e6efe7] text-[#234d37]'
@@ -300,7 +295,7 @@ export const TasksModal: React.FC<TasksModalProps> = ({
         <button
           type="button"
           onClick={() => handleJumpDistrict(targetMap)}
-          className={`px-3 py-1.5 text-xs font-bold tracking-[0.06em] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+          className={`min-h-[38px] px-3 py-1.5 text-xs font-bold tracking-[0.06em] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
             darkSurface
               ? 'bg-[#8c2e26] text-[#faf3e3] border border-[#e5c176]/60 hover:bg-[#a6372e]'
               : 'bg-[#191612] text-[#f5eedc] hover:bg-[#8c2e26]'
@@ -330,7 +325,7 @@ export const TasksModal: React.FC<TasksModalProps> = ({
       onClose={onClose}
       maxWidthClass="max-w-3xl"
     >
-      <div className="space-y-5">
+      <div className="space-y-6">
         {/* Compact Inline Progress + Primary Action */}
         <div className="flex flex-wrap items-center justify-between gap-4 pb-3.5 border-b border-[#191612]/20">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
@@ -358,112 +353,137 @@ export const TasksModal: React.FC<TasksModalProps> = ({
           <button
             type="button"
             onClick={handleOpenCanvas}
-            className="px-3.5 py-1.5 text-xs font-bold tracking-[0.08em] vermilion-ribbon hover:brightness-110 transition-all inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            className="min-h-[38px] px-3.5 py-1.5 text-xs font-bold tracking-[0.08em] vermilion-ribbon hover:brightness-110 transition-all inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <CrpgTruthWebIcon className="w-3.5 h-3.5" />
             <span>真相图谱</span>
           </button>
         </div>
 
-        {/* Clean 3-Tab Underline Switcher */}
-        <nav aria-label="案件追踪分页" className="flex items-center gap-7 border-b border-[#191612]/22">
-          {(
-            [
-              { id: 'quests', label: '追查任务', count: pendingQuests.length },
-              { id: 'truths', label: '卷宗进度', count: `${verifiedCoreCount}/${CORE_TRUTH_NODES.length}` },
-              { id: 'echoes', label: '局势简讯', count: worldEchoes.length },
-            ] as const
-          ).map((t) => {
-            const isActive = activeTab === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => {
-                  playClick(500);
-                  setActiveTab(t.id);
-                }}
-                className={`pb-2.5 text-xs font-bold tracking-[0.08em] border-b-2 transition-colors whitespace-nowrap shrink-0 inline-flex items-baseline gap-1.5 cursor-pointer ${
-                  isActive
-                    ? 'border-[#8c2e26] text-[#191612]'
-                    : 'border-transparent text-[#726858] hover:text-[#191612]'
-                }`}
-              >
-                <span>{t.label}</span>
-                <span
-                  className={`text-[10px] font-mono-num tabular-nums ${
-                    isActive ? 'text-[#8c2e26]' : 'text-[#968a77]'
-                  }`}
-                >
-                  {t.count}
-                </span>
-              </button>
-            );
-          })}
-        </nav>
+        {/* 1. Active Tracked Quests (Single Spotlight + Secondary Pending / Guidance) */}
+        <section className="space-y-3">
+          <div className="flex items-baseline justify-between">
+            <h3 className="text-[11px] font-bold tracking-[0.12em] text-[#8c2e26]">
+              当前追查
+            </h3>
+            <span className="text-[11px] font-mono-num text-[#6d6354] tabular-nums">
+              {pendingQuests.length > 0 ? `${pendingQuests.length} 项待办` : '无支线待办'}
+            </span>
+          </div>
 
-        {/* TAB 1: Active Spotlight + Secondary Pending + Quiet Archived Ledger */}
-        {activeTab === 'quests' && (
-          <div className="space-y-6">
-            {/* Active Tracked Section */}
-            <section className="space-y-3">
-              <div className="flex items-baseline justify-between">
-                <h3 className="text-[11px] font-bold tracking-[0.12em] text-[#8c2e26]">
-                  当前追踪
-                </h3>
-                <span className="text-[11px] font-mono-num text-[#6d6354] tabular-nums">
-                  {pendingQuests.length} 项待办
-                </span>
-              </div>
+          {focalQuest ? (
+            <>
+              {(() => {
+                const isOpen = expandedQuestId === focalQuest.id;
+                const rewardClue =
+                  focalQuest.rewardClueId !== undefined
+                    ? CLUE_MAP[focalQuest.rewardClueId]
+                    : null;
+                return (
+                  <article className="bg-[#191612] text-[#f5eedc] border border-[#c59b45]/50 p-5 shadow-[0_6px_18px_rgba(20,16,12,0.16)] space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                      <div className="min-w-0 space-y-1.5">
+                        <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+                          <span className="text-[10px] font-bold tracking-[0.12em] text-[#e5c176]">
+                            主追踪
+                          </span>
+                          <h4 className="font-display text-[17px] font-bold text-[#faf3e3] tracking-[0.04em]">
+                            {focalQuest.title}
+                          </h4>
+                          <span className="text-[11px] text-[#c4b79e]">{focalQuest.tag}</span>
+                        </div>
+                        <p className="text-[13.5px] text-[#eae1cd] leading-[1.65]">
+                          {focalQuest.objective}
+                        </p>
+                      </div>
+                      <div className="shrink-0 sm:self-center">
+                        {renderDistrictAction(focalQuest.targetMap, true)}
+                      </div>
+                    </div>
 
-              {focalQuest ? (
-                <>
-                  {/* Primary Focal Quest — High-Contrast Obsidian Card */}
-                  {(() => {
-                    const isOpen = expandedQuestId === focalQuest.id;
+                    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 pt-2.5 border-t border-[#f5eedc]/12 text-[11px] font-mono-num">
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[#d5c9b0]">
+                        <span className="inline-flex items-center gap-1">
+                          <CrpgDistrictIcon mapId={focalQuest.targetMap} className="w-3 h-3 text-[#dfb868]" />
+                          {DISTRICT_SHORT_LABEL[focalQuest.targetMap]}
+                        </span>
+                        <span className="text-[#e6c478]">+{focalQuest.rewardCoins} 金币</span>
+                        {rewardClue && (
+                          <span className="text-[#92d1ad]">线索：{rewardClue.name}</span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playClick(450);
+                          setExpandedQuestId(isOpen ? null : focalQuest.id);
+                        }}
+                        className="inline-flex items-center gap-0.5 text-[#c4b79e] hover:text-[#faf3e3] cursor-pointer"
+                      >
+                        <span>{isOpen ? '收起背景' : '背景摘要'}</span>
+                        {isOpen ? (
+                          <ChevronUp className="w-3 h-3" />
+                        ) : (
+                          <ChevronDown className="w-3 h-3" />
+                        )}
+                      </button>
+                    </div>
+
+                    {isOpen && (
+                      <p className="text-xs text-[#d6ccb8] leading-[1.8] pt-1">
+                        {focalQuest.summary}
+                      </p>
+                    )}
+                  </article>
+                );
+              })()}
+
+              {secondaryPendingQuests.length > 0 && (
+                <div className="space-y-2">
+                  {secondaryPendingQuests.map((q) => {
+                    const isOpen = expandedQuestId === q.id;
                     const rewardClue =
-                      focalQuest.rewardClueId !== undefined
-                        ? CLUE_MAP[focalQuest.rewardClueId]
-                        : null;
+                      q.rewardClueId !== undefined ? CLUE_MAP[q.rewardClueId] : null;
                     return (
-                      <article className="bg-[#191612] text-[#f5eedc] border border-[#c59b45]/45 border-l-[4px] border-l-[#c43e31] p-5 shadow-[0_6px_18px_rgba(20,16,12,0.16)] space-y-3">
-                        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                          <div className="min-w-0 space-y-1.5">
-                            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-                              <h4 className="font-display text-[17px] font-bold text-[#faf3e3] tracking-[0.04em]">
-                                {focalQuest.title}
+                      <article
+                        key={q.id}
+                        className="border border-[#191612]/22 bg-[#faf4e8] px-4 py-3.5 space-y-2"
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-baseline gap-x-2">
+                              <span className="text-[10px] font-bold tracking-[0.08em] text-[#8c2e26]">
+                                待办
+                              </span>
+                              <h4 className="font-display text-[15px] font-bold text-[#191612]">
+                                {q.title}
                               </h4>
-                              <span className="text-[11px] text-[#c4b79e]">{focalQuest.tag}</span>
+                              <span className="text-[11px] text-[#756956]">{q.tag}</span>
                             </div>
-                            <p className="text-[13.5px] text-[#eae1cd] leading-[1.65]">
-                              {focalQuest.objective}
+                            <p className="text-[13px] text-[#2b251e] leading-[1.6]">
+                              {q.objective}
                             </p>
                           </div>
-                          <div className="shrink-0 sm:self-center">
-                            {renderDistrictAction(focalQuest.targetMap, true)}
-                          </div>
+                          <div className="shrink-0">{renderDistrictAction(q.targetMap, false)}</div>
                         </div>
 
-                        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 pt-2.5 border-t border-[#f5eedc]/12 text-[11px] font-mono-num">
-                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[#d5c9b0]">
-                            <span className="inline-flex items-center gap-1">
-                              <CrpgDistrictIcon mapId={focalQuest.targetMap} className="w-3 h-3 text-[#dfb868]" />
-                              {DISTRICT_SHORT_LABEL[focalQuest.targetMap]}
-                            </span>
-                            <span className="text-[#e6c478]">+{focalQuest.rewardCoins} 金币</span>
+                        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px] font-mono-num text-[#655b4c]">
+                          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
+                            <span>{DISTRICT_SHORT_LABEL[q.targetMap]}</span>
+                            <span className="text-[#8a5d14]">+{q.rewardCoins} 金币</span>
                             {rewardClue && (
-                              <span className="text-[#92d1ad]">线索：{rewardClue.name}</span>
+                              <span className="text-[#234d37]">线索：{rewardClue.name}</span>
                             )}
                           </div>
                           <button
                             type="button"
                             onClick={() => {
                               playClick(450);
-                              setExpandedQuestId(isOpen ? null : focalQuest.id);
+                              setExpandedQuestId(isOpen ? null : q.id);
                             }}
-                            className="inline-flex items-center gap-0.5 text-[#c4b79e] hover:text-[#faf3e3] cursor-pointer"
+                            className="inline-flex items-center gap-0.5 text-[#6d6354] hover:text-[#191612] cursor-pointer"
                           >
-                            <span>{isOpen ? '收起背景' : '背景摘要'}</span>
+                            <span>{isOpen ? '收起' : '摘要'}</span>
                             {isOpen ? (
                               <ChevronUp className="w-3 h-3" />
                             ) : (
@@ -473,355 +493,265 @@ export const TasksModal: React.FC<TasksModalProps> = ({
                         </div>
 
                         {isOpen && (
-                          <p className="text-xs text-[#d6ccb8] leading-[1.8] pt-1">
-                            {focalQuest.summary}
+                          <p className="text-xs text-[#4f473a] leading-[1.75] pt-2 border-t border-dashed border-[#c8bba2]">
+                            {q.summary}
                           </p>
                         )}
                       </article>
                     );
-                  })()}
-
-                  {/* Additional Pending Quests — Clean High-Contrast Ivory Rows */}
-                  {secondaryPendingQuests.length > 0 && (
-                    <div className="space-y-2">
-                      {secondaryPendingQuests.map((q) => {
-                        const isOpen = expandedQuestId === q.id;
-                        const rewardClue =
-                          q.rewardClueId !== undefined ? CLUE_MAP[q.rewardClueId] : null;
-                        return (
-                          <article
-                            key={q.id}
-                            className="border border-[#191612]/22 border-l-[3px] border-l-[#8c2e26] bg-[#faf4e8] px-4 py-3.5 space-y-2"
-                          >
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                              <div className="min-w-0 space-y-1">
-                                <div className="flex flex-wrap items-baseline gap-x-2">
-                                  <h4 className="font-display text-[15px] font-bold text-[#191612]">
-                                    {q.title}
-                                  </h4>
-                                  <span className="text-[11px] text-[#756956]">{q.tag}</span>
-                                </div>
-                                <p className="text-[13px] text-[#2b251e] leading-[1.6]">
-                                  {q.objective}
-                                </p>
-                              </div>
-                              <div className="shrink-0">{renderDistrictAction(q.targetMap, false)}</div>
-                            </div>
-
-                            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px] font-mono-num text-[#655b4c]">
-                              <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
-                                <span>{DISTRICT_SHORT_LABEL[q.targetMap]}</span>
-                                <span className="text-[#8a5d14]">+{q.rewardCoins} 金币</span>
-                                {rewardClue && (
-                                  <span className="text-[#234d37]">线索：{rewardClue.name}</span>
-                                )}
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  playClick(450);
-                                  setExpandedQuestId(isOpen ? null : q.id);
-                                }}
-                                className="inline-flex items-center gap-0.5 text-[#6d6354] hover:text-[#191612] cursor-pointer"
-                              >
-                                <span>{isOpen ? '收起' : '摘要'}</span>
-                                {isOpen ? (
-                                  <ChevronUp className="w-3 h-3" />
-                                ) : (
-                                  <ChevronDown className="w-3 h-3" />
-                                )}
-                              </button>
-                            </div>
-
-                            {isOpen && (
-                              <p className="text-xs text-[#4f473a] leading-[1.75] pt-2 border-t border-dashed border-[#c8bba2]">
-                                {q.summary}
-                              </p>
-                            )}
-                          </article>
-                        );
-                      })}
-                    </div>
-                  )}
-                </>
-              ) : (
-                /* Empty Pending Guidance — Calm Obsidian Prompt */
-                <div className="bg-[#191612] text-[#f5eedc] border border-[#c59b45]/35 border-l-[4px] border-l-[#234d37] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="space-y-1">
-                    <h4 className="font-display text-[15px] font-bold text-[#faf3e3]">
-                      {activeCoreNodes.length > 0
-                        ? `有 ${activeCoreNodes.length} 份卷宗待核验`
-                        : verifiedCoreCount >= CORE_TRUTH_NODES.length
-                        ? '核心定论已齐备，可提交终审'
-                        : `在「${DISTRICT_SHORT_LABEL[currentMap]}」继续勘查`}
-                    </h4>
-                    <p className="text-xs text-[#c9bfa9] leading-[1.65]">
-                      {activeCoreNodes.length > 0
-                        ? '打开真相图谱锁定任一核心定论，即可触发对应的分歧追查任务。'
-                        : verifiedCoreCount >= CORE_TRUTH_NODES.length
-                        ? '当前暂无待办追查任务，可前往真相图谱复核关联闭环并结案。'
-                        : '走访证人、搜集纸质档案与线索，以解锁更多核心案卷与支线追查。'}
-                    </p>
-                  </div>
-                  {(activeCoreNodes.length > 0 || verifiedCoreCount >= CORE_TRUTH_NODES.length) && (
-                    <button
-                      type="button"
-                      onClick={handleOpenCanvas}
-                      className="px-3.5 py-1.5 text-xs font-bold bg-[#8c2e26] text-[#faf3e3] border border-[#e5c176]/60 hover:bg-[#a6372e] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      打开真相图谱
-                    </button>
-                  )}
+                  })}
                 </div>
               )}
-            </section>
-
-            {/* Archived Completed Quests — Quiet, Compact Single-Line Ledger */}
-            {doneQuests.length > 0 && (
-              <section className="pt-4 border-t border-[#191612]/18 space-y-2">
+            </>
+          ) : (
+            <div className="bg-[#191612] text-[#f5eedc] border border-[#c59b45]/40 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <h4 className="font-display text-[15px] font-bold text-[#faf3e3]">
+                  {activeCoreCount > 0
+                    ? `有 ${activeCoreCount} 份核心案卷待核验`
+                    : verifiedCoreCount >= CORE_TRUTH_NODES.length
+                    ? '核心定论已齐备，可提交终审'
+                    : `在「${DISTRICT_SHORT_LABEL[currentMap]}」继续勘查`}
+                </h4>
+                <p className="text-xs text-[#c9bfa9] leading-[1.65]">
+                  {activeCoreCount > 0
+                    ? '打开真相图谱锁定定论，即可触发对应的分歧追查任务。'
+                    : verifiedCoreCount >= CORE_TRUTH_NODES.length
+                    ? '前往真相图谱复核关联闭环并正式结案。'
+                    : '走访证人、搜集纸质档案或破解街区机关以开启更多核心案卷。'}
+                </p>
+              </div>
+              {(activeCoreCount > 0 || verifiedCoreCount >= CORE_TRUTH_NODES.length) && (
                 <button
                   type="button"
-                  onClick={() => {
-                    playClick(440);
-                    setShowArchived((prev) => !prev);
-                  }}
-                  className="w-full flex items-center justify-between text-[11px] font-bold tracking-[0.12em] text-[#5e6a61] hover:text-[#191612] cursor-pointer"
+                  onClick={handleOpenCanvas}
+                  className="min-h-[38px] px-3.5 py-1.5 text-xs font-bold bg-[#8c2e26] text-[#faf3e3] border border-[#e5c176]/60 hover:bg-[#a6372e] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <span className="inline-flex items-center gap-1.5">
-                    <Check className="w-3.5 h-3.5 text-[#234d37]" />
-                    <span>已结归档（{doneQuests.length}）</span>
-                  </span>
-                  {showArchived ? (
-                    <ChevronUp className="w-3.5 h-3.5" />
-                  ) : (
-                    <ChevronDown className="w-3.5 h-3.5" />
-                  )}
+                  打开真相图谱
                 </button>
+              )}
+            </div>
+          )}
+        </section>
 
-                {showArchived && (
-                  <ul className="divide-y divide-dotted divide-[#c5b9a2]">
-                    {doneQuests.map((q) => {
-                      const isOpen = expandedQuestId === q.id;
-                      return (
-                        <li key={q.id} className="py-2.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              playClick(440);
-                              setExpandedQuestId(isOpen ? null : q.id);
-                            }}
-                            className="w-full text-left flex items-baseline justify-between gap-3 cursor-pointer group"
-                          >
-                            <div className="flex items-baseline gap-2 min-w-0">
-                              <span className="text-[10px] font-bold text-[#234d37] shrink-0">
-                                已结
-                              </span>
-                              <span className="text-[13px] text-[#5d635d] line-through decoration-[#234d37]/35 group-hover:text-[#2f3630] truncate">
-                                {q.title}
-                              </span>
-                            </div>
-                            <span className="text-[11px] font-mono-num text-[#7e7a70] shrink-0">
-                              {DISTRICT_SHORT_LABEL[q.targetMap]} · +{q.rewardCoins}金
-                            </span>
-                          </button>
-                          {isOpen && (
-                            <p className="text-xs text-[#666055] leading-[1.7] pl-8 pt-1.5">
-                              {q.objective}
-                            </p>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </section>
-            )}
+        {/* 2. Core Case Dossier Status Grid — Everything Visible at One Glance */}
+        <section className="pt-4 border-t border-[#191612]/18 space-y-3">
+          <div className="flex items-baseline justify-between">
+            <h3 className="text-[11px] font-bold tracking-[0.12em] text-[#4c4438]">
+              核心案卷进度
+            </h3>
+            <span className="text-[11px] font-mono-num text-[#6d6354] tabular-nums">
+              已定论 {verifiedCoreCount} · 待核验 {activeCoreCount} · 未开启{' '}
+              {CORE_TRUTH_NODES.length - verifiedCoreCount - activeCoreCount}
+            </span>
           </div>
-        )}
 
-        {/* TAB 2: Case Truths Grouped by Active / Resolved / Locked */}
-        {activeTab === 'truths' && (
-          <div className="space-y-6">
-            {/* Active Investigating Core Truths */}
-            {activeCoreNodes.length > 0 && (
-              <section className="space-y-2.5">
-                <div className="flex items-baseline justify-between">
-                  <h3 className="text-[11px] font-bold tracking-[0.12em] text-[#8c2e26]">
-                    正在推演
-                  </h3>
-                  <span className="text-[11px] font-mono-num text-[#6d6354]">
-                    {activeCoreNodes.length} 份
-                  </span>
-                </div>
-                <div className="space-y-2">
-                  {activeCoreNodes.map(({ node, idx }) => (
-                    <article
-                      key={node.id}
-                      className="border border-[#191612]/22 border-l-[4px] border-l-[#8c2e26] bg-[#faf4e8] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                    >
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex items-baseline gap-2.5">
-                          <span className="font-mono-num text-xs font-bold text-[#8c2e26] shrink-0">
-                            {String(idx + 1).padStart(2, '0')}
-                          </span>
-                          <h4 className="font-display text-[15.5px] font-bold text-[#191612] truncate">
-                            {node.title}
-                          </h4>
-                        </div>
-                        <p className="text-xs text-[#4a4236] pl-6">
-                          已开启调查，在真相图谱中拖入线索即可核验定论。
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={handleOpenCanvas}
-                        className="px-3 py-1.5 text-xs font-bold bg-[#191612] text-[#f5eedc] hover:bg-[#8c2e26] transition-colors whitespace-nowrap shrink-0 self-start sm:self-center cursor-pointer"
-                      >
-                        去核验
-                      </button>
-                    </article>
-                  ))}
-                </div>
-              </section>
-            )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {CORE_TRUTH_NODES.map((node, idx) => {
+              const unlocked = unlockedTruths.has(node.id);
+              const draft = truthDrafts[node.id];
+              const verified = unlocked && draft?.status === 'verified';
+              const target = verified
+                ? node.targets.find((t) => t.id === draft.verifiedTargetId)
+                : null;
+              const num = String(idx + 1).padStart(2, '0');
 
-            {/* Resolved Archived Core Truths */}
-            {resolvedCoreNodes.length > 0 && (
-              <section
-                className={`space-y-2 ${activeCoreNodes.length > 0 ? 'pt-4 border-t border-[#191612]/16' : ''}`}
-              >
-                <div className="flex items-baseline justify-between">
-                  <h3 className="text-[11px] font-bold tracking-[0.12em] text-[#234d37] inline-flex items-center gap-1.5">
-                    <Check className="w-3.5 h-3.5" />
-                    <span>已定论案卷</span>
-                  </h3>
-                  <span className="text-[11px] font-mono-num text-[#5e6a61]">
-                    {resolvedCoreNodes.length} 份
-                  </span>
-                </div>
-                <ul className="divide-y divide-dotted divide-[#c2b8a4]">
-                  {resolvedCoreNodes.map(({ node, idx }) => {
-                    const draft = truthDrafts[node.id];
-                    const target = node.targets.find((t) => t.id === draft.verifiedTargetId);
-                    return (
-                      <li
-                        key={node.id}
-                        className="py-2.5 flex flex-col sm:flex-row sm:items-baseline justify-between gap-1 sm:gap-4"
-                      >
-                        <div className="flex items-baseline gap-2.5 min-w-0">
-                          <span className="font-mono-num text-[11px] text-[#5c7264] shrink-0">
-                            {String(idx + 1).padStart(2, '0')}
-                          </span>
-                          <span className="text-[13.5px] font-medium text-[#4e5951] truncate">
-                            {node.title}
-                          </span>
-                        </div>
-                        <span className="text-xs font-bold text-[#234d37] shrink-0 pl-6 sm:pl-0">
-                          {target ? target.label : '已定论'}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            )}
-
-            {/* Extended / Sub Truths */}
-            {unlockedExpandedNodes.length > 0 && (
-              <section className="pt-4 border-t border-[#191612]/16 space-y-2">
-                <div className="flex items-baseline justify-between">
-                  <h3 className="text-[11px] font-bold tracking-[0.12em] text-[#6d6354]">
-                    衍生附卷
-                  </h3>
-                  <span className="text-[11px] font-mono-num text-[#6d6354]">
-                    {unlockedExpandedNodes.length} 份
-                  </span>
-                </div>
-                <ul className="divide-y divide-dotted divide-[#c8bba2]">
-                  {unlockedExpandedNodes.map((node) => {
-                    const draft = truthDrafts[node.id];
-                    const target = node.targets.find((t) => t.id === draft.verifiedTargetId);
-                    const verified = draft.status === 'verified';
-                    return (
-                      <li
-                        key={node.id}
-                        className="py-2 flex items-baseline justify-between gap-4 text-xs"
-                      >
-                        <div className="min-w-0 truncate">
-                          <span
-                            className={`text-[10px] font-bold mr-2 ${
-                              verified ? 'text-[#234d37]' : 'text-[#8c2e26]'
-                            }`}
-                          >
-                            {node.kind === 'sub' ? '子真相' : '延申真相'}
-                          </span>
-                          <span className={verified ? 'text-[#555e57]' : 'font-semibold text-[#191612]'}>
-                            {node.title}
-                          </span>
-                        </div>
-                        <span
-                          className={`text-[11px] font-bold shrink-0 ${
-                            verified ? 'text-[#234d37]' : 'text-[#8c2e26]'
-                          }`}
-                        >
-                          {verified && target ? target.label : '待核验'}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            )}
-
-            {/* Compact Locked Summary */}
-            {lockedCoreNodes.length > 0 && (
-              <p className="pt-3 border-t border-dashed border-[#c5b9a2] text-xs text-[#7d7260]">
-                尚有 {lockedCoreNodes.length} 份核心案卷未解锁（
-                {lockedCoreNodes.map(({ idx }) => String(idx + 1).padStart(2, '0')).join(' / ')}
-                ），继续在街区搜集线索与纸质档案即可开启。
-              </p>
-            )}
-          </div>
-        )}
-
-        {/* TAB 3: Quiet Single-Column World Echoes */}
-        {activeTab === 'echoes' && (
-          <section className="divide-y divide-dashed divide-[#c8bba2]">
-            {worldEchoes.length === 0 ? (
-              <p className="py-10 text-center text-[13px] text-[#6d6354]">
-                暂无局势简讯。你在真相图谱或红检定中的抉择将在此留下城中回响。
-              </p>
-            ) : (
-              worldEchoes.map((echo) => {
-                const borderTone =
-                  echo.tone === 'verdigris'
-                    ? 'border-l-[#234d37]'
-                    : echo.tone === 'crimson'
-                    ? 'border-l-[#8c2e26]'
-                    : 'border-l-[#a87924]';
-                const titleTone =
-                  echo.tone === 'verdigris'
-                    ? 'text-[#234d37]'
-                    : echo.tone === 'crimson'
-                    ? 'text-[#8c2e26]'
-                    : 'text-[#191612]';
+              if (!unlocked) {
                 return (
-                  <article
-                    key={echo.id}
-                    className={`border-l-[3px] ${borderTone} pl-4 py-3.5 space-y-1`}
+                  <div
+                    key={node.id}
+                    className="border border-dashed border-[#191612]/18 px-3.5 py-2.5 flex items-baseline justify-between gap-2 text-[#8a7f6d]"
                   >
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <h4 className={`font-display text-[15px] font-bold ${titleTone}`}>
-                        {echo.title}
-                      </h4>
-                      <span className="text-[11px] font-mono-num text-[#7a6f5d] shrink-0">
-                        {echo.sourceLabel}
+                    <div className="flex items-baseline gap-2 min-w-0">
+                      <span className="font-mono-num text-[11px] shrink-0">{num}</span>
+                      <span className="text-[12.5px] truncate">未开启案卷</span>
+                    </div>
+                    <span className="text-[10px] shrink-0">未解锁</span>
+                  </div>
+                );
+              }
+
+              if (verified) {
+                return (
+                  <div
+                    key={node.id}
+                    className="border border-[#234d37]/25 bg-[#eef2ec]/80 px-3.5 py-2.5 flex items-baseline justify-between gap-2"
+                  >
+                    <div className="flex items-baseline gap-2 min-w-0">
+                      <Check className="w-3.5 h-3.5 text-[#234d37] shrink-0 translate-y-[2px]" />
+                      <span className="text-[12.5px] text-[#3f4b42] truncate">{node.title}</span>
+                    </div>
+                    <span className="text-[11px] font-bold text-[#234d37] shrink-0 truncate max-w-[110px]">
+                      {target ? target.label : '已定论'}
+                    </span>
+                  </div>
+                );
+              }
+
+              return (
+                <button
+                  key={node.id}
+                  type="button"
+                  onClick={handleOpenCanvas}
+                  className="text-left border border-[#8c2e26]/35 bg-[#faf4e8] hover:border-[#8c2e26] px-3.5 py-2.5 flex items-baseline justify-between gap-2 transition-colors cursor-pointer group"
+                >
+                  <div className="flex items-baseline gap-2 min-w-0">
+                    <span className="font-mono-num text-[11px] font-bold text-[#8c2e26] shrink-0">
+                      {num}
+                    </span>
+                    <span className="text-[12.5px] font-semibold text-[#191612] truncate">
+                      {node.title}
+                    </span>
+                  </div>
+                  <span className="text-[11px] font-bold text-[#8c2e26] group-hover:underline shrink-0">
+                    去核验
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {unlockedExpandedNodes.length > 0 && (
+            <ul className="pt-2 divide-y divide-dotted divide-[#c8bba2]">
+              {unlockedExpandedNodes.map((node) => {
+                const draft = truthDrafts[node.id];
+                const target = node.targets.find((t) => t.id === draft.verifiedTargetId);
+                const verified = draft.status === 'verified';
+                return (
+                  <li
+                    key={node.id}
+                    className="py-1.5 flex items-baseline justify-between gap-4 text-xs"
+                  >
+                    <div className="min-w-0 truncate">
+                      <span
+                        className={`text-[10px] font-bold mr-2 ${
+                          verified ? 'text-[#234d37]' : 'text-[#8c2e26]'
+                        }`}
+                      >
+                        {node.kind === 'sub' ? '子卷' : '附卷'}
+                      </span>
+                      <span className={verified ? 'text-[#555e57]' : 'font-semibold text-[#191612]'}>
+                        {node.title}
                       </span>
                     </div>
-                    <p className="text-[13px] text-[#3a332a] leading-[1.65]">{echo.effectText}</p>
-                  </article>
+                    <span
+                      className={`text-[11px] font-bold shrink-0 ${
+                        verified ? 'text-[#234d37]' : 'text-[#8c2e26]'
+                      }`}
+                    >
+                      {verified && target ? target.label : '待核验'}
+                    </span>
+                  </li>
                 );
-              })
+              })}
+            </ul>
+          )}
+        </section>
+
+        {/* 3. Archived Completed Quests — Quiet Collapsible Ledger */}
+        {doneQuests.length > 0 && (
+          <section className="pt-4 border-t border-[#191612]/18 space-y-2">
+            <button
+              type="button"
+              onClick={() => {
+                playClick(440);
+                setShowArchived((prev) => !prev);
+              }}
+              className="w-full flex items-center justify-between text-[11px] font-bold tracking-[0.12em] text-[#5e6a61] hover:text-[#191612] cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Check className="w-3.5 h-3.5 text-[#234d37]" />
+                <span>已结任务（{doneQuests.length}）</span>
+              </span>
+              {showArchived ? (
+                <ChevronUp className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5" />
+              )}
+            </button>
+
+            {showArchived && (
+              <ul className="divide-y divide-dotted divide-[#c5b9a2]">
+                {doneQuests.map((q) => {
+                  const isOpen = expandedQuestId === q.id;
+                  return (
+                    <li key={q.id} className="py-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playClick(440);
+                          setExpandedQuestId(isOpen ? null : q.id);
+                        }}
+                        className="w-full text-left flex items-baseline justify-between gap-3 cursor-pointer group"
+                      >
+                        <div className="flex items-baseline gap-2 min-w-0">
+                          <span className="text-[10px] font-bold text-[#234d37] shrink-0">
+                            已结
+                          </span>
+                          <span className="text-[13px] text-[#5d635d] line-through decoration-[#234d37]/35 group-hover:text-[#2f3630] truncate">
+                            {q.title}
+                          </span>
+                        </div>
+                        <span className="text-[11px] font-mono-num text-[#7e7a70] shrink-0">
+                          {DISTRICT_SHORT_LABEL[q.targetMap]} · +{q.rewardCoins}金
+                        </span>
+                      </button>
+                      {isOpen && (
+                        <p className="text-xs text-[#666055] leading-[1.7] pl-8 pt-1">
+                          {q.objective}
+                        </p>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        )}
+
+        {/* 4. Optional Collapsible World Echoes — No Extra Page Required */}
+        {worldEchoes.length > 0 && (
+          <section className="pt-4 border-t border-[#191612]/16 space-y-2">
+            <button
+              type="button"
+              onClick={() => {
+                playClick(440);
+                setShowEchoes((prev) => !prev);
+              }}
+              className="w-full flex items-center justify-between text-[11px] font-bold tracking-[0.12em] text-[#6d6354] hover:text-[#191612] cursor-pointer"
+            >
+              <span>城中回响（{worldEchoes.length}）</span>
+              {showEchoes ? (
+                <ChevronUp className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5" />
+              )}
+            </button>
+
+            {showEchoes && (
+              <ul className="divide-y divide-dashed divide-[#c8bba2]">
+                {worldEchoes.map((echo) => {
+                  const titleTone =
+                    echo.tone === 'verdigris'
+                      ? 'text-[#234d37]'
+                      : echo.tone === 'crimson'
+                      ? 'text-[#8c2e26]'
+                      : 'text-[#191612]';
+                  return (
+                    <li key={echo.id} className="py-2.5 space-y-1">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <h4 className={`font-display text-[13.5px] font-bold ${titleTone}`}>
+                          {echo.title}
+                        </h4>
+                        <span className="text-[11px] font-mono-num text-[#7a6f5d] shrink-0">
+                          {echo.sourceLabel}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#3a332a] leading-[1.6]">{echo.effectText}</p>
+                    </li>
+                  );
+                })}
+              </ul>
             )}
           </section>
         )}
