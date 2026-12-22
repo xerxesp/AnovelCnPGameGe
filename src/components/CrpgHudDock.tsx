@@ -19,7 +19,6 @@ import { CLUES, CORE_TRUTH_NODES } from '../data/gameData';
 import { PROTAGONIST_PORTRAIT } from '../data/portraits';
 import {
   CrpgCharacterIcon,
-  CrpgChronicleIcon,
   CrpgClueIcon,
   CrpgCoinIcon,
   CrpgDistrictIcon,
@@ -481,7 +480,6 @@ interface CrpgHudDockProps {
   pendingDossierPassages: number;
   unverifiedCanvasCount: number;
   uncompletedBranchCount: number;
-  chronicleActive: boolean;
   audioMuted: boolean;
   customConfigActive: boolean;
   onOpenCanvas: () => void;
@@ -490,7 +488,6 @@ interface CrpgHudDockProps {
   onOpenTasks: () => void;
   onOpenShop: () => void;
   onOpenDictionary: () => void;
-  onToggleChronicle: () => void;
   onOpenSaves: () => void;
   onOpenAudio: () => void;
   onOpenConfigStudio: () => void;
@@ -513,7 +510,6 @@ export const CrpgHudDock: React.FC<CrpgHudDockProps> = ({
   pendingDossierPassages,
   unverifiedCanvasCount,
   uncompletedBranchCount,
-  chronicleActive,
   audioMuted,
   customConfigActive,
   onOpenCanvas,
@@ -522,7 +518,6 @@ export const CrpgHudDock: React.FC<CrpgHudDockProps> = ({
   onOpenTasks,
   onOpenShop,
   onOpenDictionary,
-  onToggleChronicle,
   onOpenSaves,
   onOpenAudio,
   onOpenConfigStudio,
@@ -651,18 +646,6 @@ export const CrpgHudDock: React.FC<CrpgHudDockProps> = ({
             title="人物日程与档案 [N]"
             onClick={onOpenDictionary}
             icon={<CrpgRosterIcon className="w-[17px] h-[17px] text-[#dcd0b6]" />}
-          />
-          <DockKey
-            label="行记"
-            hotkey="L"
-            active={chronicleActive}
-            title="深夜行记 [L]"
-            onClick={onToggleChronicle}
-            icon={
-              <CrpgChronicleIcon
-                className={`w-[17px] h-[17px] ${chronicleActive ? 'text-[#f3dfb6]' : 'text-[#dcd0b6]'}`}
-              />
-            }
           />
         </nav>
 

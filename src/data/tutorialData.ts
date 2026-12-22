@@ -175,7 +175,6 @@ export const EXPLORE_HOTKEYS: HotkeyItem[] = [
   { keys: 'E', label: '交互身边最近的物件或人物 / 战斗中结束回合' },
   { keys: 'M', label: '打开或收起「真相图谱」' },
   { keys: 'D', label: '打开或收起「资料检视」' },
-  { keys: 'L', label: '展开或收起「深夜行记」对话日志' },
   { keys: 'C / J / B / N', label: '角色声望 / 分歧任务 / 装备情报 / 人物日程' },
   { keys: 'Esc', label: '关闭当前弹窗或对话框' },
 ];

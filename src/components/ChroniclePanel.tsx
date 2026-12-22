@@ -1,18 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  AlertTriangle,
-  Check,
-  Coins,
-  Dices,
-  Flame,
-  KeyRound,
-  Lock,
-  MessageSquare,
-  RefreshCw,
-  Sparkles,
-  X,
-} from 'lucide-react';
-import { CrpgQuestIcon, CrpgTraitIcon, CrpgTruthWebIcon } from './CrpgIcons';
+import { Check, Dices, Lock, Sparkles, X } from 'lucide-react';
+import { CrpgTraitIcon } from './CrpgIcons';
 import {
   TRAITS,
   type DialogueChoice,
@@ -43,7 +31,7 @@ export function isRepeatableChoice(choice: DialogueChoice): boolean {
 
 export interface ChronicleEntry {
   id: string;
-  kind: 'narration' | 'speech' | 'inner' | 'roll' | 'reward' | 'branch';
+  kind: 'narration' | 'speech' | 'player' | 'inner' | 'roll' | 'reward' | 'branch';
   speaker?: string;
   trait?: TraitId;
   text: string;
@@ -95,11 +83,11 @@ interface EvaluatedChoice {
 }
 
 /**
- * Contextual Travelling-At-Night CRPG Dialogue & Narration Pop-Up Drawer.
- * - Opens only on active dialogue / narration playback or manual toggle from bottom bar.
- * - Supports White Checks (retryable on trait/gear improvement), Irreversible Red Checks,
- *   multi-solution gates (Gear Tags, Time Phase, Faction Standing, Truth Canvas Linkage, Bribes),
- *   and dynamic NPC Attitude reactions driven by the Truth Canvas.
+ * Classic CRPG Bottom-Center Dialogue Box (obsidian-walnut & antique brass).
+ * - Opens exclusively during active NPC / object conversations.
+ * - Left column: woodcut speaker portrait, name, schedule note, and live attitude.
+ * - Right column: literary prose conversation script (with inline player replies,
+ *   inner voices, and dice ledger lines) above flat numbered dialogue choices (1–6).
  */
 export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
   open,
@@ -222,14 +210,14 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
 
       const ch = fullText[cursor - 1];
       const delay = /[。！？.!?…—]/.test(ch)
-        ? 110
+        ? 105
         : /[，、；：,:;]/.test(ch)
-        ? 68
-        : 36;
+        ? 64
+        : 34;
       typeTimerRef.current = window.setTimeout(step, delay);
     };
 
-    typeTimerRef.current = window.setTimeout(step, 28);
+    typeTimerRef.current = window.setTimeout(step, 26);
 
     return () => {
       stopTypewriter();
@@ -289,10 +277,10 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
       if (!choice.check && !isRepeatableChoice(choice) && usedChoiceIds.has(choice.id)) {
         disabled = true;
         isUsedLocked = true;
-        disabledReason = '已选择过';
+        disabledReason = '已问';
       } else if (choice.costCoins && coins < choice.costCoins) {
         disabled = true;
-        disabledReason = `需 ${choice.costCoins} 金币（不足）`;
+        disabledReason = `金币不足（需 ${choice.costCoins}）`;
       }
 
       if (choice.check) {
@@ -303,16 +291,13 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
         if (choice.check.kind === 'red') {
           if (attemptedRedChecks.has(choice.id)) {
             disabled = true;
-            disabledReason = '红检定已定局（不可逆）';
+            disabledReason = '已定局';
           }
-        } else {
-          // White Check logic (freely retryable without attribute gates)
-          if (passedChecks.has(choice.id)) {
-            disabled = true;
-            disabledReason = '白检定已通过';
-          } else if (failedWhiteChecks[choice.id] !== undefined) {
-            isWhiteRetryUnlocked = true;
-          }
+        } else if (passedChecks.has(choice.id)) {
+          disabled = true;
+          disabledReason = '已通过';
+        } else if (failedWhiteChecks[choice.id] !== undefined) {
+          isWhiteRetryUnlocked = true;
         }
       }
 
@@ -327,255 +312,327 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
       };
     });
 
-  // Keyboard 1-6 shortcuts for active non-disabled dialogue choices
+  // Keyboard 1–6 selects dialogue choices; Space/Enter skips active typewriter text
   useEffect(() => {
-    if (!open || !activeNode || evaluatedChoices.length === 0) return;
+    if (!open || !activeNode) return;
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      if ((e.key === ' ' || e.key === 'Enter') && isNpcSpeaking) {
+        e.preventDefault();
+        finishActiveSpeechImmediately();
+        return;
+      }
+
       const num = Number(e.key);
       if (num >= 1 && num <= evaluatedChoices.length) {
         const item = evaluatedChoices[num - 1];
         if (!item.disabled) {
           e.preventDefault();
+          stopTypewriter();
+          stopNpcSpeech();
           onSelectChoice(item.choice, item.effectiveDiff);
         }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, activeNode, evaluatedChoices, onSelectChoice]);
+  }, [open, activeNode, evaluatedChoices, isNpcSpeaking, onSelectChoice]);
 
-  if (!open) return null;
+  if (!open || !activeNode) return null;
+
+  const attitudeColor =
+    activeAttitude?.level === 'hostile'
+      ? '#e2887d'
+      : activeAttitude?.level === 'allied'
+      ? '#83c9a4'
+      : '#c9bea8';
+
+  const latestSpeechId = latestSpeechEntry?.id;
 
   return (
-    <aside
-      aria-label="叙事与对话"
-      className="absolute top-3.5 right-3.5 bottom-[92px] z-30 w-[min(440px,calc(100%-28px))] broadsheet-surface flex flex-col min-h-0 text-[#1d1914] animate-fade-slide"
+    <section
+      role="dialog"
+      aria-modal="false"
+      aria-label={`对话：${activeNode.speaker}`}
+      className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 w-[min(960px,calc(100%-24px))] h-[min(390px,49vh)] min-h-[296px] max-h-[calc(100vh-88px)] flex flex-row overflow-hidden bg-[#14110e]/95 backdrop-blur-[6px] border border-[#c59b45]/55 shadow-[0_24px_64px_rgba(0,0,0,0.78),inset_0_0_0_1px_rgba(246,232,196,0.08)] text-[#efe5d0] animate-fade-slide"
     >
-      {/* Header: Deep Charcoal Broadsheet Masthead with Framed Portrait */}
-      <div className="shrink-0 px-4 py-3 broadsheet-masthead text-[#f1e7d2] flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          {/* 3:4 1940s Woodblock Portrait Frame */}
-          <div className="w-13 h-[68px] shrink-0 overflow-hidden border border-[#c59b45]/60 bg-[#251d17] relative">
-            {portrait.src && !portraitFailed ? (
-              <img
-                src={portrait.src}
-                alt={portrait.alt}
-                referrerPolicy="no-referrer"
-                onError={() => setPortraitFailed(true)}
-                className={`w-full h-full object-cover object-top ${
-                  portrait.harmonizePrint ? 'woodcut-tone' : ''
-                }`}
-              />
-            ) : (
-              <div
-                className="w-full h-full flex flex-col items-center justify-center text-[#f4ede0]"
-                style={{
-                  background: `radial-gradient(circle at 50% 35%, ${portrait.accent}88 0%, #191714 85%)`,
-                }}
-              >
-                <span className="font-display text-xl font-bold">{portrait.monogram}</span>
-              </div>
-            )}
-          </div>
+      {/* Hairline brass corner reticle ticks */}
+      <span aria-hidden="true" className="pointer-events-none absolute top-0 left-0 w-3 h-3 border-t border-l border-[#e3c278]/85" />
+      <span aria-hidden="true" className="pointer-events-none absolute top-0 right-0 w-3 h-3 border-t border-r border-[#e3c278]/85" />
+      <span aria-hidden="true" className="pointer-events-none absolute bottom-0 left-0 w-3 h-3 border-b border-l border-[#e3c278]/85" />
+      <span aria-hidden="true" className="pointer-events-none absolute bottom-0 right-0 w-3 h-3 border-b border-r border-[#e3c278]/85" />
 
-          <div className="min-w-0">
-            <div className="text-[10px] font-mono-num text-[#c59b45] flex items-center gap-1.5 whitespace-nowrap tracking-wider">
-              <MessageSquare className="w-3 h-3 shrink-0" />
-              <span>{activeNode ? '对话进行中' : '雾钟行记'}</span>
-              <span aria-hidden="true">·</span>
-              <span>{activeNode ? '数字键 1–6' : '夜行日志'}</span>
-            </div>
-            <h2 className="font-display text-lg font-bold text-[#f4ede0] truncate mt-0.5 tracking-wide inline-flex items-center gap-2 max-w-full">
-              <span className="truncate">{activeNode ? activeNode.speaker : '深夜行记'}</span>
-              {isNpcSpeaking && (
-                <span
-                  aria-label="正在说话"
-                  className="inline-flex items-end gap-[2px] h-3.5 shrink-0"
-                >
-                  <span className="w-[2px] h-2 bg-[#c59b45] animate-pulse" />
-                  <span className="w-[2px] h-3.5 bg-[#e6c273] animate-pulse [animation-delay:120ms]" />
-                  <span className="w-[2px] h-2.5 bg-[#c59b45] animate-pulse [animation-delay:240ms]" />
-                </span>
-              )}
-            </h2>
-            {activeScheduleNote && (
-              <p className="text-[11px] font-medium tracking-[0.05em] leading-[1.45] text-[#cfc4af] truncate mt-0.5">
-                {activeScheduleNote}
-              </p>
-            )}
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={onClose}
-          title={activeNode ? '暂离当前对话并收起窗口' : '收起行记窗口'}
-          className="px-2.5 py-1.5 text-xs font-bold bg-[#f1e7d2] border border-[#191714] text-[#191714] hover:bg-[#ded2b8] transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0 self-start"
-        >
-          <span>收起</span>
-          <X className="w-3.5 h-3.5" />
-        </button>
-      </div>
-
-      {/* Live NPC Attitude & Truth-Echo Banner */}
-      {activeNode && activeAttitude && (
-        <div className="shrink-0 px-4 py-1.5 bg-[#dfd3bc] border-b border-[#191714]/40 flex items-center justify-between gap-3 text-[11px]">
-          <div className="min-w-0 flex items-center gap-2">
-            <span
-              className="font-bold shrink-0"
+      {/* Left Column: Classic CRPG Portrait & Speaker Presence */}
+      <aside className="hidden sm:flex w-[166px] shrink-0 flex-col bg-[#0e0c09]/92 border-r border-[#c59b45]/25 px-3.5 py-3.5">
+        <div className="w-full aspect-[3/4] overflow-hidden border border-[#c59b45]/55 bg-[#1f1914] shadow-[inset_0_0_0_1px_rgba(0,0,0,0.65)] shrink-0">
+          {portrait.src && !portraitFailed ? (
+            <img
+              src={portrait.src}
+              alt={portrait.alt}
+              referrerPolicy="no-referrer"
+              onError={() => setPortraitFailed(true)}
+              className={`w-full h-full object-cover object-top ${
+                portrait.harmonizePrint ? 'woodcut-tone' : ''
+              }`}
+            />
+          ) : (
+            <div
+              className="w-full h-full flex items-center justify-center text-[#f4ede0]"
               style={{
-                color:
-                  activeAttitude.level === 'hostile'
-                    ? '#8c2e26'
-                    : activeAttitude.level === 'allied'
-                    ? '#23533a'
-                    : '#4c453a',
+                background: `radial-gradient(circle at 50% 35%, ${portrait.accent}88 0%, #14110e 86%)`,
               }}
             >
-              态度：{activeAttitude.label}
-            </span>
-            <span aria-hidden="true" className="text-[#8c816f]">·</span>
-            <span className="text-[#4c453a] truncate">{activeAttitude.reason}</span>
-          </div>
-          {activeAttitude.checkDiffMod !== 0 && (
-            <span
-              className={`font-mono-num shrink-0 font-bold ${
-                activeAttitude.checkDiffMod < 0 ? 'text-[#23533a]' : 'text-[#8c2e26]'
-              }`}
-            >
-              难度 {activeAttitude.checkDiffMod > 0 ? `+${activeAttitude.checkDiffMod}` : activeAttitude.checkDiffMod}
-            </span>
+              <span className="font-display text-3xl font-bold">{portrait.monogram}</span>
+            </div>
           )}
         </div>
-      )}
 
-      {/* Scrollable Newsprint Cut-Paper Transcript */}
-      <div
-        ref={scrollRef}
-        className="flex-1 min-h-0 overflow-y-auto px-4 py-3.5 space-y-3 bg-[#e6dcc6]/90"
-      >
-        {entries.length === 0 ? (
-          <p className="text-xs text-[#5c5345] py-8 text-center">
-            尚无记录。在街区中走近人物、物证或档案即可触发对白与叙事。
-          </p>
-        ) : (
-          entries.map((entry, idx) => {
-            const isRecent = idx >= entries.length - 3;
-            const opacityClass = isRecent
-              ? 'opacity-100'
-              : 'opacity-60 hover:opacity-100 transition-opacity';
+        <div className="mt-2.5 text-center min-w-0">
+          <h2 className="font-display text-[17px] font-bold text-[#f4e8cd] leading-tight truncate tracking-wide">
+            {activeNode.speaker}
+          </h2>
+          {activeScheduleNote && (
+            <p className="mt-1 text-[11px] leading-[1.4] text-[#a79b86] line-clamp-2">
+              {activeScheduleNote}
+            </p>
+          )}
+        </div>
 
-            if (entry.kind === 'inner' && entry.trait) {
-              const tDef = TRAITS[entry.trait];
-              return (
-                <div
-                  key={entry.id}
-                  className={`${opacityClass} px-3.5 py-2.5 bg-[#dfd3b8] border border-dashed border-[#6b604e] text-[13px] leading-[1.68] tracking-[0.01em]`}
-                >
-                  <div className="text-xs font-bold mb-1 text-[#8c2e26] inline-flex items-center gap-1.5">
-                    <CrpgTraitIcon trait={entry.trait} className="w-3.5 h-3.5 shrink-0" />
-                    <span>{tDef.voiceTitle}</span>
-                  </div>
-                  <p className="italic text-[#332d25]">{entry.text}</p>
-                </div>
-              );
-            }
+        {activeAttitude && (
+          <div className="mt-auto pt-2.5 border-t border-[#c59b45]/18 text-center text-[11px] leading-snug space-y-0.5">
+            <div className="font-semibold" style={{ color: attitudeColor }}>
+              态度 · {activeAttitude.label}
+              {activeAttitude.checkDiffMod !== 0 && (
+                <span className="font-mono-num ml-1">
+                  ({activeAttitude.checkDiffMod > 0 ? `+${activeAttitude.checkDiffMod}` : activeAttitude.checkDiffMod})
+                </span>
+              )}
+            </div>
+            <p className="text-[10.5px] text-[#9b8f7b] line-clamp-2">
+              {activeAttitude.reason}
+            </p>
+          </div>
+        )}
+      </aside>
 
-            if (entry.kind === 'roll') {
-              const isRed = entry.text.includes('红检定');
-              return (
-                <div
-                  key={entry.id}
-                  className={`${opacityClass} px-3.5 py-2 bg-[#191714] border-2 text-[#f1e7d2] text-xs font-mono-num flex items-center justify-between gap-2 ${
-                    isRed ? 'border-[#8c2e26]' : 'border-[#c59b45]'
+      {/* Right Column: Prose Transcript + Flat Numbered Player Choices */}
+      <div className="flex-1 min-w-0 flex flex-col min-h-0">
+        {/* Slim Top Strip */}
+        <header className="shrink-0 flex items-center justify-between gap-3 px-4 sm:px-5 py-2 border-b border-[#c59b45]/20 bg-[#1a1612]/70">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="sm:hidden w-8 h-10 shrink-0 overflow-hidden border border-[#c59b45]/55 bg-[#1f1914]">
+              {portrait.src && !portraitFailed ? (
+                <img
+                  src={portrait.src}
+                  alt={portrait.alt}
+                  referrerPolicy="no-referrer"
+                  onError={() => setPortraitFailed(true)}
+                  className={`w-full h-full object-cover object-top ${
+                    portrait.harmonizePrint ? 'woodcut-tone' : ''
                   }`}
-                >
-                  <span className="inline-flex items-center gap-2">
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center font-display text-sm font-bold text-[#f4ede0]">
+                  {portrait.monogram}
+                </div>
+              )}
+            </div>
+            <div className="min-w-0 flex items-center gap-2 text-[12px] text-[#d5c6a8]">
+              <span className="sm:hidden font-display text-[15px] font-bold text-[#f4e8cd] truncate">
+                {activeNode.speaker}
+              </span>
+              <span className="hidden sm:inline font-display text-[15px] font-bold text-[#e6c985] tracking-wide truncate">
+                {activeNode.speaker}
+              </span>
+              {activeAttitude && (
+                <span className="sm:hidden text-[11px] shrink-0" style={{ color: attitudeColor }}>
+                  · {activeAttitude.label}
+                </span>
+              )}
+              {isNpcSpeaking && (
+                <span className="text-[11px] text-[#b9a88a] whitespace-nowrap shrink-0">
+                  · 点击或按 Space 略过逐字
+                </span>
+              )}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              stopTypewriter();
+              stopNpcSpeech();
+              onClose();
+            }}
+            title="结束当前对话 [Esc]"
+            className="text-[11.5px] text-[#b8aa92] hover:text-[#f5ead2] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer px-1.5 py-0.5"
+          >
+            <span>离开</span>
+            <span className="hidden sm:inline font-mono-num text-[10px] text-[#8d806b]">[Esc]</span>
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </header>
+
+        {/* Scrolling Literary Transcript (no chat bubbles) */}
+        <div
+          ref={scrollRef}
+          onClick={isNpcSpeaking ? finishActiveSpeechImmediately : undefined}
+          className={`flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-3.5 space-y-3 ${
+            isNpcSpeaking ? 'cursor-pointer' : ''
+          }`}
+        >
+          {entries.length === 0 ? (
+            <div className="space-y-1">
+              <div className="text-[12px] font-semibold tracking-wider text-[#d8b770]">
+                {activeNode.speaker}
+              </div>
+              <p className="text-[14.5px] leading-[1.75] text-[#f2e8d4]">
+                “{activeNode.text}”
+              </p>
+            </div>
+          ) : (
+            entries.map((entry, idx) => {
+              const isLatestExchange =
+                idx >= entries.length - 3 || entry.id === latestSpeechId;
+              const fadeClass = isLatestExchange
+                ? 'opacity-100'
+                : 'opacity-50 hover:opacity-95 transition-opacity';
+
+              if (entry.kind === 'player') {
+                return (
+                  <p
+                    key={entry.id}
+                    className={`${fadeClass} pl-4 text-[13.5px] leading-[1.65] text-[#c7b590] italic`}
+                  >
+                    <span className="not-italic font-semibold text-[#d8b770] mr-1.5">你：</span>
+                    “{entry.text}”
+                  </p>
+                );
+              }
+
+              if (entry.kind === 'narration') {
+                return (
+                  <p
+                    key={entry.id}
+                    className={`${fadeClass} text-[13px] leading-[1.68] italic text-[#b6aa94]`}
+                  >
+                    {entry.speaker && (
+                      <span className="not-italic text-[#9f9179] mr-1.5">
+                        [{entry.speaker}]
+                      </span>
+                    )}
+                    {entry.text}
+                  </p>
+                );
+              }
+
+              if (entry.kind === 'inner' && entry.trait) {
+                const tDef = TRAITS[entry.trait];
+                return (
+                  <div
+                    key={entry.id}
+                    className={`${fadeClass} py-1.5 border-y border-dashed border-[#c59b45]/20 text-[13px] leading-[1.68]`}
+                  >
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-[#de887e] mr-2">
+                      <CrpgTraitIcon trait={entry.trait} className="w-3.5 h-3.5 shrink-0" />
+                      <span>{tDef.voiceTitle}：</span>
+                    </span>
+                    <span className="italic text-[#d5c8b0]">{entry.text}</span>
+                  </div>
+                );
+              }
+
+              if (entry.kind === 'roll') {
+                const isSuccess = entry.detail?.includes('成功');
+                const isRed = entry.text.includes('红检定');
+                return (
+                  <div
+                    key={entry.id}
+                    className={`${fadeClass} text-[12px] font-mono-num flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[#c9bda6]`}
+                  >
                     <Dices
                       className={`w-3.5 h-3.5 shrink-0 ${
-                        isRed ? 'text-[#ef8e85]' : 'text-[#c59b45]'
+                        isRed ? 'text-[#e2887d]' : 'text-[#d8b770]'
                       }`}
                     />
                     <span>{entry.text}</span>
-                  </span>
-                  {entry.detail && (
-                    <span
-                      className={`shrink-0 font-bold ${
-                        entry.detail.includes('成功') ? 'text-[#81cfa3]' : 'text-[#ef8e85]'
-                      }`}
-                    >
-                      {entry.detail}
-                    </span>
-                  )}
-                </div>
-              );
-            }
-
-            if (entry.kind === 'reward' || entry.kind === 'branch') {
-              return (
-                <div
-                  key={entry.id}
-                  className={`${opacityClass} px-3.5 py-2.5 border-2 text-xs leading-relaxed ${
-                    entry.kind === 'branch'
-                      ? 'bg-[#f8e7e4] border-[#8c2e26] text-[#6d1f18] shadow-[2px_2px_0_#8c2e26]'
-                      : 'bg-[#e6f0e9] border-[#2b5941] text-[#1b3d2b]'
-                  }`}
-                >
-                  <div className="font-bold flex items-center gap-1.5">
-                    {entry.kind === 'branch' ? (
-                      <Sparkles className="w-3.5 h-3.5 text-[#8c2e26] shrink-0" />
-                    ) : (
-                      <Check className="w-3.5 h-3.5 text-[#2b5941] shrink-0" />
+                    {entry.detail && (
+                      <>
+                        <span aria-hidden="true" className="text-[#6d6251]">·</span>
+                        <span
+                          className={`font-semibold ${
+                            isSuccess ? 'text-[#83c9a4]' : 'text-[#e2887d]'
+                          }`}
+                        >
+                          {entry.detail}
+                        </span>
+                      </>
                     )}
-                    <span>{entry.text}</span>
                   </div>
-                  {entry.detail && <p className="text-[11.5px] mt-1 opacity-90">{entry.detail}</p>}
+                );
+              }
+
+              if (entry.kind === 'reward' || entry.kind === 'branch') {
+                const isBranch = entry.kind === 'branch';
+                return (
+                  <div
+                    key={entry.id}
+                    className={`${fadeClass} text-[12.5px] leading-[1.6] ${
+                      isBranch ? 'text-[#e8a399]' : 'text-[#8fd1ae]'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1.5 font-semibold">
+                      {isBranch ? (
+                        <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                      ) : (
+                        <Check className="w-3.5 h-3.5 shrink-0" />
+                      )}
+                      <span>{entry.text}</span>
+                    </span>
+                    {entry.detail && (
+                      <span className="text-[#b8aa92] ml-2 text-[12px]">{entry.detail}</span>
+                    )}
+                  </div>
+                );
+              }
+
+              const isTypingThis = Boolean(
+                typingState && !typingState.done && typingState.entryId === entry.id
+              );
+              const shownText = isTypingThis
+                ? entry.text.slice(0, typingState!.shown)
+                : entry.text;
+
+              return (
+                <div key={entry.id} className={`${fadeClass} space-y-0.5`}>
+                  {entry.speaker && (
+                    <div className="text-[12px] font-semibold tracking-wider text-[#d8b770]">
+                      {entry.speaker}
+                    </div>
+                  )}
+                  <p className="text-[14.5px] leading-[1.74] tracking-[0.01em] text-[#f4ead6]">
+                    “{shownText}
+                    {isTypingThis ? (
+                      <span
+                        aria-hidden="true"
+                        className="inline-block w-[6px] h-[14px] ml-0.5 align-middle bg-[#d8b770]/85 animate-pulse"
+                      />
+                    ) : (
+                      '”'
+                    )}
+                  </p>
                 </div>
               );
-            }
+            })
+          )}
+        </div>
 
-            const isTypingThis = Boolean(
-              typingState && !typingState.done && typingState.entryId === entry.id
-            );
-            const shownText = isTypingThis
-              ? entry.text.slice(0, typingState!.shown)
-              : entry.text;
-
-            return (
-              <div
-                key={entry.id}
-                onClick={isTypingThis ? finishActiveSpeechImmediately : undefined}
-                title={isTypingThis ? '点击跳过当前语音与打字效果' : undefined}
-                className={`${opacityClass} px-3.5 py-3 bg-[#f5eedc] border-2 border-[#191714] shadow-[3px_3px_0_rgba(25,23,20,0.2)] space-y-1 ${
-                  isTypingThis ? 'cursor-pointer' : ''
-                }`}
-              >
-                {entry.speaker && (
-                  <div className="text-xs font-bold text-[#8c2e26] tracking-wide">
-                    {entry.speaker}
-                  </div>
-                )}
-                <p className="text-[14px] leading-[1.7] tracking-[0.01em] text-[#191714]">
-                  {shownText}
-                  {isTypingThis && (
-                    <span
-                      aria-hidden="true"
-                      className="inline-block w-1.5 h-3.5 ml-0.5 align-middle bg-[#8c2e26]/80 animate-pulse"
-                    />
-                  )}
-                </p>
-              </div>
-            );
-          })
-        )}
-      </div>
-
-      {/* Bottom Choice Deck — 1940s Charcoal Woodblock Slab (Matching Reference Poster Dialogue Box) */}
-      <div className="shrink-0 print-dark-slab border-t-2 border-[#8c2e26] p-3.5 max-h-[45%] overflow-y-auto">
-        {activeNode ? (
-          <div className="space-y-1.5">
+        {/* Classic CRPG Numbered Player Response Deck */}
+        <div className="shrink-0 border-t border-[#c59b45]/28 bg-[#0f0c09]/92 px-3 sm:px-4 py-2.5 max-h-[46%] overflow-y-auto">
+          <div className="space-y-0.5">
             {evaluatedChoices.map((item, index) => {
               const {
                 choice,
@@ -590,32 +647,66 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
               const isBranchExclusive = Boolean(choice.requireTargetId);
               const isTruthLinkChoice = choice.requireMinConsistentLinks !== undefined;
               const isRedCheck = choice.check?.kind === 'red';
-              const isWhiteCheck = choice.check?.kind === 'white';
               const isSpecialBypass = Boolean(
                 choice.requireGearTag || choice.requireTimePhases
               );
+              const isPuzzleChoice = Boolean(choice.openPuzzleId);
 
-              let toneClass =
-                'bg-[#231f1a] border-[#524a3e] text-[#f1e7d2] hover:bg-[#f1e7d2] hover:text-[#191714] hover:border-[#f1e7d2]';
+              let textTone = 'text-[#f2e8d4] group-hover:text-[#fff6e0]';
               if (disabled) {
-                toneClass = isUsedLocked
-                  ? 'bg-[#181512] border-[#39332b] text-[#7a7164] cursor-not-allowed'
-                  : 'bg-[#161411] border-[#332e27] text-[#6d6559] cursor-not-allowed';
+                textTone = 'text-[#6e6454]';
               } else if (isRedCheck) {
-                toneClass =
-                  'bg-[#3b1815] border-[#b8473e] text-[#fce0dc] hover:bg-[#8c2e26] hover:text-[#f8efe0] font-semibold';
+                textTone = 'text-[#f0b4ac] group-hover:text-[#ffe4df]';
               } else if (isTruthLinkChoice) {
-                toneClass =
-                  'bg-[#192e24] border-[#4f9173] text-[#ddf5e8] hover:bg-[#2b5941] hover:text-[#f8efe0] font-semibold';
+                textTone = 'text-[#9bd8b8] group-hover:text-[#d8f7e6]';
               } else if (isBranchExclusive) {
-                toneClass =
-                  'bg-[#341a18] border-[#c5554c] text-[#fae1de] hover:bg-[#8c2e26] hover:text-[#f8efe0] font-semibold';
-              } else if (isSpecialBypass) {
-                toneClass =
-                  'bg-[#2e2415] border-[#c59b45] text-[#f7e7c2] hover:bg-[#c59b45] hover:text-[#191714]';
+                textTone = 'text-[#edb6ae] group-hover:text-[#ffe4df]';
+              } else if (isSpecialBypass || isPuzzleChoice) {
+                textTone = 'text-[#ecd08e] group-hover:text-[#fff2cc]';
               } else if (used) {
-                toneClass =
-                  'bg-[#1c1915] border-[#3d372e] text-[#9b9180] hover:bg-[#2a251f] hover:text-[#f1e7d2]';
+                textTone = 'text-[#9a8e79] group-hover:text-[#dfd3bc]';
+              }
+
+              const metaParts: { text: string; color: string }[] = [];
+              if (isRedCheck && checkChance !== undefined) {
+                metaParts.push({
+                  text: disabled ? '[红检定·已定局]' : `[红检定 ${checkChance}% · 不可逆]`,
+                  color: disabled ? 'text-[#6e6454]' : 'text-[#e2887d]',
+                });
+              } else if (choice.check?.kind === 'white' && checkChance !== undefined) {
+                metaParts.push({
+                  text: disabled
+                    ? '[白检定·已通过]'
+                    : isWhiteRetryUnlocked
+                    ? `[白检定 ${checkChance}% · 重试]`
+                    : `[白检定 ${checkChance}%]`,
+                  color: disabled
+                    ? 'text-[#6e6454]'
+                    : isWhiteRetryUnlocked
+                    ? 'text-[#83c9a4]'
+                    : 'text-[#d8b770]',
+                });
+              }
+              if (isTruthLinkChoice) {
+                metaParts.push({ text: '[图谱联动]', color: 'text-[#83c9a4]' });
+              } else if (isBranchExclusive) {
+                metaParts.push({ text: '[分支]', color: 'text-[#e2887d]' });
+              } else if (isSpecialBypass) {
+                metaParts.push({ text: '[特殊]', color: 'text-[#d8b770]' });
+              } else if (isPuzzleChoice) {
+                metaParts.push({ text: '[机关]', color: 'text-[#d8b770]' });
+              }
+              if (!choice.check && choice.costCoins) {
+                metaParts.push({
+                  text: `[-${choice.costCoins} 金币]`,
+                  color: disabled ? 'text-[#6e6454]' : 'text-[#d8b770]',
+                });
+              }
+              if (disabled && disabledReason && !choice.check) {
+                metaParts.push({
+                  text: `[${disabledReason}]`,
+                  color: 'text-[#6e6454]',
+                });
               }
 
               return (
@@ -629,100 +720,50 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
                     stopNpcSpeech();
                     onSelectChoice(choice, effectiveDiff);
                   }}
-                  className={`group w-full text-left px-3 py-2 border text-xs leading-snug transition-colors flex flex-col gap-1 ${
-                    disabled ? '' : 'cursor-pointer'
-                  } ${toneClass}`}
+                  className={`group w-full text-left px-2.5 py-1.5 text-[13.5px] leading-[1.45] transition-colors flex items-start gap-2.5 focus-visible:outline-1 focus-visible:outline-[#d8b770] ${
+                    disabled
+                      ? 'cursor-not-allowed'
+                      : 'cursor-pointer hover:bg-[#f0e5ce]/[0.08]'
+                  }`}
                 >
-                  <div className="flex items-start justify-between gap-2.5">
-                    <span className="flex items-start gap-2 min-w-0">
-                      <span className="font-mono-num text-[#c59b45] group-hover:text-current font-bold shrink-0">
-                        ▸ {index + 1}.
-                      </span>
-                      {isTruthLinkChoice && (
-                        <CrpgTruthWebIcon className="w-3.5 h-3.5 text-[#7ad1a6] group-hover:text-current shrink-0 mt-0.5" />
-                      )}
-                      {!isTruthLinkChoice && isBranchExclusive && (
-                        <CrpgQuestIcon className="w-3.5 h-3.5 text-[#f29d96] group-hover:text-current shrink-0 mt-0.5" />
-                      )}
-                      {!isTruthLinkChoice && !isBranchExclusive && isSpecialBypass && (
-                        <KeyRound className="w-3.5 h-3.5 text-[#c59b45] group-hover:text-current shrink-0 mt-0.5" />
-                      )}
-                      <span className="break-words">{choice.label}</span>
-                    </span>
+                  <span
+                    className={`font-mono-num text-[12px] pt-[1px] shrink-0 w-5 text-right ${
+                      disabled
+                        ? 'text-[#5b5346]'
+                        : 'text-[#c59b45] group-hover:text-[#f2d694]'
+                    }`}
+                  >
+                    {index + 1}.
+                  </span>
 
-                    {choice.check && checkChance !== null && checkChance !== undefined && (
-                      <span
-                        className={`font-mono-num text-[11px] shrink-0 whitespace-nowrap inline-flex items-center gap-1 ${
-                          disabled
-                            ? 'text-[#6d6559]'
-                            : isRedCheck
-                            ? 'text-[#f29d96] group-hover:text-current font-bold'
-                            : 'text-[#c59b45] group-hover:text-current font-semibold'
-                        }`}
-                      >
-                        {isRedCheck ? (
-                          <Flame className="w-3 h-3" />
-                        ) : isWhiteRetryUnlocked ? (
-                          <RefreshCw className="w-3 h-3 text-[#7ad1a6]" />
-                        ) : (
-                          <Dices className="w-3 h-3" />
-                        )}
-                        <span>
-                          {isRedCheck ? '红检定' : '白检定'} {checkChance}%
-                        </span>
+                  <span className={`min-w-0 flex-1 ${textTone}`}>
+                    <span>{choice.label}</span>
+                    {metaParts.length > 0 && (
+                      <span className="ml-2 inline-flex flex-wrap items-center gap-1.5 text-[11.5px] font-mono-num">
+                        {metaParts.map((m, mi) => (
+                          <span key={mi} className={m.color}>
+                            {m.text}
+                          </span>
+                        ))}
                       </span>
                     )}
+                  </span>
 
-                    {!choice.check && choice.costCoins && (
-                      <span className="font-mono-num text-[11px] shrink-0 text-[#c59b45] group-hover:text-current whitespace-nowrap inline-flex items-center gap-1">
-                        <Coins className="w-3 h-3" />
-                        <span>-{choice.costCoins}</span>
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Subtle sub-line explaining Red/White check status or lock reason */}
-                  {(disabledReason || isWhiteRetryUnlocked || isRedCheck || isWhiteCheck) && (
-                    <div className="pl-5 text-[11px] flex items-center gap-1.5 opacity-85">
-                      {disabledReason ? (
-                        <>
-                          {isUsedLocked ? (
-                            <Check className="w-3 h-3 shrink-0" />
-                          ) : (
-                            <Lock className="w-3 h-3 shrink-0" />
-                          )}
-                          <span>{disabledReason}</span>
-                        </>
-                      ) : isRedCheck ? (
-                        <>
-                          <AlertTriangle className="w-3 h-3 text-[#f29d96] group-hover:text-current shrink-0" />
-                          <span>红检定（仅一次机会，失败将留下不可逆后果）</span>
-                        </>
-                      ) : isWhiteRetryUnlocked ? (
-                        <span className="text-[#81cfa3] group-hover:text-current">
-                          白检定 · 可再次尝试掷骰
-                        </span>
+                  {disabled && (
+                    <span className="shrink-0 pt-0.5 text-[#665d4e]">
+                      {isUsedLocked ? (
+                        <Check className="w-3.5 h-3.5" />
                       ) : (
-                        <span className="opacity-75">
-                          白检定（2d6 ≥ {effectiveDiff}，失败可重试）
-                        </span>
+                        <Lock className="w-3.5 h-3.5" />
                       )}
-                    </div>
+                    </span>
                   )}
                 </button>
               );
             })}
           </div>
-        ) : (
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-full py-2 px-4 text-xs font-bold bg-[#f1e7d2] border-2 border-[#f1e7d2] text-[#191714] hover:bg-[#c59b45] hover:border-[#c59b45] transition-colors cursor-pointer"
-          >
-            ▸ 继续探索雾钟街区
-          </button>
-        )}
+        </div>
       </div>
-    </aside>
+    </section>
   );
 };

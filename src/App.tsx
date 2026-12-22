@@ -365,11 +365,12 @@ export default function App() {
   const [rewardedTruths, setRewardedTruths] = useState<Set<TruthId>>(() => new Set());
   const [rewardedRelations, setRewardedRelations] = useState<Set<string>>(() => new Set());
 
-  // Contextual Dialogue Chronicle (only shown during dialogue / narration playback or manual toggle)
+  // Dialogue session state (transcript scoped cleanly to active conversation)
   const [chronicle, setChronicle] = useState<ChronicleEntry[]>([]);
-  const [chronicleOpen, setChronicleOpen] = useState(false);
+  const [conversationEntries, setConversationEntries] = useState<ChronicleEntry[]>([]);
   const [activeDialogueId, setActiveDialogueId] = useState<string | null>(null);
   const [activeEntityId, setActiveEntityId] = useState<string | null>(null);
+  const activeDialogueRef = useRef<string | null>(null);
   const [interactedEntities, setInteractedEntities] = useState<Set<string>>(() => new Set());
   const [usedChoiceIds, setUsedChoiceIds] = useState<Set<string>>(() => new Set());
   const [completedBranchKeys, setCompletedBranchKeys] = useState<Set<string>>(() => new Set());
@@ -541,7 +542,18 @@ export default function App() {
   }, []);
 
   const appendChronicle = useCallback((...entries: Omit<ChronicleEntry, 'id'>[]) => {
-    setChronicle((prev) => [...prev.slice(-48), ...entries.map(makeEntry)]);
+    const made = entries.map(makeEntry);
+    setChronicle((prev) => [...prev.slice(-48), ...made]);
+    if (activeDialogueRef.current) {
+      setConversationEntries((prev) => [...prev.slice(-48), ...made]);
+    }
+  }, []);
+
+  const closeDialogue = useCallback(() => {
+    activeDialogueRef.current = null;
+    setActiveDialogueId(null);
+    setActiveEntityId(null);
+    setConversationEntries([]);
   }, []);
 
   const settleInvestmentCycle = useCallback(
@@ -607,13 +619,13 @@ export default function App() {
           speaker: `时序推移 · 第 ${res.day} 夜 ${res.nextPhase.label}`,
           text: `${res.nextPhase.dispatch} ${movementNote}`,
         });
-        setChronicleOpen(true);
+        showNotice(`第 ${res.day} 夜 ${res.nextPhase.label} · ${res.nextPhase.dispatch}`);
         if (bondSummary.hasEconomyT5 && (investments.bar || investments.store)) {
           settleInvestmentCycle(`第 ${res.day} 夜 ${res.nextPhase.label}`);
         }
       }
     },
-    [day, minutes, unlockedMaps, appendChronicle, bondSummary.hasEconomyT5, investments, settleInvestmentCycle]
+    [day, minutes, unlockedMaps, appendChronicle, showNotice, bondSummary.hasEconomyT5, investments, settleInvestmentCycle]
   );
 
   const handleWaitNextPhase = useCallback(
@@ -631,7 +643,6 @@ export default function App() {
         speaker: `${sourceLabel} · ${formatted.fullLabel}`,
         text: `${res.nextPhase.dispatch} ${movementNote}`,
       });
-      setChronicleOpen(true);
       if (bondSummary.hasEconomyT5 && (investments.bar || investments.store)) {
         settleInvestmentCycle(`${sourceLabel} · ${formatted.fullLabel}`);
       }
@@ -825,7 +836,6 @@ export default function App() {
           detail: `${tDef.subtitle}。前往「真相图谱」填入嫌疑对象与两条证据即可自动核验。`,
           actionLabel: '打开图谱',
           onAction: () => {
-            setChronicleOpen(false);
             setActiveWindow('canvas');
           },
           durationMs: 5600,
@@ -863,7 +873,6 @@ export default function App() {
             rewardText: `在册线索 ${next.size}/${CLUES.length}`,
             actionLabel: '查阅图谱',
             onAction: () => {
-              setChronicleOpen(false);
               setActiveWindow('canvas');
             },
             durationMs: 4600,
@@ -982,8 +991,7 @@ export default function App() {
       setCurrentMap(target);
       setPlayerPos(localToWorldGrid(target, DISTRICT_BLUEPRINTS[target].spawn));
       setTeleportNonce((n) => n + 1);
-      setActiveDialogueId(null);
-      setActiveEntityId(null);
+      closeDialogue();
 
       const mDef = CRPG_MAPS[target];
       appendChronicle({
@@ -991,7 +999,7 @@ export default function App() {
         speaker: `抵达 · ${mDef.name}`,
         text: mDef.atmosphere,
       });
-      setChronicleOpen(true);
+      showNotice(`抵达 · ${mDef.name}`);
 
       if (target === 'cellar') unlockTruth(1);
       if (target === 'park') unlockTruth(2);
@@ -1007,7 +1015,7 @@ export default function App() {
         showNotice(`质疑T1 节点异变：获得「${picked.name}」— ${picked.effect}`);
       }
     },
-    [unlockedMaps, unlockedTruths, advanceTime, appendChronicle, showNotice, unlockTruth, bondSummary.hasDoubtT1]
+    [unlockedMaps, unlockedTruths, advanceTime, closeDialogue, appendChronicle, showNotice, unlockTruth, bondSummary.hasDoubtT1]
   );
 
   const buildCurrentSnapshot = useCallback(
@@ -1173,14 +1181,12 @@ export default function App() {
       pendingHarborUnlockRef.current = false;
       setCombatState(null);
       setChronicle(snap.chronicle || []);
-      setActiveDialogueId(null);
-      setActiveEntityId(null);
-      setChronicleOpen(false);
+      closeDialogue();
       setStarted(true);
       setAmbienceEnabled(true, getTimePhase(snap.minutes ?? 1140).rainIntensity);
       showNotice(label);
     },
-    [showNotice]
+    [closeDialogue, showNotice]
   );
 
   const startNewGame = () => {
@@ -1221,21 +1227,15 @@ export default function App() {
     setAttemptedRedChecks(new Set());
     setFailedRedChecks(new Set());
     setWorldScars([]);
-    setActiveDialogueId(null);
-    setActiveEntityId(null);
+    closeDialogue();
     setChronicle([
       makeEntry({
         kind: 'narration',
         speaker: '序幕 · 雾钟镇夜行',
         text: '细雨打湿了北巷的石板路。你刚准备骑车前往无名者地库，却发现脚踏车蹊跷地歪倒在路沿，公用电话亭正响个不停。',
       }),
-      makeEntry({
-        kind: 'inner',
-        trait: 'doubt',
-        text: '先走近检查「损毁的脚踏车」触发第一份真相，再搜集院落里的「资料」并询问邻居与好友。随后打开真相图谱锁定你的判断——随着夜晚推移，涉案人物会按全城日程跨区行动。',
-      }),
     ]);
-    setChronicleOpen(true);
+    showNotice('细雨笼罩北巷，请先走近检查路沿「损毁的脚踏车」展开调查');
   };
 
   const resumeSavedGame = () => {
@@ -1247,13 +1247,16 @@ export default function App() {
     applySnapshot(latest.snapshot, '已恢复最近一次雾钟档案进度');
   };
 
-  // Enter a dialogue node and pop open the contextual dialogue drawer (with Phase 3 World Echo reactions & consequences)
+  // Enter a dialogue node inside the bottom-center CRPG dialogue box
   const enterDialogueNode = useCallback(
-    (nodeId: string, approachEntityId?: string) => {
+    (nodeId: string, approachEntityId?: string, resetConversation = false) => {
       const node: DialogueNode | undefined = DIALOGUE_NODES[nodeId];
       if (!node) return;
+      activeDialogueRef.current = nodeId;
       setActiveDialogueId(nodeId);
-      setChronicleOpen(true);
+      if (resetConversation) {
+        setConversationEntries([]);
+      }
       advanceTime(8 + (node.advanceMinutes ?? 0));
 
       const additions: Omit<ChronicleEntry, 'id'>[] = [];
@@ -1358,7 +1361,7 @@ export default function App() {
 
       if (entity.dialogueId) {
         setActiveEntityId(entity.id);
-        enterDialogueNode(entity.dialogueId, entity.kind === 'npc' ? entity.id : undefined);
+        enterDialogueNode(entity.dialogueId, entity.kind === 'npc' ? entity.id : undefined, true);
       }
     },
     [travelToMap, collectedDossiers, showNotice, appendChronicle, enterDialogueNode, solvedPuzzleIds]
@@ -1393,6 +1396,10 @@ export default function App() {
 
       playClick(500);
       setUsedChoiceIds((prev) => new Set(prev).add(choice.id));
+      appendChronicle({
+        kind: 'player',
+        text: choice.label,
+      });
 
       if (choice.grantCoins) {
         setCoins((c) => c + choice.grantCoins!);
@@ -1463,34 +1470,26 @@ export default function App() {
       }
 
       if (choice.openModal === 'canvas') {
-        setActiveDialogueId(null);
-        setActiveEntityId(null);
-        setChronicleOpen(false);
+        closeDialogue();
         setActiveWindow('canvas');
         return;
       }
 
       if (choice.openPuzzleId && CLUE_PUZZLE_MAP[choice.openPuzzleId]) {
-        setActiveDialogueId(null);
-        setActiveEntityId(null);
-        setChronicleOpen(false);
+        closeDialogue();
         setActivePuzzleId(choice.openPuzzleId);
         setActiveWindow('clue-puzzle');
         return;
       }
 
       if (choice.openModal === 'sewer-puzzle') {
-        setActiveDialogueId(null);
-        setActiveEntityId(null);
-        setChronicleOpen(false);
+        closeDialogue();
         setActiveWindow('sewer-puzzle');
         return;
       }
 
       if (choice.openModal === 'clue-shop') {
-        setActiveDialogueId(null);
-        setActiveEntityId(null);
-        setChronicleOpen(false);
+        closeDialogue();
         setActiveWindow('clue-shop');
         return;
       }
@@ -1501,9 +1500,7 @@ export default function App() {
       }
 
       if (choice.endConversation) {
-        setActiveDialogueId(null);
-        setActiveEntityId(null);
-        setChronicleOpen(false);
+        closeDialogue();
       }
     },
     [
@@ -1514,6 +1511,7 @@ export default function App() {
       showNotice,
       appendChronicle,
       enterDialogueNode,
+      closeDialogue,
       usedChoiceIds,
       attemptedRedChecks,
       passedChecks,
@@ -1588,7 +1586,6 @@ export default function App() {
         detail: first.reason,
         actionLabel: '前往图谱',
         onAction: () => {
-          setChronicleOpen(false);
           setActiveWindow('canvas');
         },
         durationMs: 6200,
@@ -2025,7 +2022,7 @@ export default function App() {
     showNotice('已恢复雾钟档案出厂默认配置');
   }, [reconcileStateAfterConfigChange, showNotice]);
 
-  // Escape closes active modal or contextual dialogue drawer; CRPG hotkeys M/D/C/J/B/N/L
+  // Escape closes active modal or dialogue box; CRPG hotkeys M/D/C/J/B/N
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
@@ -2037,10 +2034,8 @@ export default function App() {
           setTutorialGuideOpen(false);
         } else if (activeWindow) {
           setActiveWindow(null);
-        } else if (chronicleOpen || activeDialogueId) {
-          setChronicleOpen(false);
-          setActiveDialogueId(null);
-          setActiveEntityId(null);
+        } else if (activeDialogueId) {
+          closeDialogue();
         }
         return;
       }
@@ -2060,18 +2055,13 @@ export default function App() {
       if (windowShortcuts[key]) {
         e.preventDefault();
         playClick(560);
-        setChronicleOpen(false);
         const target = windowShortcuts[key];
         setActiveWindow((prev) => (prev === target ? null : target));
-      } else if (key === 'l' && !activeWindow) {
-        e.preventDefault();
-        playClick(480);
-        setChronicleOpen((v) => !v);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [tutorialGuideOpen, activeWindow, chronicleOpen, activeDialogueId, started, sealedEnding]);
+  }, [tutorialGuideOpen, activeWindow, activeDialogueId, closeDialogue, started, sealedEnding]);
 
   // Persist Act 1 tutorial preferences & progress milestones
   useEffect(() => {
@@ -2177,11 +2167,9 @@ export default function App() {
     (stepId: Act1TutorialStepDef['id']) => {
       if (stepId === 'collect_clues') {
         playClick(520);
-        setChronicleOpen(false);
         setActiveWindow('dossiers');
       } else if (stepId === 'open_canvas') {
         playClick(620);
-        setChronicleOpen(false);
         setActiveWindow('canvas');
       } else if (stepId === 'verify_truth0') {
         openTutorialGuide('truth');
@@ -2228,7 +2216,7 @@ export default function App() {
         onWaitNextPhase={handleWaitNextPhase}
         onOpenWorldMap={() => {
           playClick(540);
-          setChronicleOpen(false);
+          closeDialogue();
           setActiveWindow('world-map');
         }}
         day={day}
@@ -2246,9 +2234,7 @@ export default function App() {
           if (combatState || activeWindow || sealedEnding) return;
           playPoliceWhistle();
           playCombatStartStinger(officer.tier === 'elite');
-          setChronicleOpen(false);
-          setActiveDialogueId(null);
-          setActiveEntityId(null);
+          closeDialogue();
           setCombatState(createCombatState(officer, pPos, oPos));
           showNotice(
             officer.tier === 'elite'
@@ -2449,7 +2435,7 @@ export default function App() {
 
         {/* Top-Right Diegetic CRPG Active Case & Objective Tracker */}
         <CrpgCaseTracker
-          visible={started && !sealedEnding && !chronicleOpen && !activeNode && !combatState}
+          visible={started && !sealedEnding && !activeNode && !combatState}
           activeBranchQuests={activeBranchQuests}
           completedBranchKeys={completedBranchKeys}
           recordedCoreCount={recordedCoreCount}
@@ -2462,12 +2448,10 @@ export default function App() {
           }}
           onOpenCanvas={() => {
             playClick(620);
-            setChronicleOpen(false);
             setActiveWindow('canvas');
           }}
           onOpenDossiers={() => {
             playClick(520);
-            setChronicleOpen(false);
             setActiveWindow('dossiers');
           }}
         />
@@ -2480,7 +2464,6 @@ export default function App() {
             !combatState &&
             !activeWindow &&
             !tutorialState.trackerHidden &&
-            !chronicleOpen &&
             !activeNode
           }
           collapsed={tutorialState.trackerCollapsed}
@@ -2501,8 +2484,8 @@ export default function App() {
           onQuickAction={handleTutorialQuickAction}
         />
 
-        {/* Bottom-Center Floating Nautical Brass Horological Console */}
-        {started && !sealedEnding && !combatState && (
+        {/* Bottom-Center Floating Nautical Brass Horological Console (hidden during dialogue/combat) */}
+        {started && !sealedEnding && !combatState && !activeNode && (
           <CrpgHudDock
             coins={coins}
             day={day}
@@ -2512,17 +2495,14 @@ export default function App() {
             pendingDossierPassages={pendingDossierPassages}
             unverifiedCanvasCount={unverifiedCanvasCount}
             uncompletedBranchCount={uncompletedBranchCount}
-            chronicleActive={chronicleOpen || Boolean(activeNode)}
             audioMuted={audioMuted}
             customConfigActive={isUsingCustomContentConfig()}
             onOpenCanvas={() => {
               playClick(620);
-              setChronicleOpen(false);
               setActiveWindow('canvas');
             }}
             onOpenDossiers={() => {
               playClick(520);
-              setChronicleOpen(false);
               setActiveWindow('dossiers');
             }}
             onOpenCharacter={() => {
@@ -2541,10 +2521,6 @@ export default function App() {
               playClick(520);
               setActiveWindow('dictionary');
             }}
-            onToggleChronicle={() => {
-              playClick(480);
-              setChronicleOpen((v) => !v);
-            }}
             onOpenSaves={() => {
               playClick(500);
               setSaveSlots(readAllSaveSlots());
@@ -2552,12 +2528,10 @@ export default function App() {
             }}
             onOpenAudio={() => {
               playClick(540);
-              setChronicleOpen(false);
               setActiveWindow('audio-settings');
             }}
             onOpenConfigStudio={() => {
               playClick(540);
-              setChronicleOpen(false);
               setActiveWindow('config-studio');
             }}
             onOpenTutorial={() => openTutorialGuide('explore')}
@@ -2566,7 +2540,7 @@ export default function App() {
               setAmbienceEnabled(false);
               setStarted(false);
               setActiveWindow(null);
-              setChronicleOpen(false);
+              closeDialogue();
             }}
           />
         )}
@@ -2584,10 +2558,10 @@ export default function App() {
           onDismiss={dismissAcquisitionAlert}
         />
 
-        {/* Contextual Travelling-At-Night Pop-Up Dialogue / Narration Panel */}
+        {/* Classic CRPG Bottom-Center Dialogue Box (shown only during active conversation) */}
         <ChroniclePanel
-          open={chronicleOpen || Boolean(activeNode)}
-          entries={chronicle}
+          open={Boolean(activeNode) && !activeWindow && !combatState && !sealedEnding}
+          entries={conversationEntries}
           activeNode={activeNode}
           activeEntityId={activeEntityId}
           activeScheduleNote={activeScheduleNote}
@@ -2603,11 +2577,7 @@ export default function App() {
           passedChecks={passedChecks}
           attemptedRedChecks={attemptedRedChecks}
           onSelectChoice={handleSelectChoice}
-          onClose={() => {
-            setChronicleOpen(false);
-            setActiveDialogueId(null);
-            setActiveEntityId(null);
-          }}
+          onClose={closeDialogue}
         />
 
       {/* Full-Bleed 1948 Nocturnal CRPG Title Screen */}
