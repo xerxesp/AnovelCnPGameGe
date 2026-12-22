@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import {
   AlertTriangle,
+  BadgeCheck,
+  BookOpen,
   Briefcase,
   Check,
   ChevronDown,
@@ -9,13 +11,17 @@ import {
   Cog,
   Compass,
   Droplets,
+  KeyRound,
   Moon,
   RotateCcw,
   Save,
+  Search,
+  Shirt,
   ShoppingBag,
   Sparkles,
   Trash2,
   Upload,
+  Watch,
   X,
 } from 'lucide-react';
 import menuMannequinUrl from '../assets/images/menu_character_mannequin_1797332635556.jpg';
@@ -1116,6 +1122,34 @@ const MANNEQUIN_PIN_POS: Record<GearSlotId, { posClass: string; short: string }>
   tool: { posClass: 'top-[62%] right-2.5', short: '工具' },
 };
 
+const renderSlotIcon = (slot: GearSlotId, className = 'w-4 h-4') => {
+  switch (slot) {
+    case 'coat':
+      return <Shirt className={className} />;
+    case 'timepiece':
+      return <Watch className={className} />;
+    case 'credential':
+      return <BadgeCheck className={className} />;
+    case 'tool':
+      return <Search className={className} />;
+  }
+};
+
+const getStoryItemMeta = (name: string): { desc: string; isKey: boolean } => {
+  if (name.includes('钥匙')) {
+    return { desc: '开启雾钟镇封锁区域的关键信物，随身妥善保管。', isKey: true };
+  }
+  if (name.includes('档案簿')) {
+    return { desc: '记录案件线索、证人陈述与街区密辛的随身皮面手账。', isKey: false };
+  }
+  return { desc: '调查途中获取的随身物品，可能在特定对话或机关处派上用场。', isKey: false };
+};
+
+type SelectedInventoryRef =
+  | { source: 'slot'; slotId: GearSlotId }
+  | { source: 'bag_gear'; gearId: string }
+  | { source: 'bag_item'; itemName: string };
+
 export const CharacterModal: React.FC<CharacterModalProps> = ({
   coins,
   items,
@@ -1124,195 +1158,471 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
   onEquipGear,
   onClose,
 }) => {
-  const [selectedSlot, setSelectedSlot] = useState<GearSlotId>('coat');
+  const [bagFilter, setBagFilter] = useState<'all' | 'gear' | 'keepsake'>('all');
+  const [selectedRef, setSelectedRef] = useState<SelectedInventoryRef>({
+    source: 'slot',
+    slotId: 'coat',
+  });
 
   const activeTags = computeActiveGearTags(equippedGear);
+  const slotIds = Object.keys(GEAR_SLOTS) as GearSlotId[];
 
-  const selectedSlotMeta = GEAR_SLOTS[selectedSlot];
-  const selectedEquippedId = equippedGear[selectedSlot];
-  const selectedEquipped = selectedEquippedId ? GEAR_MAP[selectedEquippedId] : null;
-  const selectedCandidates = ownedGearIds
+  // True CRPG separation: worn gear sits in the left Equipment Slots; only unequipped gear + story items sit in the Backpack
+  const equippedIdSet = new Set(
+    slotIds.map((s) => equippedGear[s]).filter((id): id is string => Boolean(id))
+  );
+  const bagGearItems = ownedGearIds
+    .filter((id) => !equippedIdSet.has(id))
     .map((id) => GEAR_MAP[id])
-    .filter((g): g is NonNullable<typeof g> => Boolean(g && g.slot === selectedSlot));
+    .filter((g): g is NonNullable<typeof g> => Boolean(g));
+
+  type BagCellEntry =
+    | { kind: 'gear'; id: string; gear: NonNullable<(typeof GEAR_MAP)[string]> }
+    | { kind: 'keepsake'; id: string; name: string };
+
+  const allBagEntries: BagCellEntry[] = [
+    ...bagGearItems.map((gear) => ({ kind: 'gear' as const, id: `gear:${gear.id}`, gear })),
+    ...items.map((name, idx) => ({ kind: 'keepsake' as const, id: `item:${idx}:${name}`, name })),
+  ];
+
+  const visibleBagEntries = allBagEntries.filter((entry) => {
+    if (bagFilter === 'gear') return entry.kind === 'gear';
+    if (bagFilter === 'keepsake') return entry.kind === 'keepsake';
+    return true;
+  });
+
+  // Pad to a tidy 3-column grid (min 9 slots) so the right side reads unmistakably as a CRPG Backpack
+  const minGridSlots = Math.max(9, Math.ceil(visibleBagEntries.length / 3) * 3);
+  const emptySlotCount = Math.max(0, minGridSlots - visibleBagEntries.length);
+
+  // Resolve currently inspected item from either left Equipment Slot or right Backpack cell
+  const inspectedSlotGear =
+    selectedRef.source === 'slot' && equippedGear[selectedRef.slotId]
+      ? GEAR_MAP[equippedGear[selectedRef.slotId] as string] ?? null
+      : null;
+  const inspectedBagGear =
+    selectedRef.source === 'bag_gear' ? GEAR_MAP[selectedRef.gearId] ?? null : null;
+  const inspectedStoryItem =
+    selectedRef.source === 'bag_item' ? selectedRef.itemName : null;
+
+  const isSelectedEquippedGear =
+    selectedRef.source === 'bag_gear' && equippedIdSet.has(selectedRef.gearId);
+  const currentInTargetSlot =
+    inspectedBagGear && equippedGear[inspectedBagGear.slot]
+      ? GEAR_MAP[equippedGear[inspectedBagGear.slot] as string] ?? null
+      : null;
+
+  const handleUnequip = (slotId: GearSlotId, gearId: string) => {
+    playClick(460);
+    onEquipGear(slotId, null);
+    setSelectedRef({ source: 'bag_gear', gearId });
+  };
+
+  const handleEquipFromBag = (gearId: string) => {
+    const gear = GEAR_MAP[gearId];
+    if (!gear) return;
+    playClick(580);
+    onEquipGear(gear.slot, gear.id);
+    setSelectedRef({ source: 'slot', slotId: gear.slot });
+  };
 
   return (
     <ModalShell
       title="调查员"
-      subtitle={`金币 ${coins} · 随身行囊`}
+      subtitle={`装备 ${equippedIdSet.size}/${slotIds.length} · 背包 ${allBagEntries.length} 件 · 金币 ${coins}`}
       icon={<CrpgCharacterIcon className="w-4 h-4" />}
       onClose={onClose}
       maxWidthClass="max-w-5xl"
     >
-      <div className="space-y-6">
-        {/* Clean Single Hairline Header Row */}
-        <div className="flex items-center justify-between gap-4 border-b border-[#191612]/28 pb-2.5">
-          <span className="text-xs font-bold tracking-[0.12em] text-[#191612]">
-            随身行囊 · {ownedGearIds.length} 件装备
-          </span>
-          <span className="text-xs font-mono-num tabular-nums tracking-[0.05em] font-bold text-[#8c2e26] inline-flex items-center gap-1.5">
-            <CrpgCoinIcon className="w-3.5 h-3.5 text-[#9a6b1f]" />
-            <span>{coins}</span>
-          </span>
-        </div>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* LEFT PANE (5 cols): EQUIPPED SLOTS (Paper-Doll Mannequin + 4 Slots) */}
+        <section
+          aria-label="装备栏"
+          className="lg:col-span-5 space-y-3"
+        >
+          <div className="flex items-baseline justify-between border-b border-[#191612]/22 pb-2">
+            <h3 className="text-xs font-bold tracking-[0.12em] text-[#191612]">
+              装备栏
+            </h3>
+            <span className="text-[11px] font-mono-num text-[#6d6354] tabular-nums">
+              已穿戴 {equippedIdSet.size}/{slotIds.length}
+            </span>
+          </div>
 
-        {/* Left Tailor Mannequin + Right Gear Panel */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-9 items-start">
-          {/* Left (5 cols): Clean Woodcut Mannequin Paper-Doll */}
-          <aside className="lg:col-span-5 border border-[#191612]/40 bg-[#14110e] overflow-hidden">
+          <div className="border border-[#191612]/40 bg-[#14110e] overflow-hidden">
             <div className="relative aspect-[3/4] w-full bg-[#120f0c] overflow-hidden">
               <img
                 src={menuMannequinUrl}
-                alt="裁缝假人"
+                alt="调查员装束人台"
                 referrerPolicy="no-referrer"
-                className="w-full h-full object-cover object-center opacity-90"
+                className="w-full h-full object-cover object-center opacity-85"
               />
               <div
                 className="absolute inset-0 bg-gradient-to-t from-[#120f0c] via-transparent to-[#120f0c]/20"
                 aria-hidden="true"
               />
 
-              {(Object.keys(GEAR_SLOTS) as GearSlotId[]).map((slotId) => {
+              {slotIds.map((slotId) => {
                 const pin = MANNEQUIN_PIN_POS[slotId];
                 const eqId = equippedGear[slotId];
                 const eqItem = eqId ? GEAR_MAP[eqId] : null;
-                const isFocused = selectedSlot === slotId;
+                const isSelected =
+                  selectedRef.source === 'slot' && selectedRef.slotId === slotId;
                 return (
                   <button
                     key={slotId}
                     type="button"
                     onClick={() => {
                       playClick(540);
-                      setSelectedSlot(slotId);
+                      setSelectedRef({ source: 'slot', slotId });
                     }}
-                    className={`absolute ${pin.posClass} max-w-[46%] text-left px-2.5 py-1.5 border transition-colors ${
-                      isFocused
+                    className={`absolute ${pin.posClass} max-w-[47%] min-h-[44px] text-left px-2.5 py-1.5 border transition-colors cursor-pointer ${
+                      isSelected
                         ? 'bg-[#8c2e26]/95 border-[#f3d48a] text-[#faf3e3]'
-                        : 'bg-[#161310]/85 border-[#c59b45]/55 text-[#f1e7d2] hover:border-[#f3d48a]'
+                        : eqItem
+                        ? 'bg-[#161310]/88 border-[#c59b45]/60 text-[#f1e7d2] hover:border-[#f3d48a]'
+                        : 'bg-[#161310]/72 border-dashed border-[#c59b45]/35 text-[#9e9482] hover:border-[#c59b45]/75'
                     }`}
                   >
-                    <div className="text-[9px] font-mono-num text-[#dfb868] broadsheet-kicker">
-                      {pin.short}
+                    <div className="flex items-center gap-1 text-[9px] font-mono-num text-[#dfb868] broadsheet-kicker">
+                      {renderSlotIcon(slotId, 'w-2.5 h-2.5')}
+                      <span>{pin.short}</span>
                     </div>
-                    <div className="text-[11px] font-semibold truncate mt-0.5 tracking-[0.04em] leading-[1.45]">
-                      {eqItem ? eqItem.name : '未穿戴'}
+                    <div className="text-[11px] font-semibold truncate mt-0.5 tracking-[0.03em] leading-[1.35]">
+                      {eqItem ? eqItem.name : '空置槽位'}
                     </div>
                   </button>
                 );
               })}
 
-              <div className="absolute inset-x-0 bottom-0 p-4 bg-gradient-to-t from-[#120f0c] via-[#120f0c]/88 to-transparent flex items-end gap-3.5">
+              <div className="absolute inset-x-0 bottom-0 p-3.5 bg-gradient-to-t from-[#120f0c] via-[#120f0c]/90 to-transparent flex items-end gap-3">
                 <PortraitFrame portrait={PROTAGONIST_PORTRAIT} sizeClass="w-11 h-14" darkFrame />
-                <div className="min-w-0 flex-1 space-y-1">
-                  <h3 className="font-display text-base font-bold text-[#f5eedc] tracking-[0.12em] leading-[1.35] truncate">
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <h4 className="font-display text-sm font-bold text-[#f5eedc] tracking-[0.1em] truncate">
                     无名调查员
-                  </h3>
-                  <div className="text-[11px] font-mono-num font-medium text-[#dfb868] tracking-[0.06em] leading-[1.6] truncate">
-                    {activeTags.length > 0 ? activeTags.join(' · ') : '暂无标签'}
+                  </h4>
+                  <div className="text-[10.5px] font-mono-num text-[#dfb868] tracking-[0.04em] leading-[1.5] truncate">
+                    {activeTags.length > 0 ? activeTags.join(' · ') : '暂无生效标签'}
                   </div>
                 </div>
-              </div>
-            </div>
-          </aside>
-
-          {/* Right (7 cols): Gear Slots & Story Keepsakes */}
-          <div className="lg:col-span-7 lg:border-l lg:border-[#191612]/16 lg:pl-9 space-y-7">
-            <div className="space-y-5">
-              <div className="flex items-center gap-6 border-b border-[#191612]/22 overflow-x-auto">
-                {(Object.keys(GEAR_SLOTS) as GearSlotId[]).map((slotId) => {
-                  const active = selectedSlot === slotId;
-                  return (
-                    <button
-                      key={slotId}
-                      type="button"
-                      onClick={() => {
-                        playClick(500);
-                        setSelectedSlot(slotId);
-                      }}
-                      className={`pb-2.5 text-xs font-bold tracking-[0.1em] border-b-2 transition-colors whitespace-nowrap shrink-0 ${
-                        active
-                          ? 'border-[#8c2e26] text-[#191612]'
-                          : 'border-transparent text-[#6a6050] hover:text-[#191612]'
-                      }`}
-                    >
-                      {GEAR_SLOTS[slotId].label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="space-y-3.5">
-                <div className="flex items-baseline justify-between gap-3 pb-2.5 border-b border-dashed border-[#b8aa90]">
-                  <div className="space-y-0.5">
-                    <h4 className="font-display text-lg font-bold text-[#191612] broadsheet-heading">
-                      {selectedEquipped ? selectedEquipped.name : '未穿戴'}
-                    </h4>
-                    <span className="text-[11px] text-[#6d6354] tracking-[0.03em] leading-[1.6]">
-                      {selectedSlotMeta.hint}
-                    </span>
-                  </div>
-                  {selectedEquipped?.tag && (
-                    <span className="text-xs font-mono-num font-bold text-[#8c2e26] tracking-[0.04em] shrink-0">
-                      「{selectedEquipped.tag}」
-                    </span>
-                  )}
-                </div>
-
-                <div className="divide-y divide-dashed divide-[#bfb198]">
-                  {selectedCandidates.map((item) => {
-                    const isWorn = item.id === selectedEquippedId;
-                    return (
-                      <div
-                        key={item.id}
-                        title={item.desc}
-                        className="py-3 flex items-center justify-between gap-3 broadsheet-ledger-row"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-baseline gap-2.5 flex-wrap">
-                            <span className="text-sm font-bold text-[#191612] tracking-[0.04em]">
-                              {item.name}
-                            </span>
-                            {item.tag && (
-                              <span className="text-[10px] text-[#8c2e26] tracking-[0.06em]">
-                                「{item.tag}」
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => onEquipGear(selectedSlot, isWorn ? null : item.id)}
-                          className={`px-3.5 py-1 text-xs font-bold tracking-[0.08em] shrink-0 transition-colors ${
-                            isWorn
-                              ? 'bg-[#8c2e26] text-[#faf3e3] hover:bg-[#a6372e]'
-                              : 'bg-[#191612] text-[#f3ead8] hover:bg-[#8c2e26]'
-                          }`}
-                        >
-                          {isWorn ? '卸下' : '穿戴'}
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Story Keepsakes: Clean Inline Text List */}
-              <div className="pt-4 border-t border-[#191612]/22 space-y-2">
-                <div className="flex items-baseline justify-between text-xs">
-                  <span className="font-bold text-[#191612] tracking-[0.08em] inline-flex items-center gap-1.5">
-                    <Briefcase className="w-3.5 h-3.5 text-[#8c2e26]" />
-                    <span>随身信物</span>
-                  </span>
-                  <span className="text-[10px] text-[#756956] tracking-[0.06em]">
-                    更多装备见暗巷商铺
-                  </span>
-                </div>
-                <p className="text-xs text-[#433c32] leading-[1.95] tracking-[0.04em]">
-                  {items.length > 0 ? items.join(' · ') : '暂无信物'}
-                </p>
               </div>
             </div>
           </div>
-        </div>
+
+          {/* Quick 2x2 Slot Strip for clear label scannability */}
+          <div className="grid grid-cols-2 gap-1.5">
+            {slotIds.map((slotId) => {
+              const eqId = equippedGear[slotId];
+              const eqItem = eqId ? GEAR_MAP[eqId] : null;
+              const isSelected =
+                selectedRef.source === 'slot' && selectedRef.slotId === slotId;
+              return (
+                <button
+                  key={slotId}
+                  type="button"
+                  onClick={() => {
+                    playClick(520);
+                    setSelectedRef({ source: 'slot', slotId });
+                  }}
+                  className={`text-left px-2.5 py-2 border transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'bg-[#191612] border-[#191612] text-[#faf3e3]'
+                      : eqItem
+                      ? 'bg-[#faf4e8] border-[#191612]/25 text-[#191612] hover:border-[#8c2e26]/60'
+                      : 'bg-transparent border-dashed border-[#191612]/22 text-[#7d7260] hover:border-[#191612]/45'
+                  }`}
+                >
+                  <div
+                    className={`flex items-center gap-1 text-[10px] ${
+                      isSelected ? 'text-[#e5c176]' : 'text-[#6d6354]'
+                    }`}
+                  >
+                    {renderSlotIcon(slotId, 'w-3 h-3')}
+                    <span>{GEAR_SLOTS[slotId].label}</span>
+                  </div>
+                  <div className="text-xs font-bold truncate mt-0.5">
+                    {eqItem ? eqItem.name : '空置'}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* RIGHT PANE (7 cols): BACKPACK GRID + SELECTED ITEM INSPECTOR */}
+        <section
+          aria-label="背包栏"
+          className="lg:col-span-7 flex flex-col gap-5"
+        >
+          {/* Backpack Header + Category Filter + Coins */}
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#191612]/22 pb-2">
+              <div className="flex items-baseline gap-2.5">
+                <h3 className="text-xs font-bold tracking-[0.12em] text-[#191612]">
+                  背包栏
+                </h3>
+                <span className="text-[11px] font-mono-num text-[#6d6354] tabular-nums">
+                  {allBagEntries.length} 件物品
+                </span>
+              </div>
+
+              <span className="text-xs font-mono-num tabular-nums font-bold text-[#8c2e26] inline-flex items-center gap-1.5">
+                <CrpgCoinIcon className="w-3.5 h-3.5 text-[#9a6b1f]" />
+                <span>{coins} 金币</span>
+              </span>
+            </div>
+
+            {/* Category Underline Filter */}
+            <nav aria-label="背包分类" className="flex items-center gap-6 border-b border-[#191612]/16">
+              {(
+                [
+                  { id: 'all', label: '全部', count: allBagEntries.length },
+                  { id: 'gear', label: '备用装备', count: bagGearItems.length },
+                  { id: 'keepsake', label: '随身信物', count: items.length },
+                ] as const
+              ).map((tab) => {
+                const active = bagFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      playClick(480);
+                      setBagFilter(tab.id);
+                    }}
+                    className={`pb-2 text-xs font-bold tracking-[0.06em] border-b-2 transition-colors whitespace-nowrap inline-flex items-baseline gap-1 cursor-pointer ${
+                      active
+                        ? 'border-[#8c2e26] text-[#191612]'
+                        : 'border-transparent text-[#726858] hover:text-[#191612]'
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    <span
+                      className={`text-[10px] font-mono-num tabular-nums ${
+                        active ? 'text-[#8c2e26]' : 'text-[#968a77]'
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </nav>
+
+            {/* Classic CRPG 3-Column Backpack Grid */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {visibleBagEntries.map((entry) => {
+                if (entry.kind === 'gear') {
+                  const selected =
+                    selectedRef.source === 'bag_gear' && selectedRef.gearId === entry.gear.id;
+                  return (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      onClick={() => {
+                        playClick(500);
+                        setSelectedRef({ source: 'bag_gear', gearId: entry.gear.id });
+                      }}
+                      className={`min-h-[78px] text-left p-2.5 border flex flex-col justify-between transition-colors cursor-pointer ${
+                        selected
+                          ? 'bg-[#191612] border-[#191612] text-[#faf3e3]'
+                          : 'bg-[#faf4e8] border-[#191612]/25 text-[#191612] hover:border-[#8c2e26]/70'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span
+                          className={`inline-flex items-center gap-1 text-[10px] ${
+                            selected ? 'text-[#e5c176]' : 'text-[#8c2e26]'
+                          }`}
+                        >
+                          {renderSlotIcon(entry.gear.slot, 'w-3.5 h-3.5')}
+                          <span>{MANNEQUIN_PIN_POS[entry.gear.slot].short}</span>
+                        </span>
+                        <span
+                          className={`text-[9.5px] ${
+                            selected ? 'text-[#c9bfa9]' : 'text-[#756956]'
+                          }`}
+                        >
+                          可装备
+                        </span>
+                      </div>
+                      <div className="text-xs font-bold leading-snug line-clamp-2">
+                        {entry.gear.name}
+                      </div>
+                    </button>
+                  );
+                }
+
+                const meta = getStoryItemMeta(entry.name);
+                const selected =
+                  selectedRef.source === 'bag_item' && selectedRef.itemName === entry.name;
+                return (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    onClick={() => {
+                      playClick(460);
+                      setSelectedRef({ source: 'bag_item', itemName: entry.name });
+                    }}
+                    className={`min-h-[78px] text-left p-2.5 border flex flex-col justify-between transition-colors cursor-pointer ${
+                      selected
+                        ? 'bg-[#2a332d] border-[#2a332d] text-[#eef2ec]'
+                        : 'bg-[#f0ebdf] border-[#191612]/20 text-[#2b2620] hover:border-[#234d37]/60'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span
+                        className={`inline-flex items-center gap-1 text-[10px] ${
+                          selected ? 'text-[#9ad4b2]' : 'text-[#234d37]'
+                        }`}
+                      >
+                        {meta.isKey ? (
+                          <KeyRound className="w-3.5 h-3.5" />
+                        ) : (
+                          <BookOpen className="w-3.5 h-3.5" />
+                        )}
+                        <span>{meta.isKey ? '关键' : '信物'}</span>
+                      </span>
+                    </div>
+                    <div className="text-xs font-bold leading-snug line-clamp-2">
+                      {entry.name}
+                    </div>
+                  </button>
+                );
+              })}
+
+              {/* Empty Backpack Cells (Classic CRPG Grid Feel) */}
+              {Array.from({ length: emptySlotCount }).map((_, idx) => (
+                <div
+                  key={`empty-${idx}`}
+                  aria-hidden="true"
+                  className="min-h-[78px] border border-dashed border-[#191612]/14 bg-[#ece3cf]/35 flex items-center justify-center"
+                >
+                  <span className="text-[10px] text-[#a09480]">空</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Item / Slot Detail Inspector */}
+          <article className="border border-[#191612]/26 bg-[#faf4e8] p-4 sm:p-5 space-y-3.5">
+            {selectedRef.source === 'slot' ? (
+              inspectedSlotGear ? (
+                <>
+                  <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-dashed border-[#c5b9a2]">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 text-[11px] font-bold text-[#8c2e26]">
+                        {renderSlotIcon(inspectedSlotGear.slot, 'w-3.5 h-3.5')}
+                        <span>已装备 · {GEAR_SLOTS[inspectedSlotGear.slot].label}</span>
+                      </div>
+                      <h4 className="font-display text-lg font-bold text-[#191612]">
+                        {inspectedSlotGear.name}
+                      </h4>
+                    </div>
+                    {inspectedSlotGear.tag && (
+                      <span className="text-xs font-mono-num font-bold text-[#8c2e26]">
+                        标签「{inspectedSlotGear.tag}」
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[13px] text-[#3a332a] leading-[1.75]">
+                    {inspectedSlotGear.desc}
+                  </p>
+                  <div className="pt-2 border-t border-[#191612]/12 flex flex-wrap items-center justify-between gap-3">
+                    <span className="text-[11px] text-[#6d6354]">
+                      {GEAR_SLOTS[inspectedSlotGear.slot].hint}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleUnequip(selectedRef.slotId, inspectedSlotGear.id)}
+                      className="min-h-[38px] px-3.5 py-1.5 text-xs font-bold tracking-[0.06em] bg-[#8c2e26] text-[#faf3e3] hover:bg-[#a6372e] transition-colors cursor-pointer"
+                    >
+                      卸下至背包
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="py-2 space-y-1.5">
+                  <div className="flex items-center gap-2 text-[11px] font-bold text-[#6d6354]">
+                    {renderSlotIcon(selectedRef.slotId, 'w-3.5 h-3.5')}
+                    <span>{GEAR_SLOTS[selectedRef.slotId].label} · 空置</span>
+                  </div>
+                  <p className="text-xs text-[#595043] leading-[1.7]">
+                    此槽位当前未穿戴装备。从上方背包栏选择一件对应类型的装备即可穿戴（更多装备可在暗巷商铺购置）。
+                  </p>
+                </div>
+              )
+            ) : inspectedBagGear && !isSelectedEquippedGear ? (
+              <>
+                <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-dashed border-[#c5b9a2]">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 text-[11px] font-bold text-[#6d6354]">
+                      {renderSlotIcon(inspectedBagGear.slot, 'w-3.5 h-3.5 text-[#8c2e26]')}
+                      <span>背包中 · {GEAR_SLOTS[inspectedBagGear.slot].label}</span>
+                    </div>
+                    <h4 className="font-display text-lg font-bold text-[#191612]">
+                      {inspectedBagGear.name}
+                    </h4>
+                  </div>
+                  {inspectedBagGear.tag && (
+                    <span className="text-xs font-mono-num font-bold text-[#8c2e26]">
+                      标签「{inspectedBagGear.tag}」
+                    </span>
+                  )}
+                </div>
+                <p className="text-[13px] text-[#3a332a] leading-[1.75]">
+                  {inspectedBagGear.desc}
+                </p>
+                <div className="pt-2 border-t border-[#191612]/12 flex flex-wrap items-center justify-between gap-3">
+                  <span className="text-[11px] text-[#6d6354]">
+                    {currentInTargetSlot
+                      ? `将替换「${currentInTargetSlot.name}」并放回背包`
+                      : GEAR_SLOTS[inspectedBagGear.slot].hint}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleEquipFromBag(inspectedBagGear.id)}
+                    className="min-h-[38px] px-3.5 py-1.5 text-xs font-bold tracking-[0.06em] bg-[#191612] text-[#faf3e3] hover:bg-[#8c2e26] transition-colors cursor-pointer"
+                  >
+                    穿戴至{MANNEQUIN_PIN_POS[inspectedBagGear.slot].short}槽
+                  </button>
+                </div>
+              </>
+            ) : inspectedStoryItem ? (
+              <>
+                <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-dashed border-[#c5b9a2]">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 text-[11px] font-bold text-[#234d37]">
+                      {getStoryItemMeta(inspectedStoryItem).isKey ? (
+                        <KeyRound className="w-3.5 h-3.5" />
+                      ) : (
+                        <BookOpen className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        随身背包 ·{' '}
+                        {getStoryItemMeta(inspectedStoryItem).isKey ? '关键物品' : '剧情信物'}
+                      </span>
+                    </div>
+                    <h4 className="font-display text-lg font-bold text-[#191612]">
+                      {inspectedStoryItem}
+                    </h4>
+                  </div>
+                </div>
+                <p className="text-[13px] text-[#3a332a] leading-[1.75]">
+                  {getStoryItemMeta(inspectedStoryItem).desc}
+                </p>
+              </>
+            ) : (
+              <p className="text-xs text-[#6d6354]">
+                点击左侧装备槽位或上方背包格子，即可查看详情并穿戴/卸下。
+              </p>
+            )}
+          </article>
+
+          <p className="text-[11px] text-[#756956] text-right">
+            提示：更多夜间装束与勘查工具可在「暗巷情报行」购置，购入后将收入装备栏或背包。
+          </p>
+        </section>
       </div>
     </ModalShell>
   );
