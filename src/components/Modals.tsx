@@ -210,9 +210,11 @@ interface TasksModalProps {
 export const TasksModal: React.FC<TasksModalProps> = ({
   currentMap,
   unlockedMaps,
+  unlockedTruths,
   truthDrafts,
   completedBranchKeys,
   onJumpToMap,
+  onOpenCanvas,
   onClose,
 }) => {
   const verifiedTargetIds = new Set(
@@ -221,29 +223,61 @@ export const TasksModal: React.FC<TasksModalProps> = ({
       .map((d) => d.verifiedTargetId as string)
   );
 
-  const activeBranchQuests = BRANCH_QUESTS.filter((q) => verifiedTargetIds.has(q.triggerTargetId));
-  const pendingQuests = activeBranchQuests.filter((q) => !completedBranchKeys.has(q.completeByKey));
-  const doneQuests = activeBranchQuests.filter((q) => completedBranchKeys.has(q.completeByKey));
+  // Main Quests = Core Truths; Side Quests = Derived Sub / Extended Truths
+  const mainQuests = CORE_TRUTH_NODES;
+  const allSideQuests = TRUTH_NODES.filter((n) => n.kind !== 'core');
+  const unlockedSideQuests = allSideQuests.filter((n) => unlockedTruths.has(n.id));
+  const lockedSideCount = allSideQuests.length - unlockedSideQuests.length;
 
-  const [selectedQuestId, setSelectedQuestId] = useState<string | null>(
-    () => pendingQuests[0]?.id ?? doneQuests[0]?.id ?? null
-  );
-  const [showCompleted, setShowCompleted] = useState<boolean>(true);
+  const isVerified = (id: TruthId) =>
+    unlockedTruths.has(id) && truthDrafts[id]?.status === 'verified';
+  const isActive = (id: TruthId) =>
+    unlockedTruths.has(id) && truthDrafts[id]?.status !== 'verified';
 
-  const allVisibleQuests = [...pendingQuests, ...doneQuests];
-  const selectedQuest =
-    allVisibleQuests.find((q) => q.id === selectedQuestId) ??
-    pendingQuests[0] ??
-    doneQuests[0] ??
-    null;
+  const activeMainCount = mainQuests.filter((n) => isActive(n.id)).length;
+  const doneMainCount = mainQuests.filter((n) => isVerified(n.id)).length;
+  const activeSideCount = unlockedSideQuests.filter((n) => isActive(n.id)).length;
+  const doneSideCount = unlockedSideQuests.filter((n) => isVerified(n.id)).length;
 
-  const isSelectedDone = selectedQuest
-    ? completedBranchKeys.has(selectedQuest.completeByKey)
-    : false;
-  const selectedRewardClue =
-    selectedQuest && selectedQuest.rewardClueId !== undefined
-      ? CLUE_MAP[selectedQuest.rewardClueId]
-      : null;
+  const [selectedId, setSelectedId] = useState<TruthId>(() => {
+    const firstActiveMain = mainQuests.find((n) => isActive(n.id));
+    if (firstActiveMain) return firstActiveMain.id;
+    const firstActiveSide = unlockedSideQuests.find((n) => isActive(n.id));
+    if (firstActiveSide) return firstActiveSide.id;
+    return mainQuests[0]?.id ?? 'TRUTH_0';
+  });
+
+  const selectedNode =
+    TRUTH_NODES.find((n) => n.id === selectedId) ?? mainQuests[0] ?? TRUTH_NODES[0];
+  const selectedUnlocked = unlockedTruths.has(selectedNode.id);
+  const selectedVerified = isVerified(selectedNode.id);
+  const selectedDraft = truthDrafts[selectedNode.id];
+  const selectedTarget = selectedVerified
+    ? selectedNode.targets.find((t) => t.id === selectedDraft?.verifiedTargetId) ?? null
+    : null;
+
+  const isMain = selectedNode.kind === 'core';
+  const parentNode = selectedNode.parentTruthId
+    ? TRUTH_NODES.find((n) => n.id === selectedNode.parentTruthId) ?? null
+    : null;
+  const childSideNodes = isMain
+    ? allSideQuests.filter((n) => n.parentTruthId === selectedNode.id)
+    : [];
+  const unlockedChildNodes = childSideNodes.filter((n) => unlockedTruths.has(n.id));
+  const lockedChildCount = childSideNodes.length - unlockedChildNodes.length;
+
+  // Field follow-up quests triggered by verifying this core truth
+  const linkedBranchQuests = isMain
+    ? BRANCH_QUESTS.filter(
+        (q) => q.triggerTruthId === selectedNode.id && verifiedTargetIds.has(q.triggerTargetId)
+      )
+    : [];
+
+  const handleOpenCanvas = () => {
+    playClick(560);
+    onClose();
+    onOpenCanvas();
+  };
 
   const handleJumpDistrict = (targetMap: MapId) => {
     playClick(560);
@@ -251,287 +285,417 @@ export const TasksModal: React.FC<TasksModalProps> = ({
     onJumpToMap(targetMap);
   };
 
+  const renderStatusDot = (nodeId: TruthId, selected: boolean) => {
+    if (!unlockedTruths.has(nodeId)) {
+      return (
+        <span
+          aria-hidden="true"
+          className={`text-[11px] leading-[1.4] shrink-0 ${
+            selected ? 'text-[#9b917f]' : 'text-[#9c917d]'
+          }`}
+        >
+          ○
+        </span>
+      );
+    }
+    if (isVerified(nodeId)) {
+      return (
+        <Check
+          className={`w-3.5 h-3.5 mt-0.5 shrink-0 ${
+            selected ? 'text-[#9ad4b2]' : 'text-[#234d37]'
+          }`}
+        />
+      );
+    }
+    return (
+      <span
+        aria-hidden="true"
+        className={`text-[10px] leading-[1.6] shrink-0 ${
+          selected ? 'text-[#e5c176]' : 'text-[#8c2e26]'
+        }`}
+      >
+        ◆
+      </span>
+    );
+  };
+
+  const renderQuestButton = (node: (typeof TRUTH_NODES)[number], indent = false) => {
+    const selected = selectedNode.id === node.id;
+    const unlocked = unlockedTruths.has(node.id);
+    const verified = isVerified(node.id);
+    const parentTitle =
+      indent && node.parentTruthId
+        ? TRUTH_NODES.find((p) => p.id === node.parentTruthId)?.title
+        : null;
+
+    return (
+      <li key={node.id}>
+        <button
+          type="button"
+          onClick={() => {
+            playClick(500);
+            setSelectedId(node.id);
+          }}
+          className={`w-full text-left px-2.5 py-2 transition-colors cursor-pointer ${
+            selected
+              ? verified
+                ? 'bg-[#2a332d] text-[#eef2ec]'
+                : 'bg-[#191612] text-[#faf3e3]'
+              : unlocked
+              ? verified
+                ? 'text-[#58635b] hover:bg-[#e5dbc5]'
+                : 'text-[#191612] hover:bg-[#e5dbc5]'
+              : 'text-[#8a7f6d] hover:bg-[#e9e0cc]'
+          }`}
+        >
+          <div className="flex items-start gap-2">
+            {renderStatusDot(node.id, selected)}
+            <div className="min-w-0 space-y-0.5">
+              <div
+                className={`text-[13px] leading-snug truncate ${
+                  verified
+                    ? 'font-medium line-through decoration-current/35'
+                    : unlocked
+                    ? 'font-bold'
+                    : 'font-normal'
+                }`}
+              >
+                {unlocked ? node.title : `${node.caseCode} · 未开启`}
+              </div>
+              <div
+                className={`text-[10.5px] truncate ${
+                  selected
+                    ? verified
+                      ? 'text-[#b7c4ba]'
+                      : 'text-[#c9bfa9]'
+                    : 'text-[#756b5a]'
+                }`}
+              >
+                {!unlocked
+                  ? '尚未解锁'
+                  : verified
+                  ? '已完成'
+                  : parentTitle
+                  ? `支线 · ${parentTitle}`
+                  : '进行中'}
+              </div>
+            </div>
+          </div>
+        </button>
+      </li>
+    );
+  };
+
   return (
     <ModalShell
       title="任务日志"
-      subtitle={`进行中 ${pendingQuests.length} · 已完成 ${doneQuests.length}`}
+      subtitle={`主线 ${doneMainCount}/${mainQuests.length} · 支线 ${doneSideCount}/${unlockedSideQuests.length}`}
       icon={<CrpgQuestIcon className="w-4 h-4" />}
       onClose={onClose}
       maxWidthClass="max-w-4xl"
     >
-      <div className="grid grid-cols-1 md:grid-cols-[260px_1fr] min-h-[380px] border border-[#191612]/22 bg-[#f7f1e3]">
-        {/* Left Pane: Classic CRPG Quest List */}
+      <div className="grid grid-cols-1 md:grid-cols-[276px_1fr] min-h-[410px] border border-[#191612]/22 bg-[#f7f1e3]">
+        {/* Left Pane: Main Quests (Core Truths) & Side Quests (Derived Truths) */}
         <aside
-          aria-label="任务列表"
-          className="border-b md:border-b-0 md:border-r border-[#191612]/20 bg-[#efe7d4]/70 flex flex-col max-h-[260px] md:max-h-[60vh] overflow-y-auto"
+          aria-label="主线与支线任务列表"
+          className="border-b md:border-b-0 md:border-r border-[#191612]/20 bg-[#efe7d4]/70 max-h-[260px] md:max-h-[62vh] overflow-y-auto p-3 space-y-5"
         >
-          {activeBranchQuests.length === 0 ? (
-            <div className="p-5 text-xs text-[#6d6354] leading-[1.7]">
-              暂无已接取的任务。
+          {/* Main Quests */}
+          <div className="space-y-1.5">
+            <div className="px-2 pb-1.5 flex items-baseline justify-between border-b border-[#191612]/16">
+              <span className="text-[11px] font-bold tracking-[0.1em] text-[#8c2e26]">
+                主线任务
+              </span>
+              <span className="text-[10px] font-mono-num text-[#6d6354] tabular-nums">
+                {activeMainCount > 0 ? `${activeMainCount} 进行中` : `${doneMainCount}/${mainQuests.length}`}
+              </span>
             </div>
-          ) : (
-            <div className="p-3 space-y-4">
-              {/* Active / Pending Group */}
-              <div className="space-y-1">
-                <div className="px-2 pb-1.5 flex items-baseline justify-between border-b border-[#191612]/15">
-                  <span className="text-[11px] font-bold tracking-[0.1em] text-[#8c2e26]">
-                    进行中
-                  </span>
-                  <span className="text-[10px] font-mono-num text-[#6d6354] tabular-nums">
-                    {pendingQuests.length}
-                  </span>
-                </div>
+            <ul className="space-y-1 pt-0.5">{mainQuests.map((n) => renderQuestButton(n))}</ul>
+          </div>
 
-                {pendingQuests.length === 0 ? (
-                  <p className="px-2 py-2 text-[11px] text-[#7a6f5d]">当前无待办任务</p>
-                ) : (
-                  <ul className="space-y-1 pt-1">
-                    {pendingQuests.map((q) => {
-                      const active = selectedQuest?.id === q.id;
+          {/* Side Quests */}
+          <div className="space-y-1.5">
+            <div className="px-2 pb-1.5 flex items-baseline justify-between border-b border-[#191612]/16">
+              <span className="text-[11px] font-bold tracking-[0.1em] text-[#4c4438]">
+                支线任务
+              </span>
+              <span className="text-[10px] font-mono-num text-[#6d6354] tabular-nums">
+                {activeSideCount > 0 ? `${activeSideCount} 进行中` : `${doneSideCount}/${unlockedSideQuests.length}`}
+              </span>
+            </div>
+
+            {unlockedSideQuests.length > 0 ? (
+              <ul className="space-y-1 pt-0.5">
+                {unlockedSideQuests.map((n) => renderQuestButton(n, true))}
+              </ul>
+            ) : (
+              <p className="px-2 py-2 text-[11px] text-[#7a6f5d]">暂无已触发的支线任务</p>
+            )}
+
+            {lockedSideCount > 0 && (
+              <p className="px-2 pt-1 text-[10.5px] text-[#8a7f6d]">
+                尚有 {lockedSideCount} 项支线未触发
+              </p>
+            )}
+          </div>
+        </aside>
+
+        {/* Right Pane: Selected Quest Status Detail */}
+        <section className="p-5 sm:p-6 flex flex-col justify-between gap-6">
+          <div className="space-y-5">
+            {/* Status & Title */}
+            <header className="space-y-2 pb-4 border-b border-[#191612]/18">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span
+                  className={`inline-flex items-center gap-1.5 text-[11px] font-bold tracking-[0.1em] ${
+                    !selectedUnlocked
+                      ? 'text-[#7d7260]'
+                      : selectedVerified
+                      ? 'text-[#234d37]'
+                      : 'text-[#8c2e26]'
+                  }`}
+                >
+                  {!selectedUnlocked ? (
+                    <>
+                      <span aria-hidden="true">○</span>
+                      <span>未开启</span>
+                    </>
+                  ) : selectedVerified ? (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      <span>已完成</span>
+                    </>
+                  ) : (
+                    <>
+                      <span aria-hidden="true">◆</span>
+                      <span>进行中</span>
+                    </>
+                  )}
+                </span>
+                <span className="text-[11px] text-[#6d6354]">
+                  {isMain
+                    ? `主线任务 · ${selectedNode.caseCode}`
+                    : selectedNode.kind === 'sub'
+                    ? '支线任务 · 子真相'
+                    : '支线任务 · 延申真相'}
+                </span>
+              </div>
+
+              <h3
+                className={`font-display text-xl font-bold tracking-[0.03em] ${
+                  !selectedUnlocked
+                    ? 'text-[#6d6354]'
+                    : selectedVerified
+                    ? 'text-[#3f4b42]'
+                    : 'text-[#191612]'
+                }`}
+              >
+                {selectedUnlocked ? selectedNode.title : `${selectedNode.caseCode}（尚未开启）`}
+              </h3>
+
+              {parentNode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    playClick(460);
+                    setSelectedId(parentNode.id);
+                  }}
+                  className="text-xs text-[#6d6354] hover:text-[#8c2e26] transition-colors cursor-pointer"
+                >
+                  衍生自：{unlockedTruths.has(parentNode.id) ? parentNode.title : parentNode.caseCode} →
+                </button>
+              )}
+            </header>
+
+            {/* Primary Objective / Conclusion Status */}
+            <div className="space-y-1.5">
+              <h4 className="text-[11px] font-bold tracking-[0.1em] text-[#6d6354]">
+                {!selectedUnlocked ? '开启条件' : selectedVerified ? '任务结果' : '当前目标'}
+              </h4>
+
+              {!selectedUnlocked ? (
+                <p className="text-[13.5px] text-[#595043] leading-[1.75]">
+                  {selectedNode.spawnConditionDesc ??
+                    '继续在雾钟镇各街区勘查、访谈证人并搜集线索即可开启此项主线任务。'}
+                </p>
+              ) : selectedVerified ? (
+                <div className="space-y-1">
+                  <p className="text-[14.5px] font-bold text-[#234d37]">
+                    {selectedTarget ? selectedTarget.label : '已核验定论'}
+                  </p>
+                  {selectedTarget?.verdictTitle && (
+                    <p className="text-[13px] text-[#4c5b50] leading-[1.7]">
+                      {selectedTarget.verdictTitle}
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <p className="text-[14px] text-[#191612] leading-[1.75]">
+                  {isMain
+                    ? '搜集足够的相关线索与证词，然后前往真相面板完成核验定论。'
+                    : '追查该支线对应的暗线证据，前往真相面板锁定最终结论。'}
+                </p>
+              )}
+            </div>
+
+            {/* Child Side Quests derived from this Main Quest */}
+            {isMain && childSideNodes.length > 0 && (
+              <div className="space-y-2 pt-4 border-t border-dashed border-[#c8bba2]">
+                <h4 className="text-[11px] font-bold tracking-[0.1em] text-[#6d6354]">
+                  衍生支线（{unlockedChildNodes.length}/{childSideNodes.length} 已触发）
+                </h4>
+
+                {unlockedChildNodes.length > 0 ? (
+                  <ul className="space-y-1.5">
+                    {unlockedChildNodes.map((child) => {
+                      const done = isVerified(child.id);
                       return (
-                        <li key={q.id}>
+                        <li key={child.id}>
                           <button
                             type="button"
                             onClick={() => {
-                              playClick(500);
-                              setSelectedQuestId(q.id);
+                              playClick(480);
+                              setSelectedId(child.id);
                             }}
-                            className={`w-full text-left px-2.5 py-2.5 transition-colors cursor-pointer ${
-                              active
-                                ? 'bg-[#191612] text-[#faf3e3]'
-                                : 'text-[#191612] hover:bg-[#e5dbc5]'
-                            }`}
+                            className="w-full text-left border border-[#191612]/16 bg-[#faf4e8] hover:border-[#8c2e26]/50 px-3 py-2 flex items-center justify-between gap-3 transition-colors cursor-pointer"
                           >
-                            <div className="flex items-start gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              {done ? (
+                                <Check className="w-3.5 h-3.5 text-[#234d37] shrink-0" />
+                              ) : (
+                                <span aria-hidden="true" className="text-[10px] text-[#8c2e26] shrink-0">
+                                  ◆
+                                </span>
+                              )}
                               <span
-                                aria-hidden="true"
-                                className={`text-[10px] leading-[1.5] shrink-0 ${
-                                  active ? 'text-[#e5c176]' : 'text-[#8c2e26]'
+                                className={`text-[12.5px] truncate ${
+                                  done
+                                    ? 'text-[#556058] line-through decoration-[#234d37]/35'
+                                    : 'font-semibold text-[#191612]'
                                 }`}
                               >
-                                ◆
+                                {child.title}
                               </span>
-                              <div className="min-w-0 space-y-0.5">
-                                <div className="text-[13px] font-bold leading-snug truncate">
-                                  {q.title}
-                                </div>
-                                <div
-                                  className={`text-[11px] flex items-center gap-1.5 ${
-                                    active ? 'text-[#c9bfa9]' : 'text-[#6d6354]'
-                                  }`}
-                                >
-                                  <span>{DISTRICT_SHORT_LABEL[q.targetMap]}</span>
-                                </div>
-                              </div>
                             </div>
+                            <span
+                              className={`text-[11px] font-bold shrink-0 ${
+                                done ? 'text-[#234d37]' : 'text-[#8c2e26]'
+                              }`}
+                            >
+                              {done ? '已完成' : '进行中'}
+                            </span>
                           </button>
                         </li>
                       );
                     })}
                   </ul>
+                ) : null}
+
+                {lockedChildCount > 0 && (
+                  <p className="text-[11.5px] text-[#7a6f5d]">
+                    尚有 {lockedChildCount} 项衍生支线待触发。
+                  </p>
                 )}
               </div>
+            )}
 
-              {/* Completed Group */}
-              {doneQuests.length > 0 && (
-                <div className="space-y-1 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playClick(440);
-                      setShowCompleted((prev) => !prev);
-                    }}
-                    className="w-full px-2 pb-1.5 flex items-center justify-between border-b border-[#191612]/15 text-[11px] font-bold tracking-[0.1em] text-[#4c5b50] hover:text-[#191612] cursor-pointer"
-                  >
-                    <span>已完成（{doneQuests.length}）</span>
-                    {showCompleted ? (
-                      <ChevronUp className="w-3.5 h-3.5" />
-                    ) : (
-                      <ChevronDown className="w-3.5 h-3.5" />
-                    )}
-                  </button>
+            {/* Triggered Field Follow-Up Tasks for this Main Quest */}
+            {linkedBranchQuests.length > 0 && (
+              <div className="space-y-2 pt-4 border-t border-dashed border-[#c8bba2]">
+                <h4 className="text-[11px] font-bold tracking-[0.1em] text-[#6d6354]">
+                  后续外勤
+                </h4>
+                <ul className="space-y-2">
+                  {linkedBranchQuests.map((bq) => {
+                    const done = completedBranchKeys.has(bq.completeByKey);
+                    const rewardClue =
+                      bq.rewardClueId !== undefined ? CLUE_MAP[bq.rewardClueId] : null;
+                    return (
+                      <li
+                        key={bq.id}
+                        className={`border px-3.5 py-3 space-y-2 ${
+                          done
+                            ? 'border-[#234d37]/22 bg-[#eef2ec]/75'
+                            : 'border-[#191612]/20 bg-[#faf4e8]'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className={`text-[10.5px] font-bold shrink-0 ${
+                                  done ? 'text-[#234d37]' : 'text-[#8c2e26]'
+                                }`}
+                              >
+                                {done ? '已完成' : '待办'}
+                              </span>
+                              <span
+                                className={`text-[13px] font-bold ${
+                                  done ? 'text-[#4c5b50] line-through' : 'text-[#191612]'
+                                }`}
+                              >
+                                {bq.title}
+                              </span>
+                            </div>
+                            <p className="text-xs text-[#3f382e] leading-[1.6]">{bq.objective}</p>
+                          </div>
 
-                  {showCompleted && (
-                    <ul className="space-y-1 pt-1">
-                      {doneQuests.map((q) => {
-                        const active = selectedQuest?.id === q.id;
-                        return (
-                          <li key={q.id}>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                playClick(460);
-                                setSelectedQuestId(q.id);
-                              }}
-                              className={`w-full text-left px-2.5 py-2 transition-colors cursor-pointer ${
-                                active
-                                  ? 'bg-[#2a332d] text-[#eef2ec]'
-                                  : 'text-[#5b655e] hover:bg-[#e5dbc5]'
-                              }`}
-                            >
-                              <div className="flex items-start gap-2">
-                                <Check
-                                  className={`w-3.5 h-3.5 mt-0.5 shrink-0 ${
-                                    active ? 'text-[#9ad4b2]' : 'text-[#234d37]'
-                                  }`}
-                                />
-                                <div className="min-w-0 space-y-0.5">
-                                  <div
-                                    className={`text-[12.5px] leading-snug line-through truncate ${
-                                      active
-                                        ? 'decoration-[#9ad4b2]/60'
-                                        : 'decoration-[#234d37]/40'
-                                    }`}
-                                  >
-                                    {q.title}
-                                  </div>
-                                  <div
-                                    className={`text-[10.5px] ${
-                                      active ? 'text-[#b7c4ba]' : 'text-[#787266]'
-                                    }`}
-                                  >
-                                    {DISTRICT_SHORT_LABEL[q.targetMap]}
-                                  </div>
-                                </div>
-                              </div>
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-        </aside>
+                          {!done &&
+                            (currentMap === bq.targetMap ? (
+                              <span className="text-[11px] font-bold text-[#234d37] shrink-0">
+                                已在本地
+                              </span>
+                            ) : unlockedMaps.has(bq.targetMap) ? (
+                              <button
+                                type="button"
+                                onClick={() => handleJumpDistrict(bq.targetMap)}
+                                className="min-h-[34px] px-2.5 py-1 text-[11px] font-bold bg-[#191612] text-[#faf3e3] hover:bg-[#8c2e26] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                              >
+                                <Compass className="w-3 h-3 text-[#e5c176]" />
+                                <span>前往{DISTRICT_SHORT_LABEL[bq.targetMap]}</span>
+                              </button>
+                            ) : (
+                              <span className="text-[11px] text-[#8a7f6d] shrink-0">街区未解锁</span>
+                            ))}
+                        </div>
 
-        {/* Right Pane: Selected Quest Detail Sheet */}
-        <section className="p-5 sm:p-6 flex flex-col justify-between gap-6">
-          {selectedQuest ? (
-            <>
-              <div className="space-y-5">
-                {/* Title & Status Header */}
-                <header className="space-y-2 pb-4 border-b border-[#191612]/18">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span
-                      className={`inline-flex items-center gap-1.5 text-[11px] font-bold tracking-[0.1em] ${
-                        isSelectedDone ? 'text-[#234d37]' : 'text-[#8c2e26]'
-                      }`}
-                    >
-                      {isSelectedDone ? (
-                        <>
-                          <Check className="w-3.5 h-3.5" />
-                          <span>已完成</span>
-                        </>
-                      ) : (
-                        <>
-                          <span aria-hidden="true">◆</span>
-                          <span>进行中</span>
-                        </>
-                      )}
-                    </span>
-                    <span className="text-[11px] text-[#6d6354]">{selectedQuest.tag}</span>
-                  </div>
-
-                  <h3
-                    className={`font-display text-xl font-bold tracking-[0.03em] ${
-                      isSelectedDone ? 'text-[#445047]' : 'text-[#191612]'
-                    }`}
-                  >
-                    {selectedQuest.title}
-                  </h3>
-                </header>
-
-                {/* Objective */}
-                <div className="space-y-1.5">
-                  <h4 className="text-[11px] font-bold tracking-[0.1em] text-[#6d6354]">
-                    {isSelectedDone ? '已完成目标' : '当前目标'}
-                  </h4>
-                  <p
-                    className={`text-[14.5px] leading-[1.7] font-medium ${
-                      isSelectedDone ? 'text-[#566058] line-through decoration-[#234d37]/30' : 'text-[#191612]'
-                    }`}
-                  >
-                    {selectedQuest.objective}
-                  </p>
-                </div>
-
-                {/* Journal Notes */}
-                <div className="space-y-1.5">
-                  <h4 className="text-[11px] font-bold tracking-[0.1em] text-[#6d6354]">
-                    任务记录
-                  </h4>
-                  <p className="text-[13.5px] text-[#3a332a] leading-[1.8]">
-                    {selectedQuest.summary}
-                  </p>
-                </div>
-
-                {/* Location & Rewards */}
-                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 border-t border-dashed border-[#c8bba2] text-xs">
-                  <div className="space-y-0.5">
-                    <dt className="text-[10.5px] text-[#7a6f5d] tracking-[0.06em]">目标地点</dt>
-                    <dd className="font-semibold text-[#191612] inline-flex items-center gap-1.5">
-                      <CrpgDistrictIcon
-                        mapId={selectedQuest.targetMap}
-                        className="w-3.5 h-3.5 text-[#9a6b1f]"
-                      />
-                      <span>{CRPG_MAPS[selectedQuest.targetMap].name}</span>
-                    </dd>
-                  </div>
-
-                  <div className="space-y-0.5">
-                    <dt className="text-[10.5px] text-[#7a6f5d] tracking-[0.06em]">任务报酬</dt>
-                    <dd className="font-mono-num font-semibold text-[#191612] flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                      <span className="text-[#8a5d14]">+{selectedQuest.rewardCoins} 金币</span>
-                      {selectedRewardClue && (
-                        <span className="text-[#234d37] font-sans">
-                          线索：{selectedRewardClue.name}
-                        </span>
-                      )}
-                    </dd>
-                  </div>
-                </dl>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-mono-num text-[#6d6354]">
+                          <span>{DISTRICT_SHORT_LABEL[bq.targetMap]}</span>
+                          <span className="text-[#8a5d14]">+{bq.rewardCoins} 金币</span>
+                          {rewardClue && (
+                            <span className="text-[#234d37] font-sans">
+                              线索：{rewardClue.name}
+                            </span>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
               </div>
+            )}
+          </div>
 
-              {/* Footer Action */}
-              <footer className="pt-4 border-t border-[#191612]/15 flex items-center justify-between gap-3">
-                {isSelectedDone ? (
-                  <span className="text-xs text-[#4c5b50] inline-flex items-center gap-1.5">
-                    <Check className="w-3.5 h-3.5 text-[#234d37]" />
-                    该任务已办结归档。
-                  </span>
-                ) : currentMap === selectedQuest.targetMap ? (
-                  <span className="text-xs font-bold text-[#234d37] inline-flex items-center gap-1.5">
-                    <Check className="w-3.5 h-3.5" />
-                    你已在目标街区，可直接追查线索或对话。
-                  </span>
-                ) : unlockedMaps.has(selectedQuest.targetMap) ? (
-                  <button
-                    type="button"
-                    onClick={() => handleJumpDistrict(selectedQuest.targetMap)}
-                    className="min-h-[40px] px-4 py-2 text-xs font-bold tracking-[0.08em] bg-[#191612] text-[#faf3e3] hover:bg-[#8c2e26] transition-colors inline-flex items-center gap-2 cursor-pointer"
-                  >
-                    <Compass className="w-4 h-4 text-[#e5c176]" />
-                    <span>前往{DISTRICT_SHORT_LABEL[selectedQuest.targetMap]}</span>
-                  </button>
-                ) : (
-                  <span className="text-xs text-[#7d7260]">
-                    目标街区「{DISTRICT_SHORT_LABEL[selectedQuest.targetMap]}」尚未解锁。
-                  </span>
-                )}
-              </footer>
-            </>
-          ) : (
-            <div className="my-auto py-12 text-center space-y-2 max-w-sm mx-auto">
-              <h3 className="font-display text-base font-bold text-[#191612]">
-                当前没有追踪中的任务
-              </h3>
-              <p className="text-xs text-[#6d6354] leading-[1.75]">
-                在街区探索并在关键节点做出抉择后，新接取的任务及其目标与状态会自动记录于此。
-              </p>
-            </div>
-          )}
+          {/* Footer Action */}
+          <footer className="pt-4 border-t border-[#191612]/15 flex items-center justify-between gap-3">
+            {!selectedUnlocked ? (
+              <span className="text-xs text-[#7d7260]">尚未解锁，无法核验。</span>
+            ) : selectedVerified ? (
+              <span className="text-xs text-[#4c5b50] inline-flex items-center gap-1.5">
+                <Check className="w-3.5 h-3.5 text-[#234d37]" />
+                该{isMain ? '主线' : '支线'}已完成归档。
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={handleOpenCanvas}
+                className="min-h-[40px] px-4 py-2 text-xs font-bold tracking-[0.08em] bg-[#191612] text-[#faf3e3] hover:bg-[#8c2e26] transition-colors inline-flex items-center gap-2 cursor-pointer"
+              >
+                <CrpgTruthWebIcon className="w-3.5 h-3.5 text-[#e5c176]" />
+                <span>前往核验此{isMain ? '主线' : '支线'}</span>
+              </button>
+            )}
+          </footer>
         </section>
       </div>
     </ModalShell>
