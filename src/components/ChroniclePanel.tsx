@@ -21,7 +21,6 @@ import {
 } from '../data/crpgWorld';
 import { resolveSpeakerPortrait } from '../data/portraits';
 import type { TimePhaseId } from '../engine/clockSchedule';
-import type { FactionStandingRecord } from '../engine/rpgSystems';
 import type { NpcAttitudeResult } from '../engine/worldEchoEngine';
 import { hasNpcVoiceProfile, startNpcSpeech, stopNpcSpeech } from '../utils/sound';
 
@@ -35,12 +34,11 @@ export function isRepeatableChoice(choice: DialogueChoice): boolean {
     choice.grantClues?.length ||
     choice.unlockTruth !== undefined ||
     choice.unlockMap ||
-    choice.factionShifts ||
     choice.completeBranchKey
   ) {
     return false;
   }
-  return Boolean(choice.endConversation || choice.openModal);
+  return Boolean(choice.endConversation || choice.openModal || choice.openPuzzleId);
 }
 
 export interface ChronicleEntry {
@@ -59,11 +57,8 @@ interface ChroniclePanelProps {
   activeEntityId?: string | null;
   activeScheduleNote?: string | null;
   activeAttitude: NpcAttitudeResult | null;
-  effectiveTraits: Record<TraitId, number>;
-  gearBonuses: Record<TraitId, number>;
   activeGearTags: string[];
   timePhase: TimePhaseId;
-  factions: FactionStandingRecord;
   coins: number;
   consistentLinkCount: number;
   verifiedTargetIds: Set<string>;
@@ -76,15 +71,14 @@ interface ChroniclePanelProps {
   onClose: () => void;
 }
 
-/** 2d6 probability of rolling >= (difficulty - effectiveTrait) */
-function calc2d6Chance(traitVal: number, difficulty: number): number {
-  const needed = difficulty - traitVal;
-  if (needed <= 2) return 100;
-  if (needed > 12) return 0;
+/** 2d6 probability of rolling >= difficulty */
+function calc2d6Chance(difficulty: number): number {
+  if (difficulty <= 2) return 100;
+  if (difficulty > 12) return 0;
   let ways = 0;
   for (let a = 1; a <= 6; a++) {
     for (let b = 1; b <= 6; b++) {
-      if (a + b >= needed) ways++;
+      if (a + b >= difficulty) ways++;
     }
   }
   return Math.round((ways / 36) * 100);
@@ -114,11 +108,8 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
   activeEntityId,
   activeScheduleNote,
   activeAttitude,
-  effectiveTraits,
-  gearBonuses,
   activeGearTags,
   timePhase,
-  factions,
   coins,
   consistentLinkCount,
   verifiedTargetIds,
@@ -272,19 +263,13 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
     }
   };
 
-  // Filter and evaluate choices against Truth targets, gear tags, time phase, factions, links, and Red/White check locks
+  // Filter and evaluate choices against Truth targets, gear tags, time phase, links, and Red/White check locks
   const evaluatedChoices: EvaluatedChoice[] = (activeNode?.choices ?? [])
     .filter((c) => {
       if (c.requireTargetId && !verifiedTargetIds.has(c.requireTargetId)) return false;
       if (c.requireClueId !== undefined && !collectedClues.has(c.requireClueId)) return false;
       if (c.requireGearTag && !activeGearTags.includes(c.requireGearTag)) return false;
       if (c.requireTimePhases && !c.requireTimePhases.includes(timePhase)) return false;
-      if (
-        c.requireMinFaction &&
-        factions[c.requireMinFaction.factionId] < c.requireMinFaction.min
-      ) {
-        return false;
-      }
       if (
         c.requireMinConsistentLinks !== undefined &&
         consistentLinkCount < c.requireMinConsistentLinks
@@ -311,10 +296,9 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
       }
 
       if (choice.check) {
-        const traitVal = effectiveTraits[choice.check.trait];
         const attMod = activeAttitude?.checkDiffMod ?? 0;
-        effectiveDiff = Math.max(4, Math.min(15, choice.check.difficulty + attMod));
-        checkChance = calc2d6Chance(traitVal, effectiveDiff);
+        effectiveDiff = Math.max(4, Math.min(11, choice.check.difficulty - 2 + attMod));
+        checkChance = calc2d6Chance(effectiveDiff);
 
         if (choice.check.kind === 'red') {
           if (attemptedRedChecks.has(choice.id)) {
@@ -322,18 +306,12 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
             disabledReason = '红检定已定局（不可逆）';
           }
         } else {
-          // White Check logic
+          // White Check logic (freely retryable without attribute gates)
           if (passedChecks.has(choice.id)) {
             disabled = true;
             disabledReason = '白检定已通过';
           } else if (failedWhiteChecks[choice.id] !== undefined) {
-            const failedAtVal = failedWhiteChecks[choice.id];
-            if (traitVal <= failedAtVal) {
-              disabled = true;
-              disabledReason = `暂锁（需提升${TRAITS[choice.check.trait].name}或换装后重掷）`;
-            } else {
-              isWhiteRetryUnlocked = true;
-            }
+            isWhiteRetryUnlocked = true;
           }
         }
       }
@@ -373,7 +351,7 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
   return (
     <aside
       aria-label="叙事与对话"
-      className="absolute top-3.5 right-3.5 bottom-[76px] z-25 w-[min(440px,calc(100%-28px))] broadsheet-surface flex flex-col min-h-0 text-[#1d1914] animate-fade-slide"
+      className="absolute top-3.5 right-3.5 bottom-[92px] z-30 w-[min(440px,calc(100%-28px))] broadsheet-surface flex flex-col min-h-0 text-[#1d1914] animate-fade-slide"
     >
       {/* Header: Deep Charcoal Broadsheet Masthead with Framed Portrait */}
       <div className="shrink-0 px-4 py-3 broadsheet-masthead text-[#f1e7d2] flex items-center justify-between gap-3">
@@ -614,10 +592,8 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
               const isRedCheck = choice.check?.kind === 'red';
               const isWhiteCheck = choice.check?.kind === 'white';
               const isSpecialBypass = Boolean(
-                choice.requireGearTag || choice.requireTimePhases || choice.requireMinFaction
+                choice.requireGearTag || choice.requireTimePhases
               );
-              const traitId = choice.check?.trait;
-              const bonusFromGear = traitId ? gearBonuses[traitId] : 0;
 
               let toneClass =
                 'bg-[#231f1a] border-[#524a3e] text-[#f1e7d2] hover:bg-[#f1e7d2] hover:text-[#191714] hover:border-[#f1e7d2]';
@@ -674,7 +650,7 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
                       <span className="break-words">{choice.label}</span>
                     </span>
 
-                    {choice.check && traitId && checkChance !== null && checkChance !== undefined && (
+                    {choice.check && checkChance !== null && checkChance !== undefined && (
                       <span
                         className={`font-mono-num text-[11px] shrink-0 whitespace-nowrap inline-flex items-center gap-1 ${
                           disabled
@@ -689,11 +665,10 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
                         ) : isWhiteRetryUnlocked ? (
                           <RefreshCw className="w-3 h-3 text-[#7ad1a6]" />
                         ) : (
-                          <CrpgTraitIcon trait={traitId} className="w-3 h-3" />
+                          <Dices className="w-3 h-3" />
                         )}
                         <span>
-                          {TRAITS[traitId].name}
-                          {bonusFromGear > 0 ? `(+${bonusFromGear})` : ''} {checkChance}%
+                          {isRedCheck ? '红检定' : '白检定'} {checkChance}%
                         </span>
                       </span>
                     )}
@@ -725,11 +700,11 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
                         </>
                       ) : isWhiteRetryUnlocked ? (
                         <span className="text-[#81cfa3] group-hover:text-current">
-                          条件已改善 · 白检定已解锁重掷！
+                          白检定 · 可再次尝试掷骰
                         </span>
                       ) : (
                         <span className="opacity-75">
-                          白检定（失败后可通过提升特质或换装重掷）
+                          白检定（2d6 ≥ {effectiveDiff}，失败可重试）
                         </span>
                       )}
                     </div>

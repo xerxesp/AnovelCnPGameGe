@@ -967,6 +967,29 @@ export function resolveEntitySpriteKey(entityId: string): IsoSpriteKey | null {
     case 'ent_harbor_secret_doc':
       return 'prop_secret_strongbox';
 
+    // Interactive Clue Puzzle Stations
+    case 'ent_puz_yard_lock':
+    case 'ent_puz_harb_crate':
+      return 'prop_secret_strongbox';
+    case 'ent_puz_yard_wax':
+    case 'ent_puz_cel_receipt':
+    case 'ent_puz_harb_photo':
+      return 'prop_dossier_stack';
+    case 'ent_puz_yard_phone':
+      return 'prop_phone_booth';
+    case 'ent_puz_cel_tape':
+    case 'ent_puz_harb_radio':
+      return 'prop_shortwave_radio';
+    case 'ent_puz_cel_cabinet':
+    case 'ent_puz_park_watch':
+      return 'prop_filing_cabinet';
+    case 'ent_puz_cel_astrolabe':
+      return 'prop_smuggler_ledger';
+    case 'ent_puz_park_statue':
+      return 'prop_crime_scene';
+    case 'ent_puz_park_cipher':
+      return 'prop_newsstand';
+
     default:
       return null;
   }

@@ -12,10 +12,8 @@ import {
 import {
   CRPG_MAPS,
   DOSSIERS,
-  TRAITS,
   type BranchQuestDef,
   type MapId,
-  type TraitId,
 } from '../data/crpgWorld';
 import { CLUES, CORE_TRUTH_NODES } from '../data/gameData';
 import { PROTAGONIST_PORTRAIT } from '../data/portraits';
@@ -29,11 +27,8 @@ import {
   CrpgQuestIcon,
   CrpgRosterIcon,
   CrpgSatchelIcon,
-  CrpgTraitIcon,
   CrpgTruthWebIcon,
 } from './CrpgIcons';
-
-const TRAIT_ORDER: TraitId[] = ['order', 'doubt', 'economy', 'innovation'];
 
 interface BrassCornerTicksProps {
   size?: number;
@@ -110,8 +105,35 @@ interface MiniChronometerProps {
   size?: number;
 }
 
-/** Precision nautical brass pocket-chronometer dial synced to nocturnal game minutes. */
-const MiniChronometer: React.FC<MiniChronometerProps> = ({ minutes, day, size = 34 }) => {
+/** Build a crisp trapezoidal spur-gear outline centered at (0, 0). */
+function buildGearPath(
+  teeth: number,
+  outerR: number,
+  rootR: number
+): string {
+  const step = (Math.PI * 2) / teeth;
+  const parts: string[] = [];
+  for (let i = 0; i < teeth; i += 1) {
+    const a0 = i * step;
+    const a1 = a0 + step * 0.14;
+    const a2 = a0 + step * 0.3;
+    const a3 = a0 + step * 0.52;
+    const a4 = a0 + step * 0.68;
+    const p = (r: number, a: number) =>
+      `${(Math.cos(a) * r).toFixed(2)} ${(Math.sin(a) * r).toFixed(2)}`;
+    parts.push(
+      `${i === 0 ? 'M' : 'L'}${p(rootR, a0)} L${p(rootR, a1)} L${p(outerR, a2)} L${p(outerR, a3)} L${p(rootR, a4)}`
+    );
+  }
+  parts.push('Z');
+  return parts.join(' ');
+}
+
+const DRIVE_GEAR_PATH = buildGearPath(12, 8.2, 5.85);
+const PINION_GEAR_PATH = buildGearPath(8, 5.8, 3.6);
+
+/** Precision nautical brass pocket-chronometer dial with dual meshing slow-rotating gears. */
+const MiniChronometer: React.FC<MiniChronometerProps> = ({ minutes, day, size = 40 }) => {
   const safeMinutes = ((Math.round(minutes) % 1440) + 1440) % 1440;
   const minuteDeg = (safeMinutes % 60) * 6;
   const hourDeg = ((safeMinutes / 60) % 12) * 30;
@@ -125,21 +147,94 @@ const MiniChronometer: React.FC<MiniChronometerProps> = ({ minutes, day, size = 
       title={`第 ${day} 夜 · 航海钟表`}
       aria-hidden="true"
     >
-      <svg width={size} height={size} viewBox="0 0 36 36" className="block">
-        {/* Outer double brass bezel */}
-        <circle cx="18" cy="18" r="16.5" fill="rgba(9, 10, 12, 0.85)" stroke="#c7a359" strokeWidth="1.15" />
-        <circle cx="18" cy="18" r="14.2" fill="none" stroke="rgba(216, 183, 112, 0.32)" strokeWidth="0.65" />
+      <svg width={size} height={size} viewBox="0 0 40 40" className="block drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)]">
+        <defs>
+          <radialGradient id="crpg-dial-cavity" cx="46%" cy="38%" r="62%">
+            <stop offset="0%" stopColor="#161411" />
+            <stop offset="68%" stopColor="#090a0c" />
+            <stop offset="100%" stopColor="#040507" />
+          </radialGradient>
+          <linearGradient id="crpg-gear-bronze" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#b88f47" />
+            <stop offset="50%" stopColor="#85632a" />
+            <stop offset="100%" stopColor="#4f3915" />
+          </linearGradient>
+          <linearGradient id="crpg-gear-champagne" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#ecd090" />
+            <stop offset="55%" stopColor="#b99049" />
+            <stop offset="100%" stopColor="#6a4f1f" />
+          </linearGradient>
+          <clipPath id="crpg-dial-clip">
+            <circle cx="20" cy="20" r="15.8" />
+          </clipPath>
+        </defs>
+
+        {/* Outer multi-stepped brass bezel */}
+        <circle cx="20" cy="20" r="18.6" fill="url(#crpg-dial-cavity)" stroke="#060709" strokeWidth="1.2" />
+        <circle cx="20" cy="20" r="17.8" fill="none" stroke="#c8a359" strokeWidth="1.15" />
+        <circle cx="20" cy="20" r="15.9" fill="none" stroke="rgba(232, 202, 134, 0.34)" strokeWidth="0.65" />
+
+        {/* Dual meshing horological gear train clipped inside recessed watch plate */}
+        <g clipPath="url(#crpg-dial-clip)" opacity="0.62">
+          {/* Primary 12-tooth antique bronze drive wheel (CW, 39s/rev) */}
+          <g transform="translate(15.6 16.0)">
+            <g className="crpg-gear-cw" style={{ transformOrigin: '0px 0px' }}>
+              <path
+                d={DRIVE_GEAR_PATH}
+                fill="url(#crpg-gear-bronze)"
+                stroke="#f2dca6"
+                strokeOpacity="0.28"
+                strokeWidth="0.35"
+              />
+              <circle cx="0" cy="0" r="4.6" fill="#090a0c" stroke="#a6803b" strokeWidth="0.55" />
+              {/* Skeletonized spokes */}
+              {[0, 120, 240].map((deg) => (
+                <line
+                  key={deg}
+                  x1="0"
+                  y1="0"
+                  x2="0"
+                  y2="-4.6"
+                  stroke="#b88f47"
+                  strokeWidth="1.05"
+                  transform={`rotate(${deg})`}
+                />
+              ))}
+              <circle cx="0" cy="0" r="1.3" fill="#d8b770" stroke="#3b2a0f" strokeWidth="0.35" />
+            </g>
+          </g>
+
+          {/* Secondary 8-tooth champagne-brass meshing pinion (CCW, 26s/rev) */}
+          <g transform="translate(24.75 23.35)">
+            <g transform="rotate(16)">
+              <g className="crpg-gear-ccw" style={{ transformOrigin: '0px 0px' }}>
+                <path
+                  d={PINION_GEAR_PATH}
+                  fill="url(#crpg-gear-champagne)"
+                  stroke="#fff0c8"
+                  strokeOpacity="0.32"
+                  strokeWidth="0.3"
+                />
+                <circle cx="0" cy="0" r="2.25" fill="#0a0b0d" stroke="#c8a359" strokeWidth="0.45" />
+                <circle cx="0" cy="0" r="0.95" fill="#8c2e26" stroke="#f0d596" strokeWidth="0.35" />
+              </g>
+            </g>
+          </g>
+
+          {/* Subtle recessed depth shadow over gear train */}
+          <circle cx="20" cy="20" r="15.8" fill="url(#crpg-dial-cavity)" opacity="0.24" />
+        </g>
 
         {/* 12 dial graduation ticks */}
         {Array.from({ length: 12 }).map((_, i) => {
           const angle = (i * 30 * Math.PI) / 180;
           const major = i % 3 === 0;
-          const r1 = major ? 11.1 : 12.2;
-          const r2 = 13.7;
-          const x1 = 18 + Math.sin(angle) * r1;
-          const y1 = 18 - Math.cos(angle) * r1;
-          const x2 = 18 + Math.sin(angle) * r2;
-          const y2 = 18 - Math.cos(angle) * r2;
+          const r1 = major ? 12.6 : 13.7;
+          const r2 = 15.2;
+          const x1 = 20 + Math.sin(angle) * r1;
+          const y1 = 20 - Math.cos(angle) * r1;
+          const x2 = 20 + Math.sin(angle) * r2;
+          const y2 = 20 - Math.cos(angle) * r2;
           return (
             <line
               key={i}
@@ -147,36 +242,66 @@ const MiniChronometer: React.FC<MiniChronometerProps> = ({ minutes, day, size = 
               y1={y1}
               x2={x2}
               y2={y2}
-              stroke={major ? '#e8ca86' : 'rgba(196, 162, 92, 0.5)'}
-              strokeWidth={major ? 1.1 : 0.65}
+              stroke={major ? '#f2d89a' : 'rgba(204, 170, 98, 0.56)'}
+              strokeWidth={major ? 1.15 : 0.65}
             />
           );
         })}
 
         {/* Hour hand */}
         <line
-          x1="18"
-          y1="18"
-          x2="18"
-          y2="11"
-          stroke="#f3e7cb"
-          strokeWidth="1.5"
+          x1="20"
+          y1="20"
+          x2="20"
+          y2="12"
+          stroke="#060709"
+          strokeWidth="2.8"
           strokeLinecap="round"
-          transform={`rotate(${hourDeg} 18 18)`}
+          opacity="0.6"
+          transform={`rotate(${hourDeg} 20 20)`}
+        />
+        <line
+          x1="20"
+          y1="20"
+          x2="20"
+          y2="12"
+          stroke="#f7edd6"
+          strokeWidth="1.55"
+          strokeLinecap="round"
+          transform={`rotate(${hourDeg} 20 20)`}
         />
         {/* Minute hand */}
         <line
-          x1="18"
-          y1="19.5"
-          x2="18"
-          y2="7.5"
-          stroke="#dfb868"
-          strokeWidth="1.05"
+          x1="20"
+          y1="22"
+          x2="20"
+          y2="8.4"
+          stroke="#060709"
+          strokeWidth="2.2"
           strokeLinecap="round"
-          transform={`rotate(${minuteDeg} 18 18)`}
+          opacity="0.58"
+          transform={`rotate(${minuteDeg} 20 20)`}
+        />
+        <line
+          x1="20"
+          y1="22"
+          x2="20"
+          y2="8.4"
+          stroke="#e8c675"
+          strokeWidth="1.15"
+          strokeLinecap="round"
+          transform={`rotate(${minuteDeg} 20 20)`}
         />
         {/* Center ruby jewel cap */}
-        <circle cx="18" cy="18" r="1.7" fill="#8c2e26" stroke="#ecd090" strokeWidth="0.65" />
+        <circle cx="20" cy="20" r="1.85" fill="#8c2e26" stroke="#f5dfa8" strokeWidth="0.7" />
+        {/* Subtle convex sapphire glass catchlight arc */}
+        <path
+          d="M 10.5 11.5 A 13.5 13.5 0 0 1 28.5 10.5"
+          fill="none"
+          stroke="rgba(255, 248, 228, 0.22)"
+          strokeWidth="1.1"
+          strokeLinecap="round"
+        />
       </svg>
       <span className="sr-only">
         第 {day} 夜 ({cx}x{cy})
@@ -241,6 +366,7 @@ export const CrpgCaseTracker: React.FC<CrpgCaseTrackerProps> = ({
         aria-expanded={expanded}
         className="relative crpg-hud-glass-bar h-9 pl-2.5 pr-2.5 flex items-center gap-2.5 text-[#efe5d0] hover:border-[#dfc07b]/65 transition-colors max-w-[260px] cursor-pointer"
       >
+        <span aria-hidden="true" className="crpg-brass-rim-sheen crpg-brass-rim-sheen-delayed" />
         <BrassCornerTicks size={5} />
         <MiniProgressRing done={verifiedCoreCount} total={CORE_TRUTH_NODES.length} size={17} />
         <span className="font-mono-num text-[11px] font-semibold text-[#e6c985] shrink-0">
@@ -355,9 +481,6 @@ interface CrpgHudDockProps {
   pendingDossierPassages: number;
   unverifiedCanvasCount: number;
   uncompletedBranchCount: number;
-  traitPoints: number;
-  effectiveTraits: Record<TraitId, number>;
-  gearBonuses: Record<TraitId, number>;
   chronicleActive: boolean;
   audioMuted: boolean;
   customConfigActive: boolean;
@@ -390,9 +513,6 @@ export const CrpgHudDock: React.FC<CrpgHudDockProps> = ({
   pendingDossierPassages,
   unverifiedCanvasCount,
   uncompletedBranchCount,
-  traitPoints,
-  effectiveTraits,
-  gearBonuses,
   chronicleActive,
   audioMuted,
   customConfigActive,
@@ -411,11 +531,13 @@ export const CrpgHudDock: React.FC<CrpgHudDockProps> = ({
 }) => {
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-3 sm:bottom-4 z-20 px-3 flex justify-center">
-      <div className="pointer-events-auto relative crpg-hud-plate px-2.5 sm:px-3 py-1.5 flex items-center gap-2 sm:gap-3 max-w-full overflow-x-auto">
+      <div className="pointer-events-auto relative crpg-hud-plate max-w-full">
+        <span aria-hidden="true" className="crpg-brass-rim-sheen" />
         <BrassCornerTicks size={7} />
+        <div className="px-2.5 sm:px-3 py-1.5 flex items-center gap-2 sm:gap-3 overflow-x-auto max-w-full">
 
-        {/* Left Wing: Circular Brass-Bezel Portrait Medallion + 4 Trait Instrument Dials */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        {/* Left Wing: Circular Brass-Bezel Portrait Medallion */}
+        <div className="flex items-center shrink-0">
           <button
             type="button"
             onClick={onOpenCharacter}
@@ -428,46 +550,7 @@ export const CrpgHudDock: React.FC<CrpgHudDockProps> = ({
               referrerPolicy="no-referrer"
               className="w-full h-full rounded-full object-cover object-top block group-hover:scale-105 transition-transform duration-150"
             />
-            {traitPoints > 0 && (
-              <span
-                className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#8c2e26] border border-[#f3dfb6] text-[#fff6e3] text-[9.5px] font-mono-num font-bold leading-[14px] text-center"
-                title={`${traitPoints} 点未分配`}
-              >
-                {traitPoints}
-              </span>
-            )}
           </button>
-
-          <div className="hidden xl:flex items-center divide-x divide-[#c59b45]/18">
-            {TRAIT_ORDER.map((tid) => {
-              const tDef = TRAITS[tid];
-              const val = effectiveTraits[tid];
-              const bonus = gearBonuses[tid] ?? 0;
-              return (
-                <button
-                  key={tid}
-                  type="button"
-                  onClick={onOpenCharacter}
-                  title={`${tDef.name} ${val}${bonus > 0 ? ` (+${bonus})` : ''}`}
-                  className="px-2 flex flex-col items-center gap-0.5 text-[#c7a359] hover:text-[#f2d694] transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center gap-1">
-                    <CrpgTraitIcon trait={tid} className="w-3 h-3 shrink-0" />
-                    <span
-                      className={`font-mono-num text-[12px] font-bold leading-none ${
-                        bonus > 0 ? 'text-[#f2d694]' : 'text-[#f2e8d4]'
-                      }`}
-                    >
-                      {val}
-                    </span>
-                  </div>
-                  <span className="text-[9.5px] tracking-[0.06em] text-[#9b907c] leading-none">
-                    {tDef.name}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
         </div>
 
         {/* Hairline Divider */}
@@ -475,7 +558,7 @@ export const CrpgHudDock: React.FC<CrpgHudDockProps> = ({
 
         {/* Center Horological Anchor: Live Mini Brass Chronometer + Micro-Ledger */}
         <div className="hidden md:flex items-center gap-2.5 shrink-0 pr-0.5">
-          <MiniChronometer day={day} minutes={minutes} size={34} />
+          <MiniChronometer day={day} minutes={minutes} size={40} />
           <div className="flex flex-col gap-0.5 font-mono-num text-[10.5px] text-[#ded3be] leading-tight">
             <button
               type="button"
@@ -543,9 +626,7 @@ export const CrpgHudDock: React.FC<CrpgHudDockProps> = ({
           <DockKey
             label="角色"
             hotkey="C"
-            dotCount={traitPoints}
-            dotCrimson
-            title="角色与声望 [C]"
+            title="角色与装备 [C]"
             onClick={onOpenCharacter}
             icon={<CrpgCharacterIcon className="w-[17px] h-[17px] text-[#dcd0b6]" />}
           />
@@ -615,6 +696,7 @@ export const CrpgHudDock: React.FC<CrpgHudDockProps> = ({
           <UtilIconBtn title="返回标题" onClick={onReturnTitle}>
             <LogOut className="w-3.5 h-3.5 text-[#9c9280]" />
           </UtilIconBtn>
+        </div>
         </div>
       </div>
     </div>

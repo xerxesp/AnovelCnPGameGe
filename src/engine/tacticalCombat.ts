@@ -58,8 +58,6 @@ export interface PatrolOfficerDef {
   maxResolve: number;
   batonDamage: number;
   coinReward: number;
-  traitPointReward: number;
-  factionDelta: { city_hall: number; alley_network: number; fogbell_order: number };
   introLine: string;
   persuadeWinLine: string;
   koWinLine: string;
@@ -215,8 +213,6 @@ export const PATROL_OFFICERS: PatrolOfficerDef[] = [
     maxResolve: 42,
     batonDamage: 13,
     coinReward: 3,
-    traitPointReward: 1,
-    factionDelta: { city_hall: -4, alley_network: 6, fogbell_order: 4 },
     introLine: '站住！深更半夜在旧院巷口鬼鬼祟祟干什么？报上名字！',
     persuadeWinLine: '……行吧，你这套说辞倒是滴水不漏。我什么也没看见，快去办事。',
     koWinLine: '唔……别、别再倒了……我先在石凳边歇会儿……',
@@ -243,8 +239,6 @@ export const PATROL_OFFICERS: PatrolOfficerDef[] = [
     maxResolve: 48,
     batonDamage: 14,
     coinReward: 4,
-    traitPointReward: 1,
-    factionDelta: { city_hall: -5, alley_network: 7, fogbell_order: 5 },
     introLine: '别动！北巷这几天丢了信件，把手从风衣口袋里拿出来！',
     persuadeWinLine: '行……看在你不像小偷的份上，赶紧离开这条巷子。',
     koWinLine: '可恶……头晕得像坐船……算你狠……',
@@ -275,8 +269,6 @@ export const PATROL_OFFICERS: PatrolOfficerDef[] = [
     maxResolve: 72,
     batonDamage: 20,
     coinReward: 6,
-    traitPointReward: 2,
-    factionDelta: { city_hall: -10, alley_network: 12, fogbell_order: 12 },
     introLine: '地下暗渠果然藏着老鼠。别想耍花样，把随身公文全交出来！',
     persuadeWinLine: '……哼，能把条令与暗账扯得这么清楚，署里确实有内鬼。这次放你过。',
     koWinLine: '咳……该死的私酿毒酒……你给我记住这笔账……',
@@ -302,8 +294,6 @@ export const PATROL_OFFICERS: PatrolOfficerDef[] = [
     maxResolve: 54,
     batonDamage: 16,
     coinReward: 4,
-    traitPointReward: 1,
-    factionDelta: { city_hall: -6, alley_network: 8, fogbell_order: 8 },
     introLine: '塑像广场夜间封锁！无关人等立刻退开，否则按妨害公务处理！',
     persuadeWinLine: '慢着……既然涉案卷宗已有公文编号，我无权阻拦。封锁线给你让开。',
     koWinLine: '该死……肚子绞成一团……这片广场归你了……',
@@ -334,8 +324,6 @@ export const PATROL_OFFICERS: PatrolOfficerDef[] = [
     maxResolve: 84,
     batonDamage: 22,
     coinReward: 7,
-    traitPointReward: 2,
-    factionDelta: { city_hall: -12, alley_network: 14, fogbell_order: 12 },
     introLine: '钟楼南道已拉戒严线！凭你一个落魄调查员也敢闯我的哨卡？',
     persuadeWinLine: '……很好，这份封缄笔录的分量我掂得清。暗渠那边我只当没听见。',
     koWinLine: '呃……手脚怎么不听使唤……算你小子手段阴狠……',
@@ -361,8 +349,6 @@ export const PATROL_OFFICERS: PatrolOfficerDef[] = [
     maxResolve: 56,
     batonDamage: 16,
     coinReward: 4,
-    traitPointReward: 1,
-    factionDelta: { city_hall: -5, alley_network: 9, fogbell_order: 5 },
     introLine: '堤岸堆货区夜里禁止通行！再往前走一步别怪警棍无眼！',
     persuadeWinLine: '哎呀行吧行吧，雾这么大我也懒得记名字，快走快走。',
     koWinLine: '咳咳……呛得我眼泪都出来了……不拦你了……',
@@ -389,8 +375,6 @@ export const PATROL_OFFICERS: PatrolOfficerDef[] = [
     maxResolve: 60,
     batonDamage: 18,
     coinReward: 5,
-    traitPointReward: 1,
-    factionDelta: { city_hall: -5, alley_network: 12, fogbell_order: 6 },
     introLine: '栈桥夜间戒严！没港务局手令，谁也别想往那艘货船靠半步。',
     persuadeWinLine: '嘿，算你小子明白规矩。雾大得很，我正好回仓库点盏炉子暖暖。',
     koWinLine: '咳咳……这杯酒劲头太邪门……算你赢了……',
@@ -421,8 +405,6 @@ export const PATROL_OFFICERS: PatrolOfficerDef[] = [
     maxResolve: 92,
     batonDamage: 25,
     coinReward: 8,
-    traitPointReward: 2,
-    factionDelta: { city_hall: -14, alley_network: 18, fogbell_order: 12 },
     introLine: '居然能一路摸上甲板……有胆子。今晚你想走，要么放倒我，要么拿出能震住整座码头的底牌。',
     persuadeWinLine: '……老狐狸我认栽了。既然两党风声与实证全在你手里，这船舱你随便查。',
     koWinLine: '嘶……不愧是能把毒酒递到我嘴边的家伙……甲板让给你了……',
@@ -927,10 +909,7 @@ export function applyBrewDrink(
 /**
  * Offer the brewed drink to the patrolling police officer!
  */
-export function applyOfferDrink(
-  state: CombatState,
-  effectiveTraits: Record<TraitId, number>
-): CombatState {
+export function applyOfferDrink(state: CombatState): CombatState {
   if (state.phase !== 'player' || state.player.ap <= 0) return state;
   const drink = state.player.brewedDrink;
   if (drink === 'none') return state;
@@ -955,7 +934,7 @@ export function applyOfferDrink(
     state.enemy.drowsyTurns > 0 ||
     state.player.hiddenTurns > 0 ||
     (!isElite && state.enemy.alertLevel <= 0);
-  const rollMod = Math.max(effectiveTraits.doubt ?? 0, effectiveTraits.economy ?? 0);
+  const rollMod = 1;
   const d1 = 1 + Math.floor(Math.random() * 6);
   const d2 = 1 + Math.floor(Math.random() * 6);
   const drinkDc = 7 + resist + (state.enemy.alertLevel === 2 ? 1 : 0);
@@ -1477,12 +1456,11 @@ export function buildPersuasionOptions(
 }
 
 /**
- * Execute an in-combat persuasion ("嘴炮说服") line using 2d6 + trait modifier!
+ * Execute an in-combat persuasion ("嘴炮说服") line using 2d6!
  */
 export function applyPersuasion(
   state: CombatState,
   option: PersuasionOption,
-  effectiveTraits: Record<TraitId, number>,
   coins: number
 ): { nextState: CombatState; coinSpent: number } {
   if (state.phase !== 'player' || state.player.ap <= 0) {
@@ -1504,8 +1482,8 @@ export function applyPersuasion(
       : option.trait === 'leverage'
       ? 4
       : option.trait === 'bribe'
-      ? Math.max(2, effectiveTraits.economy ?? 0)
-      : effectiveTraits[option.trait] ?? 0;
+      ? 2
+      : 1;
 
   const d1 = 1 + Math.floor(Math.random() * 6);
   const d2 = 1 + Math.floor(Math.random() * 6);

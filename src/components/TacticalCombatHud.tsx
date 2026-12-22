@@ -16,7 +16,6 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import type { TraitId } from '../data/crpgWorld';
 import type { TruthId } from '../data/gameData';
 import { resolveSpeakerPortrait } from '../data/portraits';
 import {
@@ -34,16 +33,8 @@ import {
 import { getSkillCalloutMeta, type SkillCalloutMeta } from '../engine/combatVfx';
 import { startNpcSpeech, stopNpcSpeech } from '../utils/sound';
 
-const TRAIT_SHORT: Record<TraitId, string> = {
-  order: '秩序',
-  doubt: '质疑',
-  economy: '经济',
-  innovation: '创新',
-};
-
 interface TacticalCombatHudProps {
   combat: CombatState;
-  effectiveTraits: Record<TraitId, number>;
   coins: number;
   unlockedTruths: TruthId[];
   onSetActionMode: (mode: CombatActionMode) => void;
@@ -62,7 +53,6 @@ interface TacticalCombatHudProps {
 
 export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
   combat,
-  effectiveTraits,
   coins,
   unlockedTruths,
   onSetActionMode,
@@ -376,8 +366,8 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
                   opt.trait === 'truth' || opt.trait === 'leverage'
                     ? 4
                     : opt.trait === 'bribe'
-                    ? Math.max(2, effectiveTraits.economy ?? 0)
-                    : effectiveTraits[opt.trait] ?? 0;
+                    ? 2
+                    : 1;
                 const cantAfford = Boolean(opt.coinCost && coins < opt.coinCost);
                 const alreadyUsed = combat.usedTalkIds.includes(opt.id);
                 const pct =
@@ -392,7 +382,7 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
                     ? '趁虚'
                     : opt.trait === 'bribe'
                     ? `贿赂 ${opt.coinCost}币`
-                    : `${TRAIT_SHORT[opt.trait]} +${mod}`;
+                    : '说服';
 
                 return (
                   <button
@@ -501,7 +491,6 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
             {(combat.victoryReason === 'persuade' || combat.victoryReason === 'ko') && (
               <div className="mt-2 flex flex-wrap gap-3 font-mono text-[11px] text-[#7c5816]">
                 <span>+{officer.coinReward} 铜币</span>
-                <span>+{officer.traitPointReward} 潜能点</span>
                 {combat.victoryReason === 'persuade' && <span>嘴炮额外 +1 铜币</span>}
               </div>
             )}

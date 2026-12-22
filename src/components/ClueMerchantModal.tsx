@@ -11,7 +11,6 @@ import {
   X,
 } from 'lucide-react';
 import { CLUES, type FactionId } from '../data/gameData';
-import { TRAITS, type TraitId } from '../data/crpgWorld';
 import { GEAR_ITEMS, GEAR_SLOTS } from '../engine/rpgSystems';
 import {
   ECONOMY_INVESTMENTS,
@@ -494,9 +493,6 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
               {shopGear.map((item) => {
                 const owned = ownedGearIds.includes(item.id);
                 const canAfford = coins >= item.price;
-                const bonusLabel = (Object.entries(item.bonuses) as [TraitId, number][])
-                  .map(([k, v]) => `${TRAITS[k].name}+${v}`)
-                  .join(' · ');
                 const rowKey = `gear-${item.id}`;
                 const isOpen = expandedId === rowKey;
                 return (
@@ -514,10 +510,11 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
                         <span className="font-display text-[15px] font-bold text-[#f6eedb] broadsheet-heading">
                           {item.name}
                         </span>
-                        <span className="text-xs font-mono-num text-[#98d6b3] tracking-[0.045em]">
-                          {bonusLabel}
-                          {item.tag ? ` · 「${item.tag}」` : ''}
-                        </span>
+                        {item.tag && (
+                          <span className="text-xs font-mono-num text-[#98d6b3] tracking-[0.045em]">
+                            「{item.tag}」
+                          </span>
+                        )}
                       </button>
 
                       <div className="flex items-center gap-3 shrink-0">

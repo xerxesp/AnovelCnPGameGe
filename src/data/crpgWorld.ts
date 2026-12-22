@@ -1,6 +1,5 @@
 import type { FactionId, TruthId } from './gameData';
 import type { TimePhaseId } from '../engine/clockSchedule';
-import type { FactionStandingRecord, WorldFactionId } from '../engine/rpgSystems';
 
 export type MapId = 'yard' | 'cellar' | 'park' | 'harbor';
 
@@ -518,6 +517,33 @@ export const CRPG_MAPS: Record<MapId, CrpgMapDef> = {
         dialogueId: 'dlg_clue_merchant',
       },
       {
+        id: 'ent_puz_yard_lock',
+        kind: 'object',
+        name: '车棚铜质挂锁箱',
+        subtitle: '待破解机关 · 拨轮锁',
+        x: 755,
+        y: 335,
+        dialogueId: 'dlg_puz_yard_lock',
+      },
+      {
+        id: 'ent_puz_yard_wax',
+        kind: 'object',
+        name: '蜡屑碎壳盒',
+        subtitle: '待破解机关 · 物证拼合',
+        x: 465,
+        y: 410,
+        dialogueId: 'dlg_puz_yard_wax',
+      },
+      {
+        id: 'ent_puz_yard_phone',
+        kind: 'object',
+        name: '投币机暗语便签',
+        subtitle: '待破解机关 · 暗号破译',
+        x: 280,
+        y: 425,
+        dialogueId: 'dlg_puz_yard_phone',
+      },
+      {
         id: 'ent_portal_to_cellar',
         kind: 'portal',
         name: '前往：无名者地库',
@@ -625,6 +651,42 @@ export const CRPG_MAPS: Record<MapId, CrpgMapDef> = {
         dialogueId: 'dlg_cellar_tv',
       },
       {
+        id: 'ent_puz_cel_tape',
+        kind: 'object',
+        name: '便携录音机',
+        subtitle: '待破解机关 · 双轮调频',
+        x: 635,
+        y: 300,
+        dialogueId: 'dlg_puz_cel_tape',
+      },
+      {
+        id: 'ent_puz_cel_cabinet',
+        kind: 'object',
+        name: '铁皮暗格柜',
+        subtitle: '待破解机关 · 联动锁舌',
+        x: 245,
+        y: 295,
+        dialogueId: 'dlg_puz_cel_cabinet',
+      },
+      {
+        id: 'ent_puz_cel_receipt',
+        kind: 'object',
+        name: '碎裂银行回执',
+        subtitle: '待破解机关 · 物证拼合',
+        x: 590,
+        y: 475,
+        dialogueId: 'dlg_puz_cel_receipt',
+      },
+      {
+        id: 'ent_puz_cel_astrolabe',
+        kind: 'object',
+        name: '黄铜星盘暗匣',
+        subtitle: '待破解机关 · 星象拨轮',
+        x: 345,
+        y: 425,
+        dialogueId: 'dlg_puz_cel_astrolabe',
+      },
+      {
         id: 'ent_portal_cellar_to_yard',
         kind: 'portal',
         name: '返回：旧院与街角',
@@ -688,10 +750,37 @@ export const CRPG_MAPS: Record<MapId, CrpgMapDef> = {
         id: 'ent_park_sewer',
         kind: 'object',
         name: '下水道检修闸',
-        subtitle: '通往雾海码头的秘密逃生口',
+        subtitle: '待破解机关 · 铸铁手轮',
         x: 785,
         y: 350,
         dialogueId: 'dlg_park_sewer',
+      },
+      {
+        id: 'ent_puz_park_statue',
+        kind: 'object',
+        name: '爆裂石碑残块',
+        subtitle: '待破解机关 · 物证拼合',
+        x: 565,
+        y: 365,
+        dialogueId: 'dlg_puz_park_statue',
+      },
+      {
+        id: 'ent_puz_park_cipher',
+        kind: 'object',
+        name: '报箱加密号外',
+        subtitle: '待破解机关 · 暗号破译',
+        x: 435,
+        y: 245,
+        dialogueId: 'dlg_puz_park_cipher',
+      },
+      {
+        id: 'ent_puz_park_watch',
+        kind: 'object',
+        name: '钟楼电表闸盒',
+        subtitle: '待破解机关 · 环形闸刀',
+        x: 660,
+        y: 380,
+        dialogueId: 'dlg_puz_park_watch',
       },
       {
         id: 'ent_portal_park_to_cellar',
@@ -774,6 +863,33 @@ export const CRPG_MAPS: Record<MapId, CrpgMapDef> = {
         dialogueId: 'dlg_harbor_radio',
       },
       {
+        id: 'ent_puz_harb_crate',
+        kind: 'object',
+        name: '汽水箱铜扣暗锁',
+        subtitle: '待破解机关 · 拨轮锁',
+        x: 685,
+        y: 355,
+        dialogueId: 'dlg_puz_harb_crate',
+      },
+      {
+        id: 'ent_puz_harb_photo',
+        kind: 'object',
+        name: '泛黄旧合影残片',
+        subtitle: '待破解机关 · 物证拼合',
+        x: 420,
+        y: 365,
+        dialogueId: 'dlg_puz_harb_photo',
+      },
+      {
+        id: 'ent_puz_harb_radio',
+        kind: 'object',
+        name: '加密电报机',
+        subtitle: '待破解机关 · 短波调谐',
+        x: 635,
+        y: 300,
+        dialogueId: 'dlg_puz_harb_radio',
+      },
+      {
         id: 'ent_portal_harbor_to_park',
         kind: 'portal',
         name: '返回：钟楼公园',
@@ -814,8 +930,6 @@ export interface DialogueChoice {
   requireGearTag?: string;
   /** Only show during specific nocturnal time phases (e.g. midnight / predawn) */
   requireTimePhases?: TimePhaseId[];
-  /** Only show if player meets faction standing threshold */
-  requireMinFaction?: { factionId: WorldFactionId; min: number };
   /** Only show if player has closed >= N consistent links on Truth Canvas */
   requireMinConsistentLinks?: number;
   /** Coin cost for bribery / trade options */
@@ -828,12 +942,12 @@ export interface DialogueChoice {
   unlockTruth?: number;
   /** Unlocks a district map directly (e.g., alternate harbor access) */
   unlockMap?: MapId;
-  /** Shifts four-faction standing immediately */
-  factionShifts?: Partial<FactionStandingRecord>;
   /** Completes a branch quest key */
   completeBranchKey?: string;
   /** Opens a specific modal after response */
   openModal?: 'canvas' | 'sewer-puzzle' | 'clue-shop';
+  /** Opens a specific unified clue puzzle modal by ID */
+  openPuzzleId?: string;
   /** Ends conversation back to exploration */
   endConversation?: boolean;
 }
@@ -852,7 +966,6 @@ export interface DialogueNode {
   grantClues?: number[];
   grantCoins?: number;
   unlockMap?: MapId;
-  factionShifts?: Partial<FactionStandingRecord>;
   /** Records an irreversible memory scar when entering this node (e.g. failed Red Check) */
   scarNote?: string;
   /** Extra nocturnal minutes spent on this outcome */
@@ -946,7 +1059,6 @@ export const DIALOGUE_NODES: Record<string, DialogueNode> = {
         id: 'c_nb_bribe',
         label: '【交涉 · 贿赂 2 金币】塞给他两枚硬币买包好烟，换他吐露昨夜见闻',
         costCoins: 2,
-        factionShifts: { alley_network: 6 },
         nextNodeId: 'dlg_neighbor_ok',
       },
       {
@@ -974,7 +1086,6 @@ export const DIALOGUE_NODES: Record<string, DialogueNode> = {
       text: '一件合适的随身证件，往往比针锋相对更能撬开街坊的嘴。',
     },
     grantClues: [0, 2],
-    factionShifts: { alley_network: 4 },
     choices: [{ id: 'c_nb_press_end', label: '收起采访证，记下线索', endConversation: true }],
   },
   dlg_neighbor_midnight_ok: {
@@ -1059,7 +1170,6 @@ export const DIALOGUE_NODES: Record<string, DialogueNode> = {
         id: 'c_judge_seal',
         label: '【装备 · 体制凭证】出示旧法务铜印，以“同僚复核”口吻索要他的调研笔记',
         requireGearTag: '体制凭证',
-        factionShifts: { city_hall: 8 },
         nextNodeId: 'dlg_judge_seal_ok',
       },
       {
@@ -1118,7 +1228,6 @@ export const DIALOGUE_NODES: Record<string, DialogueNode> = {
       text: '按着他的夜间日程在午夜堵门，比任何辩论都更有说服力。',
     },
     grantClues: [11, 20],
-    factionShifts: { fogbell_order: 6, city_hall: -5 },
     choices: [{ id: 'c_jmid_end', label: '冷冷注视着他收起录音机', endConversation: true }],
   },
   dlg_judge_red_ok: {
@@ -1131,7 +1240,6 @@ export const DIALOGUE_NODES: Record<string, DialogueNode> = {
       text: '红检定大获全胜！不仅坐实录音与蹲守，更逼出了政党幕后指使的线索。',
     },
     grantClues: [11, 20],
-    factionShifts: { fogbell_order: 10, city_hall: 4 },
     choices: [{ id: 'c_jok_end', label: '收起证词，结束这场交锋', endConversation: true }],
   },
   dlg_judge_red_fail: {
@@ -1141,10 +1249,9 @@ export const DIALOGUE_NODES: Record<string, DialogueNode> = {
     text: '你的贸然发难反被他抓住语病。他冷笑一声，从怀里掏出袖珍记事本记下你的名字：“好极了，非法构陷准法官——我连夜蹲守地库门廊看来一点没错！等着收法院传票吧。”',
     innerVoice: {
       trait: 'doubt',
-      text: '红检定失败的代价已经刻下：市政厅声望大跌、他将彻底敌视你；但盛怒之下，他竟自己说漏了“连夜蹲守门廊”的实情。',
+      text: '红检定失败的代价已经刻下：他将彻底敌视你；但盛怒之下，他竟自己说漏了“连夜蹲守门廊”的实情。',
     },
     grantClues: [11],
-    factionShifts: { city_hall: -12 },
     scarNote: '被候补法官记入司法黑名单',
     choices: [{ id: 'c_jfail_end', label: '压下怒火，记下他漏嘴的实情', endConversation: true }],
   },
@@ -1182,7 +1289,6 @@ export const DIALOGUE_NODES: Record<string, DialogueNode> = {
       text: '顺着荒诞的异象与星象，你竟提前套出了前房东怀疑地库是邪教的关键情报。',
     },
     grantClues: [30, 31],
-    factionShifts: { fogbell_order: 5 },
     completeBranchKey: 'branch_astro_crow',
     choices: [{ id: 'c_abd_end', label: '记下这则意外情报', endConversation: true }],
   },
@@ -1256,7 +1362,6 @@ export const DIALOGUE_NODES: Record<string, DialogueNode> = {
         id: 'c_phd_bribe',
         label: '【交涉 · 交易 3 金币】帮他结清欠账并买断他的研究备忘稿',
         costCoins: 3,
-        factionShifts: { alley_network: 6 },
         nextNodeId: 'dlg_phd_bribe_ok',
       },
       {
@@ -1297,7 +1402,6 @@ export const DIALOGUE_NODES: Record<string, DialogueNode> = {
       text: '在严丝合缝的真相闭环面前，谎言无需骰子便自行崩塌。',
     },
     grantClues: [17, 22],
-    factionShifts: { fogbell_order: 6 },
     choices: [{ id: 'c_ptok_end', label: '合上笔记，记住保守党外围基金这条线', endConversation: true }],
   },
   dlg_phd_bribe_ok: {
@@ -1436,7 +1540,6 @@ export const DIALOGUE_NODES: Record<string, DialogueNode> = {
       text: '干净利落！不仅避开了巡警，更提前拿到外部政治势力的关键物证。',
     },
     grantClues: [24, 27],
-    factionShifts: { fogbell_order: 6 },
     choices: [{ id: 'c_psrok_end', label: '悄然隐入雨雾', endConversation: true }],
   },
   dlg_park_statue_red_fail: {
@@ -1448,7 +1551,6 @@ export const DIALOGUE_NODES: Record<string, DialogueNode> = {
       text: '红检定失败：消耗了宝贵时间并招致市政厅警戒升级，但手里攥紧的螺栓残片依旧坐实了人为嫁祸。',
     },
     grantClues: [24],
-    factionShifts: { city_hall: -10 },
     advanceMinutes: 25,
     scarNote: '在钟楼广场警戒线惊动巡警',
     choices: [{ id: 'c_psrf_end', label: '趁雨幕甩开警笛，快步撤离', endConversation: true }],
@@ -1490,8 +1592,7 @@ export const DIALOGUE_NODES: Record<string, DialogueNode> = {
     choices: [
       {
         id: 'c_sewer_union_pass',
-        label: '【阵营 · 港务工会 ≥15】按工会暗记敲击铁管，借码头维修暗门直接通行',
-        requireMinFaction: { factionId: 'port_union', min: 15 },
+        label: '【暗记通行】按码头老维修工暗记敲击铁管，借检修暗门直接通行',
         unlockMap: 'harbor',
         nextNodeId: 'dlg_park_sewer_bypass',
       },
@@ -1506,7 +1607,6 @@ export const DIALOGUE_NODES: Record<string, DialogueNode> = {
         id: 'c_sewer_bribe',
         label: '【交涉 · 贿赂 4 金币】付钱给树影后的暗渠走私向导，立刻开启侧闸',
         costCoins: 4,
-        factionShifts: { alley_network: 8 },
         unlockMap: 'harbor',
         nextNodeId: 'dlg_park_sewer_bribe_ok',
       },
@@ -1525,8 +1625,8 @@ export const DIALOGUE_NODES: Record<string, DialogueNode> = {
       },
       {
         id: 'c_sewer_open',
-        label: '【机关解法】按顺序破解检修闸机械锁（前往雾海码头）',
-        openModal: 'sewer-puzzle',
+        label: '【机关解法】转动检修闸手轮（开启暗渠并附 2 金币）',
+        openPuzzleId: 'puz_park_sewer',
         endConversation: true,
       },
       { id: 'c_sewer_leave', label: '先留在公园搜集剩余资料', endConversation: true },
@@ -1551,7 +1651,6 @@ export const DIALOGUE_NODES: Record<string, DialogueNode> = {
     speaker: '下水道检修闸',
     text: '浓雾吞没了铁棍咬合的闷响。你在巡警换岗的短短十秒内撬断锈闩，悄无声息地滑入通往雾海码头的暗渠。',
     unlockMap: 'harbor',
-    factionShifts: { alley_network: 6 },
     choices: [{ id: 'c_psredok_end', label: '暗道已通——立即前往雾海码头', endConversation: true }],
   },
   dlg_park_sewer_red_fail: {
@@ -1559,7 +1658,6 @@ export const DIALOGUE_NODES: Record<string, DialogueNode> = {
     speaker: '下水道检修闸',
     text: '锈死的铁闩“哐当”一声崩断，巨响惊动了广场外围的巡逻队！你强行挤进打开的铁闸跌入暗渠，虽然成功打通了前往雾海码头的路线，但市政厅的通缉戒备骤然升级。',
     unlockMap: 'harbor',
-    factionShifts: { city_hall: -10 },
     advanceMinutes: 30,
     scarNote: '暴力破闸逃入暗渠惊动全区警网',
     choices: [{ id: 'c_psredf_end', label: '顾不上擦伤，立刻撤往雾海码头', endConversation: true }],
@@ -1592,14 +1690,11 @@ export const DIALOGUE_NODES: Record<string, DialogueNode> = {
         id: 'c_cap_truth_links',
         label: '【真相闭环质证 · ≥2条一致关联】在油灯桌上展开你的全景真相图谱，要求他全盘托出',
         requireMinConsistentLinks: 2,
-        factionShifts: { fogbell_order: 8 },
         nextNodeId: 'dlg_captain_truth',
       },
       {
         id: 'c_cap_union',
-        label: '【阵营 · 港务工会 ≥15】以码头工会的名义起誓，请他交出密件航运底单',
-        requireMinFaction: { factionId: 'port_union', min: 15 },
-        factionShifts: { port_union: 6 },
+        label: '【旧日默契】以旧码头规矩起誓，请他交出密件航运底单',
         nextNodeId: 'dlg_captain_truth',
       },
       {
@@ -1706,7 +1801,6 @@ export const DIALOGUE_NODES: Record<string, DialogueNode> = {
       text: '三重真相闭环彻底震撼了你最亲近的同行者。他交出了最后一片家族与政局拼图。',
     },
     grantClues: [19, 26, 28],
-    factionShifts: { fogbell_order: 12 },
     choices: [
       { id: 'c_hfg_canvas', label: '前往「真相图谱」封存最终档案', openModal: 'canvas', endConversation: true },
       { id: 'c_hfg_end', label: '向雾海敬一杯热茶', endConversation: true },
@@ -1722,7 +1816,6 @@ export const DIALOGUE_NODES: Record<string, DialogueNode> = {
       text: '红检定成功！你穿透了所有半真半假的试探，看清了他复杂而沉重的苦衷。',
     },
     grantClues: [19, 28],
-    factionShifts: { fogbell_order: 8 },
     choices: [
       { id: 'c_hfrok_canvas', label: '打开「真相图谱」完成最终裁决', openModal: 'canvas', endConversation: true },
       { id: 'c_hfrok_end', label: '拍拍他的肩，继续核查甲板', endConversation: true },
@@ -1738,7 +1831,6 @@ export const DIALOGUE_NODES: Record<string, DialogueNode> = {
       text: '红检定失败：这段旧谊在雾海甲板上彻底裂开，但他甩下的旧合影仍补齐了关键线索。',
     },
     grantClues: [19],
-    factionShifts: { fogbell_order: -12 },
     scarNote: '在雾海货船甲板与挚友彻底决裂',
     choices: [
       { id: 'c_hfrf_canvas', label: '握紧冰冷的旧照片，前往「真相图谱」', openModal: 'canvas', endConversation: true },
@@ -1807,6 +1899,125 @@ export const DIALOGUE_NODES: Record<string, DialogueNode> = {
         label: '先收起钱包，晚点再来',
         endConversation: true,
       },
+    ],
+  },
+
+  // --- INTERACTIVE CLUE PUZZLE INSPECTION DIALOGUES (13 New Stations) ---
+  dlg_puz_yard_lock: {
+    id: 'dlg_puz_yard_lock',
+    speaker: '车棚铜质挂锁箱',
+    text: '一只旧木箱半掩在北巷车棚阴影里，黄铜四位拨轮锁扣得死紧。箱壁粉笔字已经有些糊了，仍能辨认出“零七月廿四日”几个字。',
+    choices: [
+      { id: 'c_puz_yl_open', label: '俯身拨动铜质挂锁，破解暗码', openPuzzleId: 'puz_yard_lock', endConversation: true },
+      { id: 'c_puz_yl_leave', label: '暂缓检视，先去别处看看', endConversation: true },
+    ],
+  },
+  dlg_puz_yard_wax: {
+    id: 'dlg_puz_yard_wax',
+    speaker: '蜡屑碎壳盒',
+    text: '石阶凹陷处散着几片青灰色碎鸟蛋壳，边缘粘着暗红色封缄蜡。若能顺着弧纹拼回原状，兴许能看出是谁碰碎了它。',
+    choices: [
+      { id: 'c_puz_yw_open', label: '摊开残壳，尝试旋转拼合', openPuzzleId: 'puz_yard_wax', endConversation: true },
+      { id: 'c_puz_yw_leave', label: '先记在心里', endConversation: true },
+    ],
+  },
+  dlg_puz_yard_phone: {
+    id: 'dlg_puz_yard_phone',
+    speaker: '投币机暗语便签',
+    text: '公用电话亭内壁粘着一张发黄便签，记录着昨夜争吵前打进北巷的末四位回拨号，旁边注着一行小字：“每位数字顺移一格”。',
+    choices: [
+      { id: 'c_puz_yp_open', label: '对照便签规则破译暗语', openPuzzleId: 'puz_yard_phone', endConversation: true },
+      { id: 'c_puz_yp_leave', label: '暂不回拨，稍后再查', endConversation: true },
+    ],
+  },
+  dlg_puz_cel_tape: {
+    id: 'dlg_puz_cel_tape',
+    speaker: '便携录音机',
+    text: '长桌下藏着一台还在微微发热的便携录音机，磁带里传出含混的电流啸叫。机身背面贴着纸条：“中频八八，中速四五”。',
+    choices: [
+      { id: 'c_puz_ct_open', label: '转动拨轮，调谐清晰频段', openPuzzleId: 'puz_cel_tape', endConversation: true },
+      { id: 'c_puz_ct_leave', label: '放回原位，免得打草惊蛇', endConversation: true },
+    ],
+  },
+  dlg_puz_cel_cabinet: {
+    id: 'dlg_puz_cel_cabinet',
+    speaker: '铁皮暗格柜',
+    text: '铁皮档案柜底层藏着一个被四枚黄铜掣钮锁住的暗格。铭牌刻着各掣钮间的联动关系，似乎只需两三步就能同时归位。',
+    choices: [
+      { id: 'c_puz_cc_open', label: '操作联动掣钮，开启暗格', openPuzzleId: 'puz_cel_cabinet', endConversation: true },
+      { id: 'c_puz_cc_leave', label: '先离开档案柜', endConversation: true },
+    ],
+  },
+  dlg_puz_cel_receipt: {
+    id: 'dlg_puz_cel_receipt',
+    speaker: '碎裂银行回执',
+    text: '哲学博士脚边的纸篓里躺着四片被撕碎的银行回执，纸角还能看清雾钟商业银行的暗纹与壹至肆的栏位编号。',
+    choices: [
+      { id: 'c_puz_cr_open', label: '逐片排齐，复原回执全文', openPuzzleId: 'puz_cel_receipt', endConversation: true },
+      { id: 'c_puz_cr_leave', label: '暂且搁置', endConversation: true },
+    ],
+  },
+  dlg_puz_cel_astrolabe: {
+    id: 'dlg_puz_cel_astrolabe',
+    speaker: '黄铜星盘暗匣',
+    text: '占星师遗落在椅子旁的黄铜星盘匣沉得反常，三环刻满日、月、辰、风四枚古印，内盖写着：“月挂星辰之上，晨日落于风前”。',
+    choices: [
+      { id: 'c_puz_ca_open', label: '旋动三环星象，解开暗匣', openPuzzleId: 'puz_cel_astrolabe', endConversation: true },
+      { id: 'c_puz_ca_leave', label: '合上匣盖，稍后再试', endConversation: true },
+    ],
+  },
+  dlg_puz_park_statue: {
+    id: 'dlg_puz_park_statue',
+    speaker: '爆裂石碑残块',
+    text: '雕像基座旁崩落了四块花岗岩残片，背面隐约压着一角带公章的牛皮纸通知。按刻痕序数拼合，也许能抽出里面的东西。',
+    choices: [
+      { id: 'c_puz_ps_open', label: '搬动石块，拼合铭文顺序', openPuzzleId: 'puz_park_statue', endConversation: true },
+      { id: 'c_puz_ps_leave', label: '先留在原地', endConversation: true },
+    ],
+  },
+  dlg_puz_park_cipher: {
+    id: 'dlg_puz_park_cipher',
+    speaker: '报箱加密号外',
+    text: '铁报箱夹层里塞着一张尚未发行的号外校样，页脚印着一组四位暗码 5·8·3·6 与提示：“防泄密偏移——每格数字回退两档”。',
+    choices: [
+      { id: 'c_puz_pc_open', label: '核对偏移规则，破译发稿编号', openPuzzleId: 'puz_park_cipher', endConversation: true },
+      { id: 'c_puz_pc_leave', label: '塞回夹层', endConversation: true },
+    ],
+  },
+  dlg_puz_park_watch: {
+    id: 'dlg_puz_park_watch',
+    speaker: '钟楼电表闸盒',
+    text: '广场扩音箱的供电被切断了，闸盒内四枚铸铁闸刀按环形联动：扳动任意一闸，都会同时带动顺时针下一闸。',
+    choices: [
+      { id: 'c_puz_pw_open', label: '扳动闸刀，恢复扩音箱供电', openPuzzleId: 'puz_park_watch', endConversation: true },
+      { id: 'c_puz_pw_leave', label: '先盖回铁盒', endConversation: true },
+    ],
+  },
+  dlg_puz_harb_crate: {
+    id: 'dlg_puz_harb_crate',
+    speaker: '汽水箱铜扣暗锁',
+    text: '甲板货堆最底层藏着一只双层汽水箱，铜扣拨轮锁上留着铅笔批注：“吃水三尺，五号泊位，封船日一九”。',
+    choices: [
+      { id: 'c_puz_hc_open', label: '拨动铜扣转轮，撬开暗格', openPuzzleId: 'puz_harb_crate', endConversation: true },
+      { id: 'c_puz_hc_leave', label: '先去船舱别处查看', endConversation: true },
+    ],
+  },
+  dlg_puz_harb_photo: {
+    id: 'dlg_puz_harb_photo',
+    speaker: '泛黄旧合影残片',
+    text: '油灯桌缝隙里露出四片被撕开的旧照片，背面隐约可见几笔用力划下的铅笔字迹。转正拼齐或许能看清那句未说完的话。',
+    choices: [
+      { id: 'c_puz_hp_open', label: '抚平折痕，旋转拼合合影', openPuzzleId: 'puz_harb_photo', endConversation: true },
+      { id: 'c_puz_hp_leave', label: '先放回桌上', endConversation: true },
+    ],
+  },
+  dlg_puz_harb_radio: {
+    id: 'dlg_puz_harb_radio',
+    speaker: '加密电报机',
+    text: '驾驶室角落的旧电报机仍在断续接收信号，舱壁便条写明：“午夜竞选密电频点一零四，节拍三三转”。',
+    choices: [
+      { id: 'c_puz_hr_open', label: '微调频点与节拍，截获密电', openPuzzleId: 'puz_harb_radio', endConversation: true },
+      { id: 'c_puz_hr_leave', label: '暂不调谐', endConversation: true },
     ],
   },
 };

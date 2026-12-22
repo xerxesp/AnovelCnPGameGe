@@ -4906,9 +4906,10 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
 
       {/* Compact Top-Left Nautical Brass Compass & Time Strip (hidden during tactical combat) */}
       {!combatState && (
-      <div className="absolute top-3.5 left-3.5 z-20 flex flex-col items-start gap-1.5 max-w-[calc(100%-28px)]">
+      <div className="absolute top-3.5 left-3.5 z-20 flex flex-col items-start gap-1.5 max-w-[calc(100%-28px)] md:max-w-[calc(100%-296px)]">
         {/* Row 1: Translucent Obsidian Glass District & Chronometer Plaque */}
         <div className="relative crpg-hud-plate px-2.5 h-9 text-[#efe5d0] flex items-center gap-2.5">
+          <span aria-hidden="true" className="crpg-brass-rim-sheen crpg-brass-rim-sheen-delayed" />
           <span aria-hidden="true" className="pointer-events-none absolute -top-px -left-px w-[5px] h-[5px] border-t border-l border-[#d8b770]/75" />
           <span aria-hidden="true" className="pointer-events-none absolute -top-px -right-px w-[5px] h-[5px] border-t border-r border-[#d8b770]/75" />
           <span aria-hidden="true" className="pointer-events-none absolute -bottom-px -left-px w-[5px] h-[5px] border-b border-l border-[#d8b770]/75" />
@@ -5042,7 +5043,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
 
       {/* Elevated Hover / Proximity Tooltip (Sits cleanly above Bottom-Center Floating Console, hidden in combat) */}
       {!combatState && (hoveredTarget || nearbyPrompt) && (
-        <div className="absolute bottom-[82px] left-1/2 -translate-x-1/2 z-20 crpg-hud-plate px-3.5 py-2 text-xs text-[#efe7d8] max-w-md animate-fade-slide">
+        <div className="pointer-events-none absolute bottom-[92px] left-1/2 -translate-x-1/2 z-20 crpg-hud-plate px-3.5 py-2 text-xs text-[#efe7d8] max-w-md animate-fade-slide">
           {hoveredTarget ? (
             <>
               <div className="font-bold text-[#f5efe2] flex items-center justify-between gap-2">

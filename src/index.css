@@ -432,32 +432,127 @@ body,
   cursor: not-allowed;
 }
 
-/* Nautical Brass Horological Instrument Console over Translucent Obsidian Glass */
+/* Nautical Brass Horological Instrument Console — Deep-Frosted Obsidian Glass & 3-Tier Shadows */
 .crpg-hud-plate {
-  position: relative;
-  background-color: rgba(11, 12, 14, 0.72);
+  background-color: rgba(10, 11, 14, 0.80);
   background-image:
-    linear-gradient(180deg, rgba(255, 246, 224, 0.055) 0%, rgba(16, 15, 13, 0.14) 38%, rgba(6, 7, 9, 0.42) 100%);
-  backdrop-filter: blur(14px) saturate(1.18);
-  -webkit-backdrop-filter: blur(14px) saturate(1.18);
-  border: 1px solid rgba(196, 162, 92, 0.36);
+    radial-gradient(ellipse 88% 120% at 50% -18%, rgba(246, 228, 186, 0.085) 0%, transparent 56%),
+    linear-gradient(180deg, rgba(255, 246, 224, 0.065) 0%, rgba(15, 14, 13, 0.18) 42%, rgba(5, 6, 8, 0.56) 100%);
+  backdrop-filter: blur(22px) saturate(1.28);
+  -webkit-backdrop-filter: blur(22px) saturate(1.28);
+  border: 1px solid rgba(208, 174, 102, 0.52);
   box-shadow:
-    inset 0 1px 0 rgba(248, 236, 204, 0.13),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.48),
-    inset 0 0 0 1px rgba(8, 9, 11, 0.55),
-    0 14px 36px rgba(0, 0, 0, 0.52),
-    0 2px 8px rgba(0, 0, 0, 0.38);
+    0 0 0 1px rgba(4, 5, 7, 0.9),
+    inset 0 0 0 1px rgba(6, 7, 9, 0.82),
+    inset 0 0 0 2px rgba(236, 206, 138, 0.14),
+    inset 0 1px 0 rgba(252, 240, 208, 0.2),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.62),
+    0 4px 10px rgba(0, 0, 0, 0.66),
+    0 16px 34px -4px rgba(0, 0, 0, 0.62),
+    0 28px 64px -6px rgba(0, 0, 0, 0.56);
 }
 
 .crpg-hud-glass-bar {
-  background-color: rgba(11, 12, 14, 0.66);
-  background-image: linear-gradient(180deg, rgba(255, 246, 224, 0.045) 0%, rgba(6, 7, 9, 0.28) 100%);
-  backdrop-filter: blur(12px) saturate(1.12);
-  -webkit-backdrop-filter: blur(12px) saturate(1.12);
-  border: 1px solid rgba(196, 162, 92, 0.28);
+  background-color: rgba(10, 11, 14, 0.74);
+  background-image:
+    linear-gradient(180deg, rgba(255, 246, 224, 0.055) 0%, rgba(6, 7, 9, 0.36) 100%);
+  backdrop-filter: blur(16px) saturate(1.22);
+  -webkit-backdrop-filter: blur(16px) saturate(1.22);
+  border: 1px solid rgba(204, 170, 98, 0.42);
   box-shadow:
-    inset 0 1px 0 rgba(248, 236, 204, 0.1),
-    0 8px 22px rgba(0, 0, 0, 0.42);
+    0 0 0 1px rgba(4, 5, 7, 0.78),
+    inset 0 0 0 1px rgba(6, 7, 9, 0.68),
+    inset 0 1px 0 rgba(250, 238, 204, 0.15),
+    0 3px 8px rgba(0, 0, 0, 0.52),
+    0 10px 26px -4px rgba(0, 0, 0, 0.46);
+}
+
+/* Soft periodic specular sheen clipped strictly to the 1px brass border rim */
+@keyframes crpgBrassRimSheen {
+  0%, 10% {
+    transform: translate3d(-115%, 0, 0);
+    opacity: 0;
+  }
+  16% {
+    opacity: 0.95;
+  }
+  34% {
+    transform: translate3d(115%, 0, 0);
+    opacity: 0.95;
+  }
+  38%, 100% {
+    transform: translate3d(115%, 0, 0);
+    opacity: 0;
+  }
+}
+
+.crpg-brass-rim-sheen {
+  position: absolute;
+  inset: -1px;
+  padding: 1.5px;
+  pointer-events: none;
+  overflow: hidden;
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  z-index: 4;
+}
+
+.crpg-brass-rim-sheen::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    108deg,
+    transparent 36%,
+    rgba(255, 238, 190, 0.16) 44%,
+    rgba(255, 248, 224, 0.72) 50%,
+    rgba(232, 188, 102, 0.24) 56%,
+    transparent 64%
+  );
+  transform: translate3d(-115%, 0, 0);
+  will-change: transform, opacity;
+  animation: crpgBrassRimSheen 10.5s cubic-bezier(0.28, 0.08, 0.24, 1) infinite;
+}
+
+.crpg-brass-rim-sheen-delayed::before {
+  animation-delay: 3.4s;
+}
+
+/* Precision meshing dual chronometer gears (compositor-only rotation, exact 12:8 ratio) */
+@keyframes crpgGearSpinCW {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes crpgGearSpinCCW {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+.crpg-gear-cw {
+  transform-box: view-box;
+  will-change: transform;
+  animation: crpgGearSpinCW 39s linear infinite;
+}
+
+.crpg-gear-ccw {
+  transform-box: view-box;
+  will-change: transform;
+  animation: crpgGearSpinCCW 26s linear infinite;
 }
 
 .crpg-dock-btn {
@@ -519,6 +614,16 @@ body,
   .crpg-hud-lacquer-key,
   .crpg-tracker-panel {
     transition: none;
+  }
+  .crpg-gear-cw,
+  .crpg-gear-ccw,
+  .crpg-brass-rim-sheen::before {
+    animation: none;
+    opacity: 0;
+  }
+  .crpg-gear-cw,
+  .crpg-gear-ccw {
+    opacity: 1;
   }
 }
 

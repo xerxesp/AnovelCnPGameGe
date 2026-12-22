@@ -9,7 +9,6 @@
  */
 
 import type { TimePhaseId } from './clockSchedule';
-import type { FactionStandingRecord, WorldFactionId } from './rpgSystems';
 
 export type NpcAttitudeLevel = 'allied' | 'neutral' | 'guarded' | 'hostile';
 
@@ -35,7 +34,6 @@ export interface WorldEchoBullet {
 export interface WorldReactivityContext {
   verifiedTargetIds: Set<string>;
   consistentLinkCount: number;
-  factions: FactionStandingRecord;
   attemptedRedChecks: Set<string>;
   failedRedChecks: Set<string>;
   worldScars: string[];
@@ -50,7 +48,7 @@ export function evaluateNpcAttitude(
   entityId: string,
   ctx: WorldReactivityContext
 ): NpcAttitudeResult {
-  const { verifiedTargetIds, consistentLinkCount, factions, failedRedChecks } = ctx;
+  const { verifiedTargetIds, consistentLinkCount, failedRedChecks } = ctx;
 
   // 1. Neighbor (Yard)
   if (entityId === 'ent_yard_neighbor') {
@@ -62,16 +60,6 @@ export function evaluateNpcAttitude(
         reason: '你在案卷 01 中将脚踏车破坏归罪于他',
         echoQuote: '“听说你到处把破车的事往我头上按？离我的门廊远点！”',
         checkDiffMod: 1,
-      };
-    }
-    if (factions.alley_network >= 20) {
-      return {
-        level: 'allied',
-        label: '松口',
-        color: '#5a9a86',
-        reason: '你在暗巷圈层颇有声望，他不敢轻慢',
-        echoQuote: '“北巷最近风声紧，看在街面上的交情，你想问什么快说吧。”',
-        checkDiffMod: -1,
       };
     }
     return {
@@ -95,16 +83,6 @@ export function evaluateNpcAttitude(
           : '红检定冲突导致他把你记入司法黑名单',
         echoQuote: '“你已经把矛头指向司法系统了。你的每一句话，都会成为呈堂证供。”',
         checkDiffMod: 2,
-      };
-    }
-    if (factions.city_hall >= 10) {
-      return {
-        level: 'allied',
-        label: '赏识',
-        color: '#5a9a86',
-        reason: '你在市政厅与司法体系保有体面声望',
-        echoQuote: '“看来你和那群喧哗的乌合之众不一样，尚懂程序与分寸。”',
-        checkDiffMod: -1,
       };
     }
     if (verifiedTargetIds.has('t1_strike')) {
@@ -159,12 +137,12 @@ export function evaluateNpcAttitude(
 
   // 4. 37-year-old Astrologer (Cellar)
   if (entityId === 'ent_cel_astro') {
-    if (verifiedTargetIds.has('t0_crow') || factions.fogbell_order >= 25) {
+    if (verifiedTargetIds.has('t0_crow')) {
       return {
         level: 'allied',
         label: '狂热信任',
         color: '#5a9a86',
-        reason: '你接纳了黑鸦异象或深得雾钟旧会信赖',
+        reason: '你接纳了黑鸦异象的警示',
         echoQuote: '“星盘果然没有骗我！你才是唯一能听懂凶兆的人。”',
         checkDiffMod: -1,
       };
@@ -227,7 +205,7 @@ export function evaluateNpcAttitude(
         checkDiffMod: 1,
       };
     }
-    if (consistentLinkCount >= 2 && factions.fogbell_order >= 20) {
+    if (consistentLinkCount >= 2) {
       return {
         level: 'allied',
         label: '默契相托',
@@ -248,16 +226,6 @@ export function evaluateNpcAttitude(
 
   // 7. Cargo Ship Captain (Harbor)
   if (entityId === 'ent_harbor_captain') {
-    if (factions.port_union >= 15 || factions.alley_network >= 20) {
-      return {
-        level: 'allied',
-        label: '信赖老友',
-        color: '#5a9a86',
-        reason: '港务工会或暗巷走私网的声望令他敞开心扉',
-        echoQuote: '“码头上下都在传你的名字。上船吧，货舱里的账本和密件随你翻。”',
-        checkDiffMod: -2,
-      };
-    }
     if (consistentLinkCount >= 2) {
       return {
         level: 'allied',
@@ -268,21 +236,11 @@ export function evaluateNpcAttitude(
         checkDiffMod: -1,
       };
     }
-    if (factions.city_hall >= 15) {
-      return {
-        level: 'guarded',
-        label: '戒备',
-        color: '#d4a359',
-        reason: '你与市政厅走得太近，令走私船长不得不提防',
-        echoQuote: '“听说你跟市政厅和司法部很谈得来？离我的汽水箱远点。”',
-        checkDiffMod: 1,
-      };
-    }
     return {
       level: 'neutral',
       label: '观望',
       color: '#9aa6b2',
-      reason: '昔日无名者旧部，正评估你是否值得托付',
+      reason: '昔日旧识，正评估你是否值得托付',
       checkDiffMod: 0,
     };
   }
@@ -323,7 +281,7 @@ export function evaluateNpcAttitude(
  */
 export function buildWorldEchoes(ctx: WorldReactivityContext): WorldEchoBullet[] {
   const echoes: WorldEchoBullet[] = [];
-  const { verifiedTargetIds, consistentLinkCount, factions, worldScars } = ctx;
+  const { verifiedTargetIds, consistentLinkCount, worldScars } = ctx;
 
   if (consistentLinkCount >= 1) {
     echoes.push({
@@ -343,9 +301,9 @@ export function buildWorldEchoes(ctx: WorldReactivityContext): WorldEchoBullet[]
   if (verifiedTargetIds.has('t1_strike')) {
     echoes.push({
       id: 'echo_strike',
-      title: '港务工潮蓄势 · 市政警网收紧',
+      title: '港务工潮蓄势 · 警觉升温',
       sourceLabel: '案卷 02 · 工潮罢工',
-      effectText: '港务工会好感飙升（码头暗道更易打通），但候补法官对你的警觉度上升（检定难度 +1）。',
+      effectText: '码头工人蓄势待发，但候补法官对你的警觉度上升（检定难度 +1）。',
       tone: 'amber',
     });
   } else if (verifiedTargetIds.has('t1_academic')) {
@@ -353,7 +311,7 @@ export function buildWorldEchoes(ctx: WorldReactivityContext): WorldEchoBullet[]
       id: 'echo_academic',
       title: '象牙塔议程 · 学者放松警惕',
       sourceLabel: '案卷 02 · 学术思辨',
-      effectText: '哲学博士转为亲近态度（检定难度 -1），市政厅对无名者的戒备略有缓和。',
+      effectText: '哲学博士转为亲近态度（检定难度 -1）。',
       tone: 'verdigris',
     });
   } else if (verifiedTargetIds.has('t1_street')) {
@@ -361,7 +319,7 @@ export function buildWorldEchoes(ctx: WorldReactivityContext): WorldEchoBullet[]
       id: 'echo_street',
       title: '公屏舆论发酵 · 街头耳目倍增',
       sourceLabel: '案卷 02 · 街头动员',
-      effectText: '13岁主播主动配合披露后台私信，雾钟旧会声望上涨，但地库暴露速度加快。',
+      effectText: '13岁主播主动配合披露后台私信，但地库暴露速度加快。',
       tone: 'amber',
     });
   }
@@ -371,7 +329,7 @@ export function buildWorldEchoes(ctx: WorldReactivityContext): WorldEchoBullet[]
       id: 'echo_judge_exposed',
       title: '司法暗桩曝光 · 体制反扑',
       sourceLabel: '案卷 03 · 锁定候补法官',
-      effectText: '候补法官转为敌视（交涉难度 +2），但雾钟旧会与货船船长对你敞开更多密件线索。',
+      effectText: '候补法官转为敌视（交涉难度 +2）。',
       tone: 'crimson',
     });
   }
@@ -382,26 +340,6 @@ export function buildWorldEchoes(ctx: WorldReactivityContext): WorldEchoBullet[]
       title: '挚友彻底摊牌 · 信任冰封',
       sourceLabel: '案卷 03 · 锁定好友',
       effectText: '好友在雾海货船甲板进入决裂戒备状态，开启专属终局质询线。',
-      tone: 'crimson',
-    });
-  }
-
-  if (factions.port_union >= 15) {
-    echoes.push({
-      id: 'echo_union_pass',
-      title: '港务工会通行默契',
-      sourceLabel: `港务工会声望 +${factions.port_union}`,
-      effectText: '可凭工会人脉直接绕开公园下水道机关直抵雾海码头，且货船船长检定难度 -2。',
-      tone: 'verdigris',
-    });
-  }
-
-  if (factions.city_hall <= -25) {
-    echoes.push({
-      id: 'echo_wanted',
-      title: '市政厅重点布控名单',
-      sourceLabel: `市政厅声望 ${factions.city_hall}`,
-      effectText: '警务巡逻在公园与暗渠加紧盘查，但暗巷与旧会成员视你为不可妥协的孤胆调查员。',
       tone: 'crimson',
     });
   }
@@ -417,17 +355,4 @@ export function buildWorldEchoes(ctx: WorldReactivityContext): WorldEchoBullet[]
   });
 
   return echoes;
-}
-
-export function getFactionName(id: WorldFactionId): string {
-  switch (id) {
-    case 'city_hall':
-      return '市政厅';
-    case 'port_union':
-      return '港务工会';
-    case 'alley_network':
-      return '暗巷线人';
-    case 'fogbell_order':
-      return '雾钟旧会';
-  }
 }

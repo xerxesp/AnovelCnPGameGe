@@ -69,7 +69,7 @@ export const Act1TutorialTracker: React.FC<Act1TutorialTrackerProps> = ({
 
   if (collapsed) {
     return (
-      <div className="pointer-events-auto absolute left-3.5 top-[104px] z-20 hidden sm:flex items-center gap-1">
+      <div className="pointer-events-auto absolute left-3.5 top-[132px] xl:top-[96px] z-20 hidden sm:flex items-center gap-1">
         <button
           type="button"
           onClick={onToggleCollapse}
@@ -90,7 +90,7 @@ export const Act1TutorialTracker: React.FC<Act1TutorialTrackerProps> = ({
   return (
     <aside
       aria-label="第一幕引导"
-      className="crpg-hud-plate pointer-events-auto absolute left-3.5 top-[104px] z-20 hidden w-[236px] text-[#ece4d4] sm:block animate-fade-slide"
+      className="crpg-hud-plate pointer-events-auto absolute left-3.5 top-[132px] xl:top-[96px] z-20 hidden w-[236px] max-h-[calc(100vh-232px)] xl:max-h-[calc(100vh-196px)] overflow-y-auto text-[#ece4d4] sm:block animate-fade-slide"
     >
       {/* Header */}
       <div className="flex items-center justify-between gap-2 border-b border-[#c59b45]/20 bg-[#120f0c]/80 px-2.5 py-1.5">
@@ -238,7 +238,7 @@ export const ContextTutorialHintBanner: React.FC<ContextTutorialHintBannerProps>
     contextKey === 'combat'
       ? 'fixed left-3.5 top-1/2 -translate-y-1/2 z-[46] w-[256px] max-w-[calc(100vw-28px)]'
       : contextKey === 'truth'
-      ? 'fixed bottom-16 left-1/2 -translate-x-1/2 z-[46] w-[min(600px,calc(100vw-32px))]'
+      ? 'fixed bottom-[88px] left-1/2 -translate-x-1/2 z-[46] w-[min(600px,calc(100vw-32px))]'
       : 'fixed bottom-6 left-1/2 -translate-x-1/2 z-[46] w-[min(560px,calc(100vw-32px))]';
 
   return (
@@ -552,7 +552,7 @@ export const TutorialGuideModal: React.FC<TutorialGuideModalProps> = ({
                     </div>
                     <p className="mt-1 text-xs text-[#3b3226]">
                       填满 2 条证据后系统会<strong>自动核验</strong>！逻辑成立即盖章锁定并弹出结案判词，
-                      同时发放特质潜能点与阵营回响。
+                      同时发放金币奖励并触发对应人物态度的变化。
                     </p>
                   </div>
                 </div>

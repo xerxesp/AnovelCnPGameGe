@@ -247,6 +247,9 @@ function buildYardDistrict(): DistrictGridBlueprint {
     ent_yard_friend_phone: { x: 9, y: 16 },
     ent_yard_dossier: { x: 13, y: 6 },
     ent_yard_clue_merchant: { x: 15, y: 8 },
+    ent_puz_yard_lock: { x: 18, y: 11 },
+    ent_puz_yard_wax: { x: 11, y: 14 },
+    ent_puz_yard_phone: { x: 6, y: 15 },
     ent_portal_to_cellar: { x: 19, y: 18 },
   };
 
@@ -347,6 +350,10 @@ function buildCellarDistrict(): DistrictGridBlueprint {
     ent_cel_phd: { x: 16, y: 16 },
     ent_cel_friend: { x: 10, y: 16 },
     ent_cel_tv: { x: 12, y: 5 },
+    ent_puz_cel_tape: { x: 15, y: 10 },
+    ent_puz_cel_cabinet: { x: 6, y: 8 },
+    ent_puz_cel_receipt: { x: 14, y: 17 },
+    ent_puz_cel_astrolabe: { x: 8, y: 15 },
     ent_portal_cellar_to_yard: { x: 4, y: 8 },
     ent_portal_cellar_to_park: { x: 19, y: 14 },
   };
@@ -455,6 +462,9 @@ function buildParkDistrict(): DistrictGridBlueprint {
     ent_park_press: { x: 7, y: 8 },
     ent_park_blogger: { x: 8, y: 16 },
     ent_park_sewer: { x: 18, y: 12 },
+    ent_puz_park_statue: { x: 13, y: 13 },
+    ent_puz_park_cipher: { x: 10, y: 8 },
+    ent_puz_park_watch: { x: 15, y: 13 },
     ent_portal_park_to_cellar: { x: 4, y: 10 },
     ent_portal_park_to_harbor: { x: 19, y: 17 },
   };
@@ -554,6 +564,9 @@ function buildHarborDistrict(): DistrictGridBlueprint {
     ent_harbor_ledger: { x: 11, y: 14 },
     ent_harbor_secret_doc: { x: 18, y: 10 },
     ent_harbor_radio: { x: 15, y: 9 },
+    ent_puz_harb_crate: { x: 17, y: 13 },
+    ent_puz_harb_photo: { x: 10, y: 12 },
+    ent_puz_harb_radio: { x: 16, y: 11 },
     ent_portal_harbor_to_park: { x: 5, y: 10 },
   };
 

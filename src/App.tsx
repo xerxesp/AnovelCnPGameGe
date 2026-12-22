@@ -23,12 +23,10 @@ import {
   DOSSIERS,
   DOSSIER_MAP,
   MAP_ORDER,
-  TRAITS,
   type DialogueChoice,
   type DialogueNode,
   type MapEntityDef,
   type MapId,
-  type TraitId,
 } from './data/crpgWorld';
 import {
   AcquisitionAlertBanner,
@@ -111,27 +109,20 @@ import {
 import {
   GEAR_MAP,
   INITIAL_EQUIPPED_GEAR,
-  INITIAL_FACTION_STANDINGS,
   INITIAL_OWNED_GEAR_IDS,
-  THOUGHT_MAP,
-  TRUTH_TARGET_FACTION_SHIFTS,
-  clampReputation,
-  computeEffectiveTraits,
+  computeActiveGearTags,
   deleteSaveSlot,
   getLatestSaveSnapshot,
   readAllSaveSlots,
   writeSaveSlot,
   type EquippedGearMap,
-  type FactionStandingRecord,
   type GearSlotId,
   type SaveSlotId,
   type SavedCrpgSnapshot,
-  type WorldFactionId,
 } from './engine/rpgSystems';
 import {
   buildWorldEchoes,
   evaluateNpcAttitude,
-  getFactionName,
   type NpcAttitudeResult,
   type WorldReactivityContext,
 } from './engine/worldEchoEngine';
@@ -148,6 +139,8 @@ import {
   type GambleHistoryEntry,
   type InvestmentLogEntry,
 } from './components/ClueMerchantModal';
+import { CluePuzzleModal } from './components/CluePuzzleModal';
+import { CLUE_PUZZLE_MAP, PUZZLE_BY_ENTITY_ID } from './data/cluePuzzles';
 import {
   BondPrivilegesModal,
   type BondPrivilegeTab,
@@ -224,6 +217,7 @@ type ActiveWindow =
   | 'clue-shop'
   | 'saves'
   | 'sewer-puzzle'
+  | 'clue-puzzle'
   | 'config-studio'
   | 'audio-settings'
   | 'bond-privileges';
@@ -355,21 +349,10 @@ export default function App() {
   const [day, setDay] = useState(1);
   const [minutes, setMinutes] = useState(1140);
   const [coins, setCoins] = useState(8);
-  const [traits, setTraits] = useState<Record<TraitId, number>>({
-    order: 2,
-    doubt: 2,
-    economy: 2,
-    innovation: 2,
-  });
-  const [traitPoints, setTraitPoints] = useState(1);
   const [items, setItems] = useState<string[]>(['雾钟档案簿']);
   const [ownedGearIds, setOwnedGearIds] = useState<string[]>(() => [...INITIAL_OWNED_GEAR_IDS]);
   const [equippedGear, setEquippedGear] = useState<EquippedGearMap>(() => ({
     ...INITIAL_EQUIPPED_GEAR,
-  }));
-  const [activeThoughts, setActiveThoughts] = useState<string[]>(['th_rain_wolf']);
-  const [factions, setFactions] = useState<FactionStandingRecord>(() => ({
-    ...INITIAL_FACTION_STANDINGS,
   }));
 
   // Clues, Dossiers & Truth Canvas state
@@ -406,6 +389,9 @@ export default function App() {
   // Overlays, save slots, audio & notifications
   const [activeWindow, setActiveWindow] = useState<ActiveWindow>(null);
   const [inspectDossierId, setInspectDossierId] = useState<string | null>(null);
+  const [solvedPuzzleIds, setSolvedPuzzleIds] = useState<Set<string>>(() => new Set());
+  const [activePuzzleId, setActivePuzzleId] = useState<string | null>(null);
+  const pendingHarborUnlockRef = useRef(false);
   const [noticeText, setNoticeText] = useState('');
   const [acquisitionAlerts, setAcquisitionAlerts] = useState<AcquisitionAlertItem[]>([]);
   const [sealedEnding, setSealedEnding] = useState<SynthesizedEnding | null>(null);
@@ -534,9 +520,9 @@ export default function App() {
     return ids;
   }, [truthDrafts, relationDrafts]);
 
-  const traitSummary = useMemo(
-    () => computeEffectiveTraits(traits, equippedGear, activeThoughts),
-    [traits, equippedGear, activeThoughts]
+  const activeGearTags = useMemo(
+    () => computeActiveGearTags(equippedGear),
+    [equippedGear]
   );
 
   const latestSave = useMemo<SavedCrpgSnapshot | null>(() => {
@@ -713,16 +699,6 @@ export default function App() {
     showNotice('已恢复默认音频混音设置（80% / 80% / 80%）');
   }, [minutes, started, showNotice]);
 
-  const applyFactionShifts = useCallback((shifts: Partial<FactionStandingRecord>) => {
-    setFactions((prev) => {
-      const next = { ...prev };
-      (Object.entries(shifts) as [WorldFactionId, number][]).forEach(([fid, delta]) => {
-        next[fid] = clampReputation(next[fid] + delta);
-      });
-      return next;
-    });
-  }, []);
-
   const timePhase = useMemo(() => getTimePhase(minutes).id, [minutes]);
 
   const verifiedTargetIds = useMemo(
@@ -744,7 +720,6 @@ export default function App() {
     () => ({
       verifiedTargetIds,
       consistentLinkCount,
-      factions,
       attemptedRedChecks,
       failedRedChecks,
       worldScars,
@@ -753,7 +728,6 @@ export default function App() {
     [
       verifiedTargetIds,
       consistentLinkCount,
-      factions,
       attemptedRedChecks,
       failedRedChecks,
       worldScars,
@@ -935,15 +909,14 @@ export default function App() {
       if (quest) {
         playStampVerify();
         setCoins((c) => c + quest.rewardCoins);
-        setTraitPoints((p) => p + 1);
         if (quest.rewardClueId !== undefined) {
           grantClues([quest.rewardClueId], true);
         }
-        showNotice(`分歧任务完成：《${quest.title}》（+${quest.rewardCoins} 金币，+1 特质点）`);
+        showNotice(`分歧任务完成：《${quest.title}》（+${quest.rewardCoins} 金币）`);
         appendChronicle({
           kind: 'branch',
           text: `分歧后续任务完成：《${quest.title}》`,
-          detail: `获得 +${quest.rewardCoins} 金币与 +1 角色特质点。你锁定的真相分歧正在改写雾钟镇的调查走向。`,
+          detail: `获得 +${quest.rewardCoins} 金币。你锁定的真相分歧正在改写雾钟镇的调查走向。`,
         });
       }
     },
@@ -1047,13 +1020,9 @@ export default function App() {
       day,
       minutes,
       coins,
-      traits,
-      traitPoints,
       items,
       ownedGearIds,
       equippedGear,
-      activeThoughts,
-      factions,
       collectedClues: [...collectedClues],
       collectedDossiers: [...collectedDossiers],
       extractedPassages: [...extractedPassages],
@@ -1073,6 +1042,7 @@ export default function App() {
       failedRedChecks: [...failedRedChecks],
       worldScars,
       resolvedPoliceIds: [...resolvedPoliceIds],
+      solvedPuzzleIds: [...solvedPuzzleIds],
     }),
     [
       currentMap,
@@ -1081,13 +1051,9 @@ export default function App() {
       day,
       minutes,
       coins,
-      traits,
-      traitPoints,
       items,
       ownedGearIds,
       equippedGear,
-      activeThoughts,
-      factions,
       collectedClues,
       collectedDossiers,
       extractedPassages,
@@ -1107,6 +1073,7 @@ export default function App() {
       failedRedChecks,
       worldScars,
       resolvedPoliceIds,
+      solvedPuzzleIds,
     ]
   );
 
@@ -1180,13 +1147,9 @@ export default function App() {
       setDay(snap.day ?? 1);
       setMinutes(snap.minutes ?? 1140);
       setCoins(snap.coins ?? 8);
-      setTraits(snap.traits || { order: 2, doubt: 2, economy: 2, innovation: 2 });
-      setTraitPoints(snap.traitPoints ?? 0);
       setItems(snap.items || ['雾钟档案簿']);
       setOwnedGearIds(snap.ownedGearIds || [...INITIAL_OWNED_GEAR_IDS]);
       setEquippedGear(snap.equippedGear || { ...INITIAL_EQUIPPED_GEAR });
-      setActiveThoughts(snap.activeThoughts || ['th_rain_wolf']);
-      setFactions(snap.factions || { ...INITIAL_FACTION_STANDINGS });
       setCollectedClues(new Set(snap.collectedClues || []));
       setCollectedDossiers(new Set(snap.collectedDossiers || []));
       setExtractedPassages(new Set(snap.extractedPassages || []));
@@ -1205,6 +1168,9 @@ export default function App() {
       setFailedRedChecks(new Set(snap.failedRedChecks || []));
       setWorldScars(snap.worldScars || []);
       setResolvedPoliceIds(new Set(snap.resolvedPoliceIds || []));
+      setSolvedPuzzleIds(new Set(snap.solvedPuzzleIds || []));
+      setActivePuzzleId(null);
+      pendingHarborUnlockRef.current = false;
       setCombatState(null);
       setChronicle(snap.chronicle || []);
       setActiveDialogueId(null);
@@ -1230,18 +1196,17 @@ export default function App() {
     setDay(1);
     setMinutes(1140);
     setCoins(8);
-    setTraits({ order: 2, doubt: 2, economy: 2, innovation: 2 });
-    setTraitPoints(1);
     setItems(['雾钟档案簿']);
     setOwnedGearIds([...INITIAL_OWNED_GEAR_IDS]);
     setEquippedGear({ ...INITIAL_EQUIPPED_GEAR });
-    setActiveThoughts(['th_rain_wolf']);
-    setFactions({ ...INITIAL_FACTION_STANDINGS });
     setCollectedClues(new Set());
     setCollectedDossiers(new Set());
     setExtractedPassages(new Set());
     setUnlockedTruths(new Set());
     setResolvedPoliceIds(new Set());
+    setSolvedPuzzleIds(new Set());
+    setActivePuzzleId(null);
+    pendingHarborUnlockRef.current = false;
     setCombatState(null);
     setTruthDrafts(createInitialTruthDrafts());
     setRelationDrafts(createInitialRelationDrafts());
@@ -1315,17 +1280,6 @@ export default function App() {
         });
       }
 
-      if (node.factionShifts) {
-        applyFactionShifts(node.factionShifts);
-        const shiftText = (Object.entries(node.factionShifts) as [WorldFactionId, number][])
-          .map(([fid, d]) => `${getFactionName(fid)} ${d > 0 ? `+${d}` : d}`)
-          .join(' · ');
-        additions.push({
-          kind: 'reward',
-          text: `阵营局势变动：${shiftText}`,
-        });
-      }
-
       if (node.scarNote) {
         setWorldScars((prev) => (prev.includes(node.scarNote!) ? prev : [...prev, node.scarNote!]));
         additions.push({
@@ -1361,7 +1315,6 @@ export default function App() {
     [
       advanceTime,
       worldReactivityCtx,
-      applyFactionShifts,
       appendChronicle,
       unlockTruth,
       grantClues,
@@ -1374,7 +1327,10 @@ export default function App() {
   const handleInteractEntity = useCallback(
     (entity: MapEntityDef) => {
       playClick(540);
-      setInteractedEntities((prev) => new Set(prev).add(entity.id));
+      const linkedPuzzle = PUZZLE_BY_ENTITY_ID[entity.id];
+      if (!linkedPuzzle || solvedPuzzleIds.has(linkedPuzzle.id)) {
+        setInteractedEntities((prev) => new Set(prev).add(entity.id));
+      }
 
       if (entity.kind === 'portal' && entity.targetMap) {
         travelToMap(entity.targetMap);
@@ -1405,7 +1361,7 @@ export default function App() {
         enterDialogueNode(entity.dialogueId, entity.kind === 'npc' ? entity.id : undefined);
       }
     },
-    [travelToMap, collectedDossiers, showNotice, appendChronicle, enterDialogueNode]
+    [travelToMap, collectedDossiers, showNotice, appendChronicle, enterDialogueNode, solvedPuzzleIds]
   );
 
   // Selecting a branching choice in the contextual CRPG Dialogue Drawer (Phase 3: Red/White Checks + Multi-Solutions)
@@ -1441,9 +1397,6 @@ export default function App() {
       if (choice.grantCoins) {
         setCoins((c) => c + choice.grantCoins!);
       }
-      if (choice.factionShifts) {
-        applyFactionShifts(choice.factionShifts);
-      }
       if (choice.unlockMap) {
         const mId = choice.unlockMap;
         setUnlockedMaps((prev) => new Set(prev).add(mId));
@@ -1463,11 +1416,9 @@ export default function App() {
         playDiceRoll();
         const d1 = 1 + Math.floor(Math.random() * 6);
         const d2 = 1 + Math.floor(Math.random() * 6);
-        const bonus = traitSummary.effective[choice.check.trait];
-        const diff = effectiveDifficulty ?? choice.check.difficulty;
-        const total = d1 + d2 + bonus;
+        const diff = effectiveDifficulty ?? Math.max(4, Math.min(11, choice.check.difficulty - 2));
+        const total = d1 + d2;
         const passed = total >= diff;
-        const tDef = TRAITS[choice.check.trait];
         const kindLabel = choice.check.kind === 'red' ? '红检定' : '白检定';
         const skillTag = choice.check.skillName ? ` · ${choice.check.skillName}` : '';
 
@@ -1487,7 +1438,7 @@ export default function App() {
               return next;
             });
           } else {
-            setFailedWhiteChecks((prev) => ({ ...prev, [choice.id]: bonus }));
+            setFailedWhiteChecks((prev) => ({ ...prev, [choice.id]: 1 }));
           }
         }
 
@@ -1499,12 +1450,12 @@ export default function App() {
 
         appendChronicle({
           kind: 'roll',
-          text: `${kindLabel}${skillTag} 2d6 [${d1}+${d2}] + ${tDef.name} ${bonus} = ${total} / 难度 ${diff}`,
+          text: `${kindLabel}${skillTag} 2d6 [${d1}+${d2}] = ${total} / 难度 ${diff}`,
           detail: passed
             ? '检定成功'
             : choice.check.kind === 'red'
             ? '红检定失败（不可逆）'
-            : '白检定暂锁',
+            : '白检定失败（可重试）',
         });
 
         enterDialogueNode(passed ? choice.check.successNodeId : choice.check.failNodeId);
@@ -1516,6 +1467,15 @@ export default function App() {
         setActiveEntityId(null);
         setChronicleOpen(false);
         setActiveWindow('canvas');
+        return;
+      }
+
+      if (choice.openPuzzleId && CLUE_PUZZLE_MAP[choice.openPuzzleId]) {
+        setActiveDialogueId(null);
+        setActiveEntityId(null);
+        setChronicleOpen(false);
+        setActivePuzzleId(choice.openPuzzleId);
+        setActiveWindow('clue-puzzle');
         return;
       }
 
@@ -1548,8 +1508,6 @@ export default function App() {
     },
     [
       coins,
-      traitSummary.effective,
-      applyFactionShifts,
       grantClues,
       unlockTruth,
       completeBranchQuestKey,
@@ -1662,17 +1620,7 @@ export default function App() {
         setRewardedTruths((prev) => new Set(prev).add(truthId));
         const coinReward = nodeDef.kind === 'extended' ? 4 : nodeDef.kind === 'sub' ? 2 : 3;
         setCoins((c) => c + coinReward);
-        if (nodeDef.kind === 'core' || nodeDef.kind === 'extended') {
-          setTraitPoints((p) => p + 1);
-          rewardText = `奖励：+${coinReward} 金币 · +1 特质点`;
-        } else {
-          rewardText = `奖励：+${coinReward} 金币`;
-        }
-      }
-
-      const shifts = TRUTH_TARGET_FACTION_SHIFTS[target.id];
-      if (shifts) {
-        applyFactionShifts(shifts);
+        rewardText = `奖励：+${coinReward} 金币`;
       }
 
       const branchQuest = BRANCH_QUESTS.find((q) => q.triggerTargetId === target.id);
@@ -1704,7 +1652,7 @@ export default function App() {
         });
       }
     },
-    [rewardedTruths, applyFactionShifts, pushAcquisitionAlert, appendChronicle]
+    [rewardedTruths, pushAcquisitionAlert, appendChronicle]
   );
 
   const commitDraftWithAutoVerify = useCallback(
@@ -2321,7 +2269,7 @@ export default function App() {
             }
             if (prev.actionMode === 'offer_drink') {
               playBrewFizz();
-              return applyOfferDrink(prev, traitSummary.effective);
+              return applyOfferDrink(prev);
             }
             if (prev.actionMode === 'distraction') {
               playCoinChink();
@@ -2356,7 +2304,6 @@ export default function App() {
         {combatState && (
           <TacticalCombatHud
             combat={combatState}
-            effectiveTraits={traitSummary.effective}
             coins={coins}
             unlockedTruths={[...unlockedTruths]}
             onSetActionMode={(mode: CombatActionMode) => {
@@ -2377,7 +2324,7 @@ export default function App() {
             }}
             onOfferDrinkImmediate={() => {
               playBrewFizz();
-              setCombatState((prev) => (prev ? applyOfferDrink(prev, traitSummary.effective) : prev));
+              setCombatState((prev) => (prev ? applyOfferDrink(prev) : prev));
             }}
             onDeploySmoke={() => {
               playSmokePuff();
@@ -2408,7 +2355,6 @@ export default function App() {
                 const { nextState, coinSpent } = applyPersuasion(
                   prev,
                   opt,
-                  traitSummary.effective,
                   coins
                 );
                 if (coinSpent > 0) {
@@ -2447,13 +2393,6 @@ export default function App() {
                 const bonusCoin = victoryReason === 'persuade' ? 1 : 0;
                 const gainedCoins = officer.coinReward + bonusCoin;
                 setCoins((c) => c + gainedCoins);
-                setTraitPoints((tp) => tp + officer.traitPointReward);
-                setFactions((prev) => ({
-                  ...prev,
-                  city_hall: clampReputation(prev.city_hall + officer.factionDelta.city_hall),
-                  alley_network: clampReputation(prev.alley_network + officer.factionDelta.alley_network),
-                  fogbell_order: clampReputation(prev.fogbell_order + officer.factionDelta.fogbell_order),
-                }));
                 setResolvedPoliceIds((prev) => {
                   const n = new Set(prev);
                   n.add(officer.id);
@@ -2465,11 +2404,11 @@ export default function App() {
                   makeEntry({
                     kind: 'reward',
                     speaker: victoryReason === 'persuade' ? '嘴炮解围' : '战术制胜',
-                    text: `${combatState.resolutionNote}（获得 ${gainedCoins} 铜币与 ${officer.traitPointReward} 潜能点）`,
+                    text: `${combatState.resolutionNote}（获得 ${gainedCoins} 铜币）`,
                   }),
                 ]);
                 showNotice(
-                  `${victoryReason === 'persuade' ? '说服放行' : '战术制胜'}：+${gainedCoins} 铜币 · +${officer.traitPointReward} 潜能点`
+                  `${victoryReason === 'persuade' ? '说服放行' : '战术制胜'}：+${gainedCoins} 铜币`
                 );
                 setPlayerPos({ x: combatState.player.gx, y: combatState.player.gy });
               } else if (victoryReason === 'arrest') {
@@ -2573,9 +2512,6 @@ export default function App() {
             pendingDossierPassages={pendingDossierPassages}
             unverifiedCanvasCount={unverifiedCanvasCount}
             uncompletedBranchCount={uncompletedBranchCount}
-            traitPoints={traitPoints}
-            effectiveTraits={traitSummary.effective}
-            gearBonuses={traitSummary.gearBonus}
             chronicleActive={chronicleOpen || Boolean(activeNode)}
             audioMuted={audioMuted}
             customConfigActive={isUsingCustomContentConfig()}
@@ -2637,7 +2573,7 @@ export default function App() {
 
         {/* Floating Printmaking Newsprint Toast (Elevated above modals) */}
         {noticeText && (
-          <div className="fixed left-1/2 bottom-20 -translate-x-1/2 z-[55] broadsheet-surface border border-[#191714]/75 border-l-4 border-l-[#8c2e26] shadow-[0_14px_30px_rgba(12,9,6,0.46)] px-4 py-2 text-xs sm:text-sm font-bold text-[#191714] max-w-lg text-center animate-fade-slide pointer-events-none">
+          <div className="fixed left-1/2 bottom-[144px] -translate-x-1/2 z-[55] broadsheet-surface border border-[#8c2e26]/55 shadow-[0_14px_30px_rgba(12,9,6,0.48)] px-4 py-2 text-xs sm:text-sm font-bold text-[#191714] max-w-lg text-center animate-fade-slide pointer-events-none">
             {noticeText}
           </div>
         )}
@@ -2656,11 +2592,8 @@ export default function App() {
           activeEntityId={activeEntityId}
           activeScheduleNote={activeScheduleNote}
           activeAttitude={activeAttitude}
-          effectiveTraits={traitSummary.effective}
-          gearBonuses={traitSummary.gearBonus}
-          activeGearTags={traitSummary.activeTags}
+          activeGearTags={activeGearTags}
           timePhase={timePhase}
-          factions={factions}
           coins={coins}
           consistentLinkCount={consistentLinkCount}
           verifiedTargetIds={verifiedTargetIds}
@@ -3067,20 +3000,9 @@ export default function App() {
       {activeWindow === 'character' && (
         <CharacterModal
           coins={coins}
-          traits={traits}
-          traitPoints={traitPoints}
           items={items}
           ownedGearIds={ownedGearIds}
           equippedGear={equippedGear}
-          activeThoughts={activeThoughts}
-          factions={factions}
-          onUpgradeTrait={(tid) => {
-            if (traitPoints <= 0 || traits[tid] >= 6) return;
-            playStampVerify();
-            setTraitPoints((p) => p - 1);
-            setTraits((prev) => ({ ...prev, [tid]: prev[tid] + 1 }));
-            showNotice(`角色基础特质提升：${TRAITS[tid].name} Lv.${traits[tid] + 1}`);
-          }}
           onEquipGear={(slot: GearSlotId, gearId: string | null) => {
             playClick(560);
             setEquippedGear((prev) => ({ ...prev, [slot]: gearId }));
@@ -3089,18 +3011,6 @@ export default function App() {
             } else {
               showNotice('已卸下该槽位装备');
             }
-          }}
-          onToggleThought={(thoughtId: string) => {
-            playClick(540);
-            setActiveThoughts((prev) => {
-              if (prev.includes(thoughtId)) {
-                return prev.filter((id) => id !== thoughtId);
-              }
-              const next = prev.length >= 2 ? [...prev.slice(1), thoughtId] : [...prev, thoughtId];
-              const th = THOUGHT_MAP[thoughtId];
-              if (th) showNotice(`已内化信条：《${th.name}》`);
-              return next;
-            });
           }}
           onClose={() => setActiveWindow(null)}
         />
@@ -3350,6 +3260,58 @@ export default function App() {
         />
       )}
 
+      {activeWindow === 'clue-puzzle' && activePuzzleId && CLUE_PUZZLE_MAP[activePuzzleId] && (
+        <CluePuzzleModal
+          puzzle={CLUE_PUZZLE_MAP[activePuzzleId]}
+          alreadySolved={solvedPuzzleIds.has(activePuzzleId)}
+          onSolved={(p) => {
+            if (solvedPuzzleIds.has(p.id)) return;
+            setSolvedPuzzleIds((prev) => new Set(prev).add(p.id));
+            setInteractedEntities((prev) => new Set(prev).add(p.entityId));
+            if (p.rewardClues.length > 0) {
+              grantClues(p.rewardClues, true);
+            }
+            if (p.rewardCoins > 0) {
+              setCoins((c) => c + p.rewardCoins);
+            }
+            appendChronicle({
+              kind: 'reward',
+              text: `破解机关「${p.title}」`,
+              detail:
+                p.rewardClues.length > 0
+                  ? `取得线索 #${p.rewardClues.join('、#')}${p.rewardCoins > 0 ? ` · 额外获得 ${p.rewardCoins} 金币` : ''}`
+                  : p.unlocksHarbor
+                    ? `北渠检修闸已开启 · 获得「检修闸钥匙」${p.rewardCoins > 0 ? ` 与 ${p.rewardCoins} 金币` : ''}`
+                    : p.rewardCoins > 0
+                      ? `额外获得 ${p.rewardCoins} 金币`
+                      : undefined,
+            });
+            if (p.unlocksHarbor) {
+              playDistrictGate();
+              setItems((prev) => (prev.includes('检修闸钥匙') ? prev : [...prev, '检修闸钥匙']));
+              setUnlockedMaps((prev) => new Set(prev).add('harbor'));
+              showNotice('检修闸开启！通往「雾海码头与走私货船」的北渠已打通');
+              if (currentMap !== 'harbor') {
+                pendingHarborUnlockRef.current = true;
+              }
+            } else {
+              showNotice(
+                `已破解「${p.title}」${p.rewardCoins > 0 ? ` +${p.rewardCoins} 金币` : ''}`
+              );
+            }
+          }}
+          onClose={() => {
+            const shouldTravelHarbor = pendingHarborUnlockRef.current;
+            pendingHarborUnlockRef.current = false;
+            setActiveWindow(null);
+            setActivePuzzleId(null);
+            if (shouldTravelHarbor) {
+              travelToMap('harbor', true);
+            }
+          }}
+        />
+      )}
+
       {activeWindow === 'config-studio' && (
         <ConfigStudioModal
           onApplyConfig={handleApplyContentConfig}
@@ -3373,10 +3335,8 @@ export default function App() {
           truthDrafts={truthDrafts}
           relationDrafts={relationDrafts}
           completedBranchKeys={completedBranchKeys}
-          factions={factions}
           worldScars={worldScars}
           equippedGear={equippedGear}
-          activeThoughts={activeThoughts}
           day={day}
           collectedCluesCount={collectedClues.size}
           collectedDossiersCount={collectedDossiers.size}
