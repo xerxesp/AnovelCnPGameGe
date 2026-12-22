@@ -4,12 +4,7 @@ import { DOSSIERS, type DossierDef } from '../data/crpgWorld';
 import { CLUE_MAP } from '../data/gameData';
 import { playClick } from '../utils/sound';
 import { CrpgClueIcon, CrpgDossierIcon, CrpgTruthWebIcon } from './CrpgIcons';
-import {
-  BroadsheetFlourishRule,
-  EditorialFigurePlate,
-  LetterpressStampMark,
-  MastheadOrnamentStrip,
-} from './BroadsheetShell';
+import { EditorialFigurePlate } from './BroadsheetShell';
 import menuCasefileDeskUrl from '../assets/images/menu_casefile_desk_1797332638815.jpg';
 
 interface DossierInspectorModalProps {
@@ -118,11 +113,6 @@ export const DossierInspectorModal: React.FC<DossierInspectorModalProps> = ({
           </div>
         </header>
 
-        <MastheadOrnamentStrip
-          editionLabel="雾钟档案 · 一九四八"
-          stampLabel="案卷"
-        />
-
         <div className="flex-1 min-h-0 flex flex-col md:flex-row">
           {/* Left: Narrow Archival Index Directory */}
           <aside className="broadsheet-sidebar w-full md:w-60 shrink-0 border-b md:border-b-0 md:border-r border-[#191612] flex flex-col justify-between overflow-y-auto">
@@ -223,24 +213,10 @@ export const DossierInspectorModal: React.FC<DossierInspectorModalProps> = ({
                     </div>
 
                     <div className="space-y-3">
-                      <div className="flex items-start justify-between gap-2.5">
-                        <h3 className="font-display text-2xl font-bold text-[#191714] broadsheet-heading text-balance flex-1 min-w-0">
-                          {activeDossier.title}
-                        </h3>
-                        <LetterpressStampMark
-                          label={activeFullyExtracted ? '已核' : '待核'}
-                          year="1948"
-                          variant="square"
-                          tone={activeFullyExtracted ? 'verdigris' : 'vermilion'}
-                          size="sm"
-                          tiltDeg={-6}
-                          className="mt-0.5"
-                        />
-                      </div>
-                      <BroadsheetFlourishRule
-                        tone={activeFullyExtracted ? 'ink-on-paper' : 'vermilion-on-paper'}
-                        compact
-                      />
+                      <h3 className="font-display text-2xl font-bold text-[#191714] broadsheet-heading text-balance">
+                        {activeDossier.title}
+                      </h3>
+                      <div className="h-px bg-[#191612]/22" aria-hidden="true" />
                     </div>
 
                     <p className="text-[13.5px] text-[#3a3329] broadsheet-prose broadsheet-dropcap">
@@ -252,23 +228,13 @@ export const DossierInspectorModal: React.FC<DossierInspectorModalProps> = ({
                     <span className="text-[#5c5345] tabular-nums">
                       已划证 {activeExtractedCount}/{activeDossier.passages.length}
                     </span>
-                    <div className="flex items-center gap-2">
-                      <LetterpressStampMark
-                        label="归档"
-                        year="1948"
-                        variant="oval"
-                        tone="ink"
-                        size="xs"
-                        tiltDeg={-2}
-                      />
-                      <span
-                        className={`font-bold ${
-                          activeFullyExtracted ? 'text-[#234d37]' : 'text-[#8c2e26]'
-                        }`}
-                      >
-                        {activeFullyExtracted ? '全卷核证完毕' : '待续采证'}
-                      </span>
-                    </div>
+                    <span
+                      className={`font-bold ${
+                        activeFullyExtracted ? 'text-[#234d37]' : 'text-[#8c2e26]'
+                      }`}
+                    >
+                      {activeFullyExtracted ? '全卷核证完毕' : '待续采证'}
+                    </span>
                   </div>
                 </div>
 
@@ -283,7 +249,7 @@ export const DossierInspectorModal: React.FC<DossierInspectorModalProps> = ({
                         划出疑点即可入库
                       </span>
                     </div>
-                    <BroadsheetFlourishRule tone="ink-on-paper" compact />
+                    <div className="h-px bg-[#191612]/22" aria-hidden="true" />
                   </div>
 
                   <div className="divide-y divide-dashed divide-[#bfb198]">

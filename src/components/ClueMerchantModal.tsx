@@ -25,11 +25,6 @@ import {
 import menuMerchantStallUrl from '../assets/images/menu_clue_merchant_stall_1797689181312.jpg';
 import { playClick, playDiceRoll } from '../utils/sound';
 import { CrpgCoinIcon, CrpgTruthWebIcon } from './CrpgIcons';
-import {
-  BroadsheetFlourishRule,
-  LetterpressStampMark,
-  MastheadOrnamentStrip,
-} from './BroadsheetShell';
 
 export interface GambleHistoryEntry {
   id: string;
@@ -211,11 +206,6 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
           </div>
         </header>
 
-        <MastheadOrnamentStrip
-          editionLabel="旧院暗巷 · 一九四八"
-          stampLabel="典当"
-        />
-
         {/* Compact Woodcut Banner + Underline Tabs */}
         <div className="shrink-0">
           <div className="relative h-20 sm:h-24 overflow-hidden bg-[#14110e] border-b border-[#191612]">
@@ -230,18 +220,8 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
               aria-hidden="true"
             />
             <div className="absolute inset-0 px-5 flex items-center justify-between gap-4">
-              <div className="flex items-center gap-3 min-w-0">
-                <LetterpressStampMark
-                  label="行印"
-                  year="1948"
-                  variant="oval"
-                  tone="gold"
-                  size="sm"
-                  tiltDeg={-4}
-                />
-                <div className="text-xs font-medium text-[#ede1c8] tracking-[0.08em] truncate">
-                  旧院暗巷报价表 · 点击条目展开详情
-                </div>
+              <div className="text-xs font-medium text-[#ede1c8] tracking-[0.08em] truncate">
+                旧院暗巷报价表 · 点击条目展开详情
               </div>
               {bondSummary.hasEconomyT1 && (
                 <div className="hidden sm:flex items-center gap-2.5 text-[11px] font-mono-num text-[#f0d9a3]">
@@ -301,31 +281,18 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-6 space-y-5">
-          <div className="flex items-center gap-3">
-            <BroadsheetFlourishRule
-              tone="vermilion-on-paper"
-              label={
-                tab === 'buy-clues'
-                  ? '典当目录 · 线索挂牌'
-                  : tab === 'sell-clues'
-                  ? '回赎名册 · 典当核价'
-                  : tab === 'gear'
-                  ? '黑市器械 · 行货清册'
-                  : tab === 'gamble'
-                  ? '暗市赌桌 · 骰盅押注'
-                  : '商号契据 · 产业分红'
-              }
-              compact
-              className="flex-1"
-            />
-            <LetterpressStampMark
-              label={tab === 'sell-clues' ? '典讫' : tab === 'gear' ? '行货' : '商印'}
-              year="1948"
-              variant="square"
-              tone={tab === 'sell-clues' ? 'verdigris' : 'vermilion'}
-              size="xs"
-              tiltDeg={5}
-            />
+          <div className="pb-2 border-b border-[#191612]/20 flex items-center justify-between">
+            <h3 className="font-display text-sm font-bold text-[#191612] tracking-[0.12em]">
+              {tab === 'buy-clues'
+                ? '典当目录 · 线索挂牌'
+                : tab === 'sell-clues'
+                ? '回赎名册 · 典当核价'
+                : tab === 'gear'
+                ? '黑市器械 · 行货清册'
+                : tab === 'gamble'
+                ? '暗市赌桌 · 骰盅押注'
+                : '商号契据 · 产业分红'}
+            </h3>
           </div>
 
           {/* Tab 1: Buy Clues — Pawnshop Directory Ledger */}

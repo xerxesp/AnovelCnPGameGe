@@ -91,11 +91,6 @@ import {
 } from '../engine/clockSchedule';
 import type { NpcAttitudeResult, WorldEchoBullet } from '../engine/worldEchoEngine';
 import { playClick, playErrorTone, playStampVerify } from '../utils/sound';
-import {
-  BroadsheetFlourishRule,
-  LetterpressStampMark,
-  MastheadOrnamentStrip,
-} from './BroadsheetShell';
 
 const DISTRICT_SHORT_LABEL: Record<MapId, string> = {
   yard: '旧院北巷',
@@ -317,10 +312,6 @@ export const ModalShell: React.FC<ModalShellProps> = ({
           <X className="w-3.5 h-3.5" />
         </button>
       </header>
-      <MastheadOrnamentStrip
-        editionLabel={editionLabel ?? `${title} · 一九四八`}
-        stampLabel={stampLabel ?? title.slice(0, 2)}
-      />
       <div className="p-6 sm:p-7 overflow-y-auto flex-1">{children}</div>
     </section>
   </div>
@@ -451,7 +442,7 @@ export const TasksModal: React.FC<TasksModalProps> = ({
                   {activeBranchQuests.length} 项
                 </span>
               </div>
-              <BroadsheetFlourishRule tone="ink-on-paper" compact />
+              <div className="h-px bg-[#191612]/22" aria-hidden="true" />
             </div>
 
             {activeBranchQuests.length === 0 ? (
@@ -539,7 +530,7 @@ export const TasksModal: React.FC<TasksModalProps> = ({
                     {verifiedCoreCount}/{unlockedCoreNodes.length}
                   </span>
                 </div>
-                <BroadsheetFlourishRule tone="ink-on-paper" compact />
+                <div className="h-px bg-[#191612]/22" aria-hidden="true" />
               </div>
 
               {unlockedCoreNodes.length === 0 ? (
@@ -616,21 +607,11 @@ export const TasksModal: React.FC<TasksModalProps> = ({
 
         {/* Fogbell Evening Gazette — 1948 Double-Column Broadsheet Bulletins */}
         <section className="pt-5 space-y-3.5">
-          <BroadsheetFlourishRule tone="vermilion-on-paper" label="雾钟晚报 · 1948" compact />
+          <div className="h-px bg-[#8c2e26]/30" aria-hidden="true" />
           <div className="flex items-center justify-between gap-3 pt-0.5">
-            <div className="flex items-center gap-2.5">
-              <LetterpressStampMark
-                label="号外"
-                year="1948"
-                variant="oval"
-                tone="vermilion"
-                size="xs"
-                tiltDeg={-4}
-              />
-              <h3 className="font-display text-base font-bold text-[#191612] tracking-[0.1em] leading-[1.4]">
-                局势简讯
-              </h3>
-            </div>
+            <h3 className="font-display text-base font-bold text-[#191612] tracking-[0.1em] leading-[1.4]">
+              局势简讯
+            </h3>
             <span className="text-[11px] font-mono-num text-[#8c2e26] tabular-nums tracking-[0.1em]">
               {worldEchoes.length} 则
             </span>
@@ -1382,24 +1363,14 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
                   <section className="space-y-3.5 pb-6 border-b border-[#191612]/22">
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <h4 className="font-display text-sm font-bold text-[#191612] broadsheet-heading">
-                            衍生本领
-                          </h4>
-                          <LetterpressStampMark
-                            label="探录"
-                            year="1948"
-                            variant="square"
-                            tone="vermilion"
-                            size="xs"
-                            tiltDeg={-5}
-                          />
-                        </div>
+                        <h4 className="font-display text-sm font-bold text-[#191612] broadsheet-heading">
+                          衍生本领
+                        </h4>
                         <span className="text-[10px] text-[#756956] tracking-[0.08em]">
                           点击本领看用途
                         </span>
                       </div>
-                      <BroadsheetFlourishRule tone="ink-on-paper" compact />
+                      <div className="h-px bg-[#191612]/22" aria-hidden="true" />
                     </div>
 
                     <div className="relative grid grid-cols-1 sm:grid-cols-2 gap-x-11 gap-y-5">
@@ -2214,20 +2185,10 @@ export const EndingScreen: React.FC<EndingScreenProps> = ({
         {/* Aged Newsprint Broadsheet Verdict Proclamation (No 4-box KPI grid) */}
         <section className="print-paper text-[#191714] border-2 border-[#c59b45]/75 p-5 sm:p-7 space-y-5 shadow-[4px_4px_0_#0c0a08]">
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-3">
-              <span className="font-display italic text-lg font-bold tracking-[0.08em]">
-                雾钟镇终审定论号外 · 结案公告
-              </span>
-              <LetterpressStampMark
-                label="结案"
-                year="1948"
-                variant="square"
-                tone="vermilion"
-                size="sm"
-                tiltDeg={-6}
-              />
-            </div>
-            <BroadsheetFlourishRule tone="vermilion-on-paper" compact />
+            <span className="font-display italic text-lg font-bold tracking-[0.08em]">
+              雾钟镇终审定论号外 · 结案公告
+            </span>
+            <div className="h-px bg-[#8c2e26]/32" aria-hidden="true" />
           </div>
 
           <div className="md:columns-2 md:gap-11 broadsheet-columns space-y-4">

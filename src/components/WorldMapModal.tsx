@@ -12,7 +12,6 @@ import {
   CrpgPhaseIcon,
   CrpgRosterIcon,
 } from './CrpgIcons';
-import { MastheadOrnamentStrip } from './BroadsheetShell';
 import {
   BRANCH_QUESTS,
   CRPG_MAPS,
@@ -211,11 +210,6 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
-
-        <MastheadOrnamentStrip
-          editionLabel="雾钟港舆图 · 勘查版画 · 一九四八"
-          stampLabel="舆图"
-        />
 
         {/* Main Split Body */}
         <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-y-auto lg:overflow-hidden">

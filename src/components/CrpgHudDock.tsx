@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   BookOpen,
+  ChevronDown,
   ChevronRight,
   FileJson,
   LogOut,
@@ -34,6 +35,156 @@ import {
 
 const TRAIT_ORDER: TraitId[] = ['order', 'doubt', 'economy', 'innovation'];
 
+interface BrassCornerTicksProps {
+  size?: number;
+}
+
+/** Delicate 1px hairline brass reticle ticks on instrument corners. */
+const BrassCornerTicks: React.FC<BrassCornerTicksProps> = ({ size = 7 }) => (
+  <>
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute -top-px -left-px border-t border-l border-[#d8b770]/75"
+      style={{ width: size, height: size }}
+    />
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute -top-px -right-px border-t border-r border-[#d8b770]/75"
+      style={{ width: size, height: size }}
+    />
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute -bottom-px -left-px border-b border-l border-[#d8b770]/75"
+      style={{ width: size, height: size }}
+    />
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute -bottom-px -right-px border-b border-r border-[#d8b770]/75"
+      style={{ width: size, height: size }}
+    />
+  </>
+);
+
+interface MiniProgressRingProps {
+  done: number;
+  total: number;
+  size?: number;
+}
+
+const MiniProgressRing: React.FC<MiniProgressRingProps> = ({ done, total, size = 18 }) => {
+  const stroke = 1.6;
+  const r = (size - stroke) / 2;
+  const circ = 2 * Math.PI * r;
+  const ratio = total > 0 ? Math.min(1, Math.max(0, done / total)) : 0;
+  const dashOffset = circ * (1 - ratio);
+
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="shrink-0 -rotate-90" aria-hidden="true">
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={r}
+        fill="none"
+        stroke="rgba(196, 162, 92, 0.24)"
+        strokeWidth={stroke}
+      />
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={r}
+        fill="none"
+        stroke="#dfc07b"
+        strokeWidth={stroke}
+        strokeDasharray={circ}
+        strokeDashoffset={dashOffset}
+        strokeLinecap="round"
+        style={{ transition: 'stroke-dashoffset 220ms cubic-bezier(0.16, 1, 0.3, 1)' }}
+      />
+    </svg>
+  );
+};
+
+interface MiniChronometerProps {
+  minutes: number;
+  day: number;
+  size?: number;
+}
+
+/** Precision nautical brass pocket-chronometer dial synced to nocturnal game minutes. */
+const MiniChronometer: React.FC<MiniChronometerProps> = ({ minutes, day, size = 34 }) => {
+  const safeMinutes = ((Math.round(minutes) % 1440) + 1440) % 1440;
+  const minuteDeg = (safeMinutes % 60) * 6;
+  const hourDeg = ((safeMinutes / 60) % 12) * 30;
+  const cx = size / 2;
+  const cy = size / 2;
+
+  return (
+    <div
+      className="relative shrink-0 flex items-center justify-center"
+      style={{ width: size, height: size }}
+      title={`第 ${day} 夜 · 航海钟表`}
+      aria-hidden="true"
+    >
+      <svg width={size} height={size} viewBox="0 0 36 36" className="block">
+        {/* Outer double brass bezel */}
+        <circle cx="18" cy="18" r="16.5" fill="rgba(9, 10, 12, 0.85)" stroke="#c7a359" strokeWidth="1.15" />
+        <circle cx="18" cy="18" r="14.2" fill="none" stroke="rgba(216, 183, 112, 0.32)" strokeWidth="0.65" />
+
+        {/* 12 dial graduation ticks */}
+        {Array.from({ length: 12 }).map((_, i) => {
+          const angle = (i * 30 * Math.PI) / 180;
+          const major = i % 3 === 0;
+          const r1 = major ? 11.1 : 12.2;
+          const r2 = 13.7;
+          const x1 = 18 + Math.sin(angle) * r1;
+          const y1 = 18 - Math.cos(angle) * r1;
+          const x2 = 18 + Math.sin(angle) * r2;
+          const y2 = 18 - Math.cos(angle) * r2;
+          return (
+            <line
+              key={i}
+              x1={x1}
+              y1={y1}
+              x2={x2}
+              y2={y2}
+              stroke={major ? '#e8ca86' : 'rgba(196, 162, 92, 0.5)'}
+              strokeWidth={major ? 1.1 : 0.65}
+            />
+          );
+        })}
+
+        {/* Hour hand */}
+        <line
+          x1="18"
+          y1="18"
+          x2="18"
+          y2="11"
+          stroke="#f3e7cb"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          transform={`rotate(${hourDeg} 18 18)`}
+        />
+        {/* Minute hand */}
+        <line
+          x1="18"
+          y1="19.5"
+          x2="18"
+          y2="7.5"
+          stroke="#dfb868"
+          strokeWidth="1.05"
+          strokeLinecap="round"
+          transform={`rotate(${minuteDeg} 18 18)`}
+        />
+        {/* Center ruby jewel cap */}
+        <circle cx="18" cy="18" r="1.7" fill="#8c2e26" stroke="#ecd090" strokeWidth="0.65" />
+      </svg>
+      <span className="sr-only">
+        第 {day} 夜 ({cx}x{cy})
+      </span>
+    </div>
+  );
+};
+
 interface CrpgCaseTrackerProps {
   visible: boolean;
   activeBranchQuests: BranchQuestDef[];
@@ -48,8 +199,8 @@ interface CrpgCaseTrackerProps {
 }
 
 /**
- * Quiet, slim top-right active investigation plaque.
- * Reduced text density so the live isometric world stays dominant.
+ * Ultra-slim top-right collapsible obsidian-glass & brass tracking tab.
+ * Starts collapsed to preserve maximum viewport canvas breathing room.
  */
 export const CrpgCaseTracker: React.FC<CrpgCaseTrackerProps> = ({
   visible,
@@ -63,82 +214,133 @@ export const CrpgCaseTracker: React.FC<CrpgCaseTrackerProps> = ({
   onOpenCanvas,
   onOpenDossiers,
 }) => {
+  const [expanded, setExpanded] = useState(false);
+
   if (!visible) return null;
 
   const nextQuest =
     activeBranchQuests.find((q) => !completedBranchKeys.has(q.completeByKey)) ?? null;
 
+  const compactHeadline = nextQuest
+    ? nextQuest.title
+    : pendingDossierPassages > 0
+    ? `${pendingDossierPassages} 处档案待提取`
+    : recordedCoreCount === 0
+    ? '勘查院落触发首案'
+    : `已录 ${recordedCoreCount}/${CORE_TRUTH_NODES.length} 卷`;
+
   return (
     <aside
       aria-label="当前案情"
-      className="hidden md:block absolute top-3.5 right-3.5 z-20 w-[236px] crpg-hud-plate text-[#ece4d4] pointer-events-auto animate-fade-slide"
+      className="hidden md:flex flex-col items-end absolute top-3.5 right-3.5 z-20 pointer-events-auto animate-fade-slide"
     >
-      <div className="px-2.5 py-1.5 border-b border-[#c59b45]/20 flex items-center justify-between gap-2 text-[11px]">
-        <span className="inline-flex items-center gap-1.5 font-semibold text-[#dfb868]">
-          <CrpgQuestIcon className="w-3.5 h-3.5 shrink-0" />
-          <span>当前案情</span>
-        </span>
-        <span className="font-mono-num text-[#b8ae99]">
+      {/* Ultra-slim collapsible brass-trimmed obsidian bar */}
+      <button
+        type="button"
+        onClick={() => setExpanded((v) => !v)}
+        aria-expanded={expanded}
+        className="relative crpg-hud-glass-bar h-9 pl-2.5 pr-2.5 flex items-center gap-2.5 text-[#efe5d0] hover:border-[#dfc07b]/65 transition-colors max-w-[260px] cursor-pointer"
+      >
+        <BrassCornerTicks size={5} />
+        <MiniProgressRing done={verifiedCoreCount} total={CORE_TRUTH_NODES.length} size={17} />
+        <span className="font-mono-num text-[11px] font-semibold text-[#e6c985] shrink-0">
           {verifiedCoreCount}/{CORE_TRUTH_NODES.length}
         </span>
-      </div>
+        <span aria-hidden="true" className="w-px h-3.5 bg-[#c59b45]/28 shrink-0" />
+        <span className="text-[11.5px] font-medium tracking-[0.04em] text-[#efe5d0] truncate">
+          {compactHeadline}
+        </span>
+        <ChevronDown
+          className={`w-3.5 h-3.5 text-[#c7a359] shrink-0 transition-transform duration-150 ${
+            expanded ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
 
-      <div className="px-2.5 py-2 space-y-1.5 text-xs">
-        {nextQuest ? (
-          <>
-            <div className="font-semibold text-[#f3ead8] truncate" title={nextQuest.title}>
-              {nextQuest.title}
+      {/* Expandable drawer */}
+      <div
+        className={`crpg-tracker-panel w-[260px] mt-1.5 ${
+          expanded
+            ? 'max-h-[220px] opacity-100 translate-y-0 pointer-events-auto'
+            : 'max-h-0 opacity-0 -translate-y-1 pointer-events-none'
+        }`}
+      >
+        <div className="relative crpg-hud-plate px-3 py-2.5 space-y-2.5 text-xs text-[#ece2ce]">
+          <BrassCornerTicks size={6} />
+
+          <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#c59b45]/22 text-[10.5px] tracking-[0.08em]">
+            <span className="inline-flex items-center gap-1.5 text-[#dfc07b] font-semibold">
+              <CrpgQuestIcon className="w-3.5 h-3.5 shrink-0" />
+              <span>当前追踪</span>
+            </span>
+            <span className="font-mono-num text-[#b5aa95]">
+              案卷 {recordedCoreCount}/{CORE_TRUTH_NODES.length}
+            </span>
+          </div>
+
+          {nextQuest ? (
+            <div className="space-y-2">
+              <div>
+                <div className="font-semibold text-[#f6eedc] text-[12.5px] leading-snug">
+                  {nextQuest.title}
+                </div>
+                {nextQuest.objective && (
+                  <p className="text-[11px] text-[#b9ae99] leading-relaxed mt-1 line-clamp-2">
+                    {nextQuest.objective}
+                  </p>
+                )}
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#c59b45]/16">
+                <button
+                  type="button"
+                  onClick={() => onJumpToMap(nextQuest.targetMap)}
+                  className="text-[11px] text-[#e6c985] hover:text-[#fff3d6] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                >
+                  <CrpgDistrictIcon mapId={nextQuest.targetMap} className="w-3 h-3" />
+                  <span>前往{CRPG_MAPS[nextQuest.targetMap].name.split('与')[0]}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenTasks}
+                  className="text-[11px] text-[#c7bca7] hover:text-[#f6eedc] inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
+                >
+                  <span>详单</span>
+                  <ChevronRight className="w-3 h-3" />
+                </button>
+              </div>
             </div>
-            <div className="flex items-center justify-between gap-2 pt-0.5">
+          ) : pendingDossierPassages > 0 ? (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11.5px] text-[#e8d9bb]">
+                {pendingDossierPassages} 处纸质档案待划证
+              </span>
               <button
                 type="button"
-                onClick={() => onJumpToMap(nextQuest.targetMap)}
-                className="px-2 py-0.5 text-[11px] bg-[#2a2219] border border-[#c59b45]/40 text-[#f0dfb9] hover:bg-[#8c2e26] hover:border-[#f0dfb9] transition-colors inline-flex items-center gap-1 whitespace-nowrap"
+                onClick={onOpenDossiers}
+                className="text-[11px] font-semibold text-[#e6c985] hover:text-[#fff3d6] inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
               >
-                <CrpgDistrictIcon mapId={nextQuest.targetMap} className="w-3 h-3 text-[#d4a359]" />
-                <span>{CRPG_MAPS[nextQuest.targetMap].name.split('与')[0]}</span>
-              </button>
-              <button
-                type="button"
-                onClick={onOpenTasks}
-                className="text-[11px] text-[#c9b489] hover:text-[#f3ead8] inline-flex items-center gap-0.5 whitespace-nowrap"
-              >
-                <span>详单</span>
+                <span>检视</span>
                 <ChevronRight className="w-3 h-3" />
               </button>
             </div>
-          </>
-        ) : pendingDossierPassages > 0 ? (
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11.5px] font-semibold text-[#f3dfb6] truncate">
-              {pendingDossierPassages} 处档案待提取
-            </span>
-            <button
-              type="button"
-              onClick={onOpenDossiers}
-              className="px-2 py-0.5 text-[11px] font-semibold bg-[#2f2417] border border-[#c59b45]/55 text-[#f3dfb6] hover:bg-[#8c2e26] transition-colors whitespace-nowrap shrink-0"
-            >
-              检视
-            </button>
-          </div>
-        ) : (
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11.5px] text-[#ded3be] truncate">
-              {recordedCoreCount === 0
-                ? '勘查院落触发首案'
-                : `已收录 ${recordedCoreCount}/${CORE_TRUTH_NODES.length} 份案卷`}
-            </span>
-            {recordedCoreCount > 0 && (
+          ) : (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11.5px] text-[#cfc4ae]">
+                {recordedCoreCount === 0
+                  ? '探索院落搜集首条线索'
+                  : '在真相图谱中连线核证'}
+              </span>
               <button
                 type="button"
-                onClick={onOpenCanvas}
-                className="px-2 py-0.5 text-[11px] font-bold vermilion-ribbon hover:brightness-110 transition-all whitespace-nowrap shrink-0"
+                onClick={recordedCoreCount > 0 ? onOpenCanvas : onOpenTasks}
+                className="text-[11px] font-semibold text-[#e6c985] hover:text-[#fff3d6] inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
               >
-                图谱
+                <span>{recordedCoreCount > 0 ? '图谱' : '详单'}</span>
+                <ChevronRight className="w-3 h-3" />
               </button>
-            )}
-          </div>
-        )}
+            </div>
+          )}
+        </div>
       </div>
     </aside>
   );
@@ -146,6 +348,8 @@ export const CrpgCaseTracker: React.FC<CrpgCaseTrackerProps> = ({
 
 interface CrpgHudDockProps {
   coins: number;
+  day?: number;
+  minutes?: number;
   collectedCluesCount: number;
   collectedDossiersCount: number;
   pendingDossierPassages: number;
@@ -172,12 +376,15 @@ interface CrpgHudDockProps {
 }
 
 /**
- * Refined Classic CRPG Bottom Dock:
- * Clean portrait + 4 brass traits + uncluttered resource strip on the left;
- * disciplined icon-first action tiles & compact icon utility cluster on the right.
+ * Unified Bottom-Center Floating Instrument Console:
+ * Precision nautical brass horological dials & obsidian glass housing combining
+ * portrait bezel, 4-trait readouts, live pocket chronometer + micro-ledger,
+ * primary engraved action keys, and quiet utility icons.
  */
 export const CrpgHudDock: React.FC<CrpgHudDockProps> = ({
   coins,
+  day = 1,
+  minutes = 1320,
   collectedCluesCount,
   collectedDossiersCount,
   pendingDossierPassages,
@@ -203,33 +410,35 @@ export const CrpgHudDock: React.FC<CrpgHudDockProps> = ({
   onReturnTitle,
 }) => {
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-3.5 pb-3 flex items-end justify-between gap-3">
-      {/* Bottom-Left: Streamlined Portrait & Traits Medallion Plaque */}
-      <div className="pointer-events-auto crpg-hud-plate flex items-stretch shrink-0">
-        <button
-          type="button"
-          onClick={onOpenCharacter}
-          title="角色与装备 [C]"
-          className="group relative w-[56px] sm:w-[62px] shrink-0 overflow-hidden bg-[#14110e] border-r border-[#c59b45]/40 focus-visible:outline-2 focus-visible:outline-[#c59b45]"
-        >
-          <img
-            src={PROTAGONIST_PORTRAIT.src}
-            alt={PROTAGONIST_PORTRAIT.alt}
-            referrerPolicy="no-referrer"
-            className="w-full h-full object-cover object-top block group-hover:scale-105 transition-transform duration-200"
-          />
-          {traitPoints > 0 && (
-            <span
-              className="absolute top-1 right-1 bg-[#8c2e26] border border-[#f1e7d2]/80 text-[#faf2e1] text-[10px] font-mono-num font-bold px-1 leading-tight"
-              title={`${traitPoints} 点未分配`}
-            >
-              +{traitPoints}
-            </span>
-          )}
-        </button>
+    <div className="pointer-events-none absolute inset-x-0 bottom-3 sm:bottom-4 z-20 px-3 flex justify-center">
+      <div className="pointer-events-auto relative crpg-hud-plate px-2.5 sm:px-3 py-1.5 flex items-center gap-2 sm:gap-3 max-w-full overflow-x-auto">
+        <BrassCornerTicks size={7} />
 
-        <div className="px-2.5 py-1.5 flex flex-col justify-between gap-1.5 min-w-[192px]">
-          <div className="flex items-center justify-between gap-2.5">
+        {/* Left Wing: Circular Brass-Bezel Portrait Medallion + 4 Trait Instrument Dials */}
+        <div className="flex items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenCharacter}
+            title="角色与装备 [C]"
+            className="group relative w-[46px] h-[46px] rounded-full shrink-0 p-[2px] border border-[#c8a359]/80 bg-[#0d0e10] shadow-[inset_0_0_0_1px_rgba(246,232,196,0.2),0_2px_10px_rgba(0,0,0,0.55)] focus-visible:outline-2 focus-visible:outline-[#dfc07b] cursor-pointer"
+          >
+            <img
+              src={PROTAGONIST_PORTRAIT.src}
+              alt={PROTAGONIST_PORTRAIT.alt}
+              referrerPolicy="no-referrer"
+              className="w-full h-full rounded-full object-cover object-top block group-hover:scale-105 transition-transform duration-150"
+            />
+            {traitPoints > 0 && (
+              <span
+                className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#8c2e26] border border-[#f3dfb6] text-[#fff6e3] text-[9.5px] font-mono-num font-bold leading-[14px] text-center"
+                title={`${traitPoints} 点未分配`}
+              >
+                {traitPoints}
+              </span>
+            )}
+          </button>
+
+          <div className="hidden xl:flex items-center divide-x divide-[#c59b45]/18">
             {TRAIT_ORDER.map((tid) => {
               const tDef = TRAITS[tid];
               const val = effectiveTraits[tid];
@@ -240,160 +449,160 @@ export const CrpgHudDock: React.FC<CrpgHudDockProps> = ({
                   type="button"
                   onClick={onOpenCharacter}
                   title={`${tDef.name} ${val}${bonus > 0 ? ` (+${bonus})` : ''}`}
-                  className="flex flex-col items-center gap-0.5 text-[#c59b45] hover:text-[#f3d184] transition-colors"
+                  className="px-2 flex flex-col items-center gap-0.5 text-[#c7a359] hover:text-[#f2d694] transition-colors cursor-pointer"
                 >
                   <div className="flex items-center gap-1">
-                    <CrpgTraitIcon trait={tid} className="w-3.5 h-3.5 shrink-0" />
+                    <CrpgTraitIcon trait={tid} className="w-3 h-3 shrink-0" />
                     <span
-                      className={`font-mono-num text-xs font-bold leading-none ${
-                        bonus > 0 ? 'text-[#f3d184]' : 'text-[#f1e7d2]'
+                      className={`font-mono-num text-[12px] font-bold leading-none ${
+                        bonus > 0 ? 'text-[#f2d694]' : 'text-[#f2e8d4]'
                       }`}
                     >
                       {val}
                     </span>
                   </div>
-                  <span className="text-[10px] text-[#9e937f] leading-none">{tDef.name}</span>
+                  <span className="text-[9.5px] tracking-[0.06em] text-[#9b907c] leading-none">
+                    {tDef.name}
+                  </span>
                 </button>
               );
             })}
           </div>
+        </div>
 
-          <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#c59b45]/18 text-[11px] font-mono-num text-[#d8ceb8]">
+        {/* Hairline Divider */}
+        <div aria-hidden="true" className="hidden sm:block w-px h-9 bg-gradient-to-b from-transparent via-[#c7a359]/40 to-transparent shrink-0" />
+
+        {/* Center Horological Anchor: Live Mini Brass Chronometer + Micro-Ledger */}
+        <div className="hidden md:flex items-center gap-2.5 shrink-0 pr-0.5">
+          <MiniChronometer day={day} minutes={minutes} size={34} />
+          <div className="flex flex-col gap-0.5 font-mono-num text-[10.5px] text-[#ded3be] leading-tight">
             <button
               type="button"
               onClick={onOpenShop}
               title="铜币 · 打开商铺"
-              className="inline-flex items-center gap-1 hover:text-[#f3d184] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1 hover:text-[#f2d694] transition-colors whitespace-nowrap cursor-pointer"
             >
-              <CrpgCoinIcon className="w-3.5 h-3.5 text-[#c59b45] shrink-0" />
-              <span>{coins}</span>
+              <CrpgCoinIcon className="w-3 h-3 text-[#d5b166] shrink-0" />
+              <span className="font-semibold text-[#f3e9d4]">{coins}</span>
             </button>
-            <span aria-hidden="true" className="text-[#4a4236]">·</span>
-            <button
-              type="button"
-              onClick={onOpenCanvas}
-              title="已收录线索 · 打开图谱"
-              className="inline-flex items-center gap-1 hover:text-[#f3d184] transition-colors whitespace-nowrap"
-            >
-              <CrpgClueIcon className="w-3.5 h-3.5 text-[#c59b45] shrink-0" />
-              <span>
-                {collectedCluesCount}/{CLUES.length}
-              </span>
-            </button>
-            <span aria-hidden="true" className="text-[#4a4236]">·</span>
-            <button
-              type="button"
-              onClick={onOpenDossiers}
-              title="纸质档案 · 打开检视"
-              className={`inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                pendingDossierPassages > 0
-                  ? 'text-[#f3d184] font-bold hover:text-[#fff1cc]'
-                  : 'hover:text-[#f3d184]'
-              }`}
-            >
-              <CrpgDossierIcon className="w-3.5 h-3.5 text-[#c59b45] shrink-0" />
-              <span>
-                {collectedDossiersCount}/{DOSSIERS.length}
-              </span>
-            </button>
+            <div className="flex items-center gap-2 text-[10px] text-[#b9ae98]">
+              <button
+                type="button"
+                onClick={onOpenCanvas}
+                title="已收录线索 · 打开图谱"
+                className="inline-flex items-center gap-0.5 hover:text-[#f2d694] transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <CrpgClueIcon className="w-2.5 h-2.5 text-[#c7a359] shrink-0" />
+                <span>
+                  {collectedCluesCount}/{CLUES.length}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={onOpenDossiers}
+                title="纸质档案 · 打开检视"
+                className={`inline-flex items-center gap-0.5 transition-colors whitespace-nowrap cursor-pointer ${
+                  pendingDossierPassages > 0
+                    ? 'text-[#f2d694] font-semibold hover:text-[#fff3d6]'
+                    : 'hover:text-[#f2d694]'
+                }`}
+              >
+                <CrpgDossierIcon className="w-2.5 h-2.5 text-[#c7a359] shrink-0" />
+                <span>
+                  {collectedDossiersCount}/{DOSSIERS.length}
+                </span>
+              </button>
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* Bottom-Right: Classic Compact CRPG Action Dock */}
-      <nav
-        aria-label="主行动栏"
-        className="pointer-events-auto crpg-hud-plate px-1.5 py-1.5 flex items-center gap-1 overflow-x-auto max-w-full"
-      >
-        {/* Primary Anchor: Truth Web */}
-        <DockTile
-          label="图谱"
-          hotkey="M"
-          badge={unverifiedCanvasCount > 0 ? String(unverifiedCanvasCount) : undefined}
-          badgeTone="dark"
-          primary
-          title="真相图谱 [M]"
-          onClick={onOpenCanvas}
-          icon={<CrpgTruthWebIcon className="w-[18px] h-[18px]" />}
-        />
+        {/* Hairline Divider */}
+        <div aria-hidden="true" className="hidden md:block w-px h-9 bg-gradient-to-b from-transparent via-[#c7a359]/40 to-transparent shrink-0" />
 
-        <DockTile
-          label="档案"
-          hotkey="D"
-          badge={pendingDossierPassages > 0 ? String(pendingDossierPassages) : undefined}
-          badgeTone="amber"
-          highlight={pendingDossierPassages > 0}
-          title="资料检视 [D]"
-          onClick={onOpenDossiers}
-          icon={<CrpgDossierIcon className="w-[18px] h-[18px] text-[#c59b45]" />}
-        />
+        {/* Right Wing: Disciplined Horological Action Keys */}
+        <nav aria-label="主行动栏" className="flex items-center gap-1 shrink-0">
+          <DockKey
+            label="图谱"
+            hotkey="M"
+            dotCount={unverifiedCanvasCount}
+            primary
+            title="真相图谱 [M]"
+            onClick={onOpenCanvas}
+            icon={<CrpgTruthWebIcon className="w-[17px] h-[17px]" />}
+          />
+          <DockKey
+            label="档案"
+            hotkey="D"
+            dotCount={pendingDossierPassages}
+            highlight={pendingDossierPassages > 0}
+            title="资料检视 [D]"
+            onClick={onOpenDossiers}
+            icon={<CrpgDossierIcon className="w-[17px] h-[17px] text-[#d5b166]" />}
+          />
+          <DockKey
+            label="角色"
+            hotkey="C"
+            dotCount={traitPoints}
+            dotCrimson
+            title="角色与声望 [C]"
+            onClick={onOpenCharacter}
+            icon={<CrpgCharacterIcon className="w-[17px] h-[17px] text-[#dcd0b6]" />}
+          />
+          <DockKey
+            label="任务"
+            hotkey="J"
+            dotCount={uncompletedBranchCount}
+            title="分歧任务 [J]"
+            onClick={onOpenTasks}
+            icon={<CrpgQuestIcon className="w-[17px] h-[17px] text-[#dcd0b6]" />}
+          />
+          <DockKey
+            label="商铺"
+            hotkey="B"
+            title="装备与黑市情报 [B]"
+            onClick={onOpenShop}
+            icon={<CrpgSatchelIcon className="w-[17px] h-[17px] text-[#dcd0b6]" />}
+          />
+          <DockKey
+            label="人物"
+            hotkey="N"
+            title="人物日程与档案 [N]"
+            onClick={onOpenDictionary}
+            icon={<CrpgRosterIcon className="w-[17px] h-[17px] text-[#dcd0b6]" />}
+          />
+          <DockKey
+            label="行记"
+            hotkey="L"
+            active={chronicleActive}
+            title="深夜行记 [L]"
+            onClick={onToggleChronicle}
+            icon={
+              <CrpgChronicleIcon
+                className={`w-[17px] h-[17px] ${chronicleActive ? 'text-[#f3dfb6]' : 'text-[#dcd0b6]'}`}
+              />
+            }
+          />
+        </nav>
 
-        <DockTile
-          label="角色"
-          hotkey="C"
-          badge={traitPoints > 0 ? `+${traitPoints}` : undefined}
-          badgeTone="crimson"
-          title="角色与声望 [C]"
-          onClick={onOpenCharacter}
-          icon={<CrpgCharacterIcon className="w-[18px] h-[18px] text-[#d4c4a2]" />}
-        />
+        {/* Hairline Divider */}
+        <div aria-hidden="true" className="w-px h-7 bg-[#c7a359]/25 mx-0.5 shrink-0" />
 
-        <DockTile
-          label="任务"
-          hotkey="J"
-          badge={uncompletedBranchCount > 0 ? String(uncompletedBranchCount) : undefined}
-          badgeTone="amber"
-          title="分歧任务 [J]"
-          onClick={onOpenTasks}
-          icon={<CrpgQuestIcon className="w-[18px] h-[18px] text-[#d4c4a2]" />}
-        />
-
-        <DockTile
-          label="商铺"
-          hotkey="B"
-          title="装备与黑市情报 [B]"
-          onClick={onOpenShop}
-          icon={<CrpgSatchelIcon className="w-[18px] h-[18px] text-[#d4c4a2]" />}
-        />
-
-        <DockTile
-          label="人物"
-          hotkey="N"
-          title="人物日程与档案 [N]"
-          onClick={onOpenDictionary}
-          icon={<CrpgRosterIcon className="w-[18px] h-[18px] text-[#d4c4a2]" />}
-        />
-
-        <DockTile
-          label="行记"
-          hotkey="L"
-          active={chronicleActive}
-          title="深夜行记 [L]"
-          onClick={onToggleChronicle}
-          icon={
-            <CrpgChronicleIcon
-              className={`w-[18px] h-[18px] ${chronicleActive ? 'text-[#8c2e26]' : 'text-[#d4c4a2]'}`}
-            />
-          }
-        />
-
-        <div aria-hidden="true" className="w-px h-9 bg-[#c59b45]/25 mx-0.5 shrink-0" />
-
-        {/* Quiet Icon-Only Utility Strip */}
+        {/* Utility Icons Cluster */}
         <div className="flex items-center gap-0.5 shrink-0">
           {onOpenTutorial && (
             <UtilIconBtn title="新手调查手册" onClick={onOpenTutorial}>
-              <BookOpen className="w-3.5 h-3.5 text-[#dfb868]" />
+              <BookOpen className="w-3.5 h-3.5 text-[#d9b66c]" />
             </UtilIconBtn>
           )}
           <UtilIconBtn title="存读档" onClick={onOpenSaves}>
-            <Save className="w-3.5 h-3.5 text-[#c59b45]" />
+            <Save className="w-3.5 h-3.5 text-[#c7a359]" />
           </UtilIconBtn>
           <UtilIconBtn title={audioMuted ? '音频（已静音）' : '音频设置'} onClick={onOpenAudio}>
             {audioMuted ? (
-              <VolumeX className="w-3.5 h-3.5 text-[#c85a4f]" />
+              <VolumeX className="w-3.5 h-3.5 text-[#d0665c]" />
             ) : (
-              <Volume2 className="w-3.5 h-3.5 text-[#c59b45]" />
+              <Volume2 className="w-3.5 h-3.5 text-[#c7a359]" />
             )}
           </UtilIconBtn>
           <UtilIconBtn
@@ -401,80 +610,80 @@ export const CrpgHudDock: React.FC<CrpgHudDockProps> = ({
             highlight={customConfigActive}
             onClick={onOpenConfigStudio}
           >
-            <FileJson className="w-3.5 h-3.5 text-[#c59b45]" />
+            <FileJson className="w-3.5 h-3.5 text-[#c7a359]" />
           </UtilIconBtn>
           <UtilIconBtn title="返回标题" onClick={onReturnTitle}>
-            <LogOut className="w-3.5 h-3.5 text-[#a99f8c]" />
+            <LogOut className="w-3.5 h-3.5 text-[#9c9280]" />
           </UtilIconBtn>
         </div>
-      </nav>
+      </div>
     </div>
   );
 };
 
-interface DockTileProps {
+interface DockKeyProps {
   label: string;
   hotkey: string;
   icon: React.ReactNode;
   title: string;
-  badge?: string;
-  badgeTone?: 'dark' | 'amber' | 'crimson';
+  dotCount?: number;
+  dotCrimson?: boolean;
   primary?: boolean;
   highlight?: boolean;
   active?: boolean;
   onClick: () => void;
 }
 
-const DockTile: React.FC<DockTileProps> = ({
+const DockKey: React.FC<DockKeyProps> = ({
   label,
   hotkey,
   icon,
   title,
-  badge,
-  badgeTone = 'amber',
+  dotCount = 0,
+  dotCrimson,
   primary,
   highlight,
   active,
   onClick,
 }) => {
-  const badgeClass =
-    badgeTone === 'dark'
-      ? 'bg-[#171411] text-[#f3d184] border border-[#c59b45]/80'
-      : badgeTone === 'crimson'
-      ? 'bg-[#8c2e26] text-[#faf2e1]'
-      : 'bg-[#c59b45] text-[#171411]';
-
   const shellClass = primary
-    ? 'vermilion-ribbon border border-[#f1e7d2]/35 text-[#faf2e1] hover:brightness-110'
+    ? 'crpg-hud-lacquer-key text-[#faf0d8]'
     : active
-    ? 'bg-[#e5d8bc] text-[#191612] border border-[#f4ebd6] font-bold'
+    ? 'bg-[#c7a359]/22 border border-[#dfc07b]/70 text-[#fff3d6]'
     : highlight
-    ? 'crpg-dock-btn border-[#c59b45]/80 text-[#f3dfb6]'
-    : 'crpg-dock-btn text-[#dfd5bf]';
+    ? 'crpg-dock-btn border-[#c7a359]/55 text-[#f4dfb0]'
+    : 'crpg-dock-btn text-[#ddd2bc]';
 
   return (
     <button
       type="button"
       onClick={onClick}
       title={title}
-      className={`relative h-[50px] min-w-[54px] px-2 transition-colors flex flex-col items-center justify-center gap-0.5 shrink-0 ${shellClass}`}
+      className={`relative h-[46px] min-w-[44px] sm:min-w-[50px] px-1.5 sm:px-2 flex flex-col items-center justify-center gap-0.5 shrink-0 cursor-pointer ${shellClass}`}
     >
       <span
-        className={`absolute top-0.5 left-1 text-[8.5px] font-mono-num leading-none ${
-          primary ? 'text-[#f6eedb]/65' : active ? 'text-[#5b5244]' : 'text-[#877c69]'
+        className={`hidden sm:block absolute top-[2px] left-[4px] text-[8px] font-mono-num leading-none ${
+          primary ? 'text-[#f8ead0]/60' : active ? 'text-[#f0d8a0]/85' : 'text-[#8e826d]'
         }`}
       >
         {hotkey}
       </span>
-      {badge && (
+      {dotCount > 0 && (
         <span
-          className={`absolute top-0.5 right-0.5 px-1 text-[9.5px] font-mono-num font-bold leading-tight ${badgeClass}`}
-        >
-          {badge}
-        </span>
+          className={`absolute top-[4px] right-[4px] w-[6px] h-[6px] rounded-full ${
+            dotCrimson
+              ? 'bg-[#d05248] shadow-[0_0_6px_rgba(208,82,72,0.8)]'
+              : primary
+              ? 'bg-[#f6dca0] shadow-[0_0_6px_rgba(246,220,160,0.8)]'
+              : 'bg-[#dfc07b] shadow-[0_0_5px_rgba(223,192,123,0.75)]'
+          }`}
+          aria-label={`${dotCount} 项待处理`}
+        />
       )}
       {icon}
-      <span className="text-[10.5px] font-medium whitespace-nowrap leading-none">{label}</span>
+      <span className="hidden sm:block text-[10px] font-medium tracking-[0.04em] whitespace-nowrap leading-none">
+        {label}
+      </span>
     </button>
   );
 };
@@ -489,10 +698,10 @@ const UtilIconBtn: React.FC<{
     type="button"
     title={title}
     onClick={onClick}
-    className={`h-[34px] w-[30px] flex items-center justify-center border transition-colors ${
+    className={`h-[30px] w-[28px] flex items-center justify-center border transition-colors cursor-pointer ${
       highlight
-        ? 'bg-[#2c2215] border-[#c59b45]/75'
-        : 'bg-transparent border-transparent hover:bg-[#2a231c] hover:border-[#c59b45]/35'
+        ? 'bg-[#c7a359]/18 border-[#c7a359]/60'
+        : 'bg-transparent border-transparent hover:bg-[#c7a359]/12 hover:border-[#c7a359]/35'
     }`}
   >
     {children}

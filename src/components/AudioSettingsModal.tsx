@@ -13,7 +13,6 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { MastheadOrnamentStrip } from './BroadsheetShell';
 import {
   BGM_TRACKS,
   DEFAULT_AUDIO_SETTINGS,
@@ -291,11 +290,6 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
-
-        <MastheadOrnamentStrip
-          editionLabel="留声机调音台 · 一九四八"
-          stampLabel="音律"
-        />
 
         <div className="flex-1 min-h-0 overflow-y-auto">
           {/* Top Instrument Switchboard: Master Knife-Switch + Etched Preset Selector Strip */}

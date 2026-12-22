@@ -2562,10 +2562,12 @@ export default function App() {
           onQuickAction={handleTutorialQuickAction}
         />
 
-        {/* Bottom Authentic CRPG HUD: Left Portrait & Traits Plaque + Right Engraved Icon Action Dock */}
+        {/* Bottom-Center Floating Nautical Brass Horological Console */}
         {started && !sealedEnding && !combatState && (
           <CrpgHudDock
             coins={coins}
+            day={day}
+            minutes={minutes}
             collectedCluesCount={collectedClues.size}
             collectedDossiersCount={collectedDossiers.size}
             pendingDossierPassages={pendingDossierPassages}

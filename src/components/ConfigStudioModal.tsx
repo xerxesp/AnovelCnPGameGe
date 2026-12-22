@@ -12,7 +12,6 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { MastheadOrnamentStrip } from './BroadsheetShell';
 import {
   getActiveContentConfig,
   isUsingCustomContentConfig,
@@ -293,11 +292,6 @@ export const ConfigStudioModal: React.FC<ConfigStudioModalProps> = ({
             </button>
           </div>
         </header>
-
-        <MastheadOrnamentStrip
-          editionLabel="排印工坊 · 校样编排 · 一九四八"
-          stampLabel="校样"
-        />
 
         {/* Tabs */}
         <nav className="shrink-0 bg-[#ded3bc] border-b-2 border-[#191714] px-5 pt-2.5 flex items-center gap-2">

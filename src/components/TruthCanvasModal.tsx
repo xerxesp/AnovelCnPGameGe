@@ -61,7 +61,6 @@ import type { FactionId } from '../data/gameData';
 import { playClick, playContradictionAlert, playPinSnap } from '../utils/sound';
 import { CrpgTruthWebIcon } from './CrpgIcons';
 import { TruthEmblem } from './TruthEmblem';
-import { MastheadOrnamentStrip } from './BroadsheetShell';
 
 interface TruthCanvasModalProps {
   open: boolean;
@@ -1828,11 +1827,6 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
               </button>
             </div>
           </header>
-
-          <MastheadOrnamentStrip
-            editionLabel="雾钟真相壁板 · 证据图谱 · 一九四八"
-            stampLabel="图谱"
-          />
 
           {/* Integrated Truth Bond Tier Strip (Bond tiers are ONLY shown here inside Truth Web) */}
           {bondSummary && (

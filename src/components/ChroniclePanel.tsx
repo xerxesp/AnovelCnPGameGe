@@ -13,7 +13,6 @@ import {
   X,
 } from 'lucide-react';
 import { CrpgQuestIcon, CrpgTraitIcon, CrpgTruthWebIcon } from './CrpgIcons';
-import { MastheadOrnamentStrip } from './BroadsheetShell';
 import {
   TRAITS,
   type DialogueChoice,
@@ -441,11 +440,6 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
           <X className="w-3.5 h-3.5" />
         </button>
       </div>
-
-      <MastheadOrnamentStrip
-        editionLabel="口供纪要 · 一九四八"
-        stampLabel="口供"
-      />
 
       {/* Live NPC Attitude & Truth-Echo Banner */}
       {activeNode && activeAttitude && (

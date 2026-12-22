@@ -32,11 +32,7 @@ import { CLUES, TRUTH_MAP, type FactionId, type TruthDraftState, type TruthId } 
 import type { BranchQuestDef } from '../data/crpgWorld';
 import { GEAR_MAP } from '../engine/rpgSystems';
 import { playClick } from '../utils/sound';
-import {
-  BroadsheetFlourishRule,
-  BroadsheetModalShell,
-  LetterpressStampMark,
-} from './BroadsheetShell';
+import { BroadsheetModalShell } from './BroadsheetShell';
 
 export type BondPrivilegeTab = 'innovation' | 'order' | 'doubt';
 
@@ -249,22 +245,10 @@ export const BondPrivilegesModal: React.FC<BondPrivilegesModalProps> = ({
             );
           })}
         </div>
-        <div className="hidden sm:flex items-center gap-2 pb-2 text-[11px] text-[#5e5445]">
-          <LetterpressStampMark
-            label={FACTION_VISUALS[activeTabMeta.faction].name}
-            year={`T${activeStatus.highestTier}`}
-            variant="square"
-            tone={
-              activeTab === 'innovation'
-                ? 'verdigris'
-                : activeTab === 'order'
-                ? 'ink'
-                : 'vermilion'
-            }
-            size="xs"
-            tiltDeg={-6}
-          />
-          <span className="tracking-[0.06em]">{activeTabMeta.edition}</span>
+        <div className="hidden sm:flex items-center pb-2 text-[11px] text-[#5e5445]">
+          <span className="tracking-[0.06em]">
+            {FACTION_VISUALS[activeTabMeta.faction].name} · T{activeStatus.highestTier} · {activeTabMeta.edition}
+          </span>
         </div>
       </div>
 
@@ -890,7 +874,9 @@ export const BondPrivilegesModal: React.FC<BondPrivilegesModalProps> = ({
               )}
               {bondSummary.hasDoubtT5 && (
                 <div className="border border-[#5c1e18] bg-[#211917] text-[#f0e4ce] p-4 space-y-2.5">
-                  <BroadsheetFlourishRule tone="gold-on-dark" label={DOUBT_FOURTH_MAN_DOSSIER.title} compact />
+                  <div className="pb-1.5 border-b border-[#c59b45]/35 text-xs font-display font-bold tracking-[0.14em] text-[#e6c985]">
+                    {DOUBT_FOURTH_MAN_DOSSIER.title}
+                  </div>
                   <p className="text-xs leading-relaxed text-[#e6d8be] tracking-[0.04em]">
                     {DOUBT_FOURTH_MAN_DOSSIER.monologue}
                   </p>
