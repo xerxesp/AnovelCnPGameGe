@@ -156,7 +156,7 @@ export function computeActiveGearTags(equippedGear: EquippedGearMap): string[] {
 export type SaveSlotId = 'auto' | 'slot_1' | 'slot_2' | 'slot_3';
 
 export interface SavedCrpgSnapshot {
-  version: 3;
+  version: 3 | 4;
   savedAt: number;
   currentMap: MapId;
   unlockedMaps: MapId[];
@@ -255,7 +255,7 @@ export function readAllSaveSlots(): Record<SaveSlotId, SavedCrpgSnapshot | null>
 export function writeSaveSlot(slotId: SaveSlotId, snapshot: SavedCrpgSnapshot): boolean {
   try {
     const all = readAllSaveSlots();
-    all[slotId] = { ...snapshot, version: 3, savedAt: Date.now() };
+    all[slotId] = { ...snapshot, savedAt: Date.now() };
     window.localStorage.setItem(SLOTS_STORAGE_KEY, JSON.stringify(all));
     return true;
   } catch {

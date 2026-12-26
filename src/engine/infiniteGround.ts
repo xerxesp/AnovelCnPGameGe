@@ -291,8 +291,8 @@ export function drawMacroGroundPatches(
       const cy = gy + 0.5 + tileHash(gx, gy, 79) * 2.2;
       const tx = Math.min(wb.size - 1, Math.floor(cx));
       const ty = Math.min(wb.size - 1, Math.floor(cy));
-      const tile = wb.tiles[ty]?.[tx];
-      if (!tile || tile === 'void' || tile === 'wall' || tile === 'carpet') continue;
+      const tile = wb.getTile(tx, ty);
+      if (tile === 'void' || tile === 'wall' || tile === 'carpet') continue;
 
       const iso = gridToIso(cx, cy);
       const rx = 56 + tileHash(gx, gy, 80) * 86;
@@ -365,25 +365,25 @@ export function drawOrganicGroundDetails(
     // Keep ornate cellar rug gold border along outer carpet edges
     ctx.strokeStyle = 'rgba(212, 166, 94, 0.42)';
     ctx.lineWidth = 1.4;
-    if (wb.tiles[gy - 1]?.[gx] !== 'carpet') {
+    if (wb.getTile(gx, gy - 1) !== 'carpet') {
       ctx.beginPath();
       ctx.moveTo(px, py - ISO_TILE_H * 0.5 + 2);
       ctx.lineTo(px + ISO_TILE_W * 0.5 - 3, py);
       ctx.stroke();
     }
-    if (wb.tiles[gy + 1]?.[gx] !== 'carpet') {
+    if (wb.getTile(gx, gy + 1) !== 'carpet') {
       ctx.beginPath();
       ctx.moveTo(px - ISO_TILE_W * 0.5 + 3, py);
       ctx.lineTo(px, py + ISO_TILE_H * 0.5 - 2);
       ctx.stroke();
     }
-    if (wb.tiles[gy]?.[gx - 1] !== 'carpet') {
+    if (wb.getTile(gx - 1, gy) !== 'carpet') {
       ctx.beginPath();
       ctx.moveTo(px - ISO_TILE_W * 0.5 + 3, py);
       ctx.lineTo(px, py - ISO_TILE_H * 0.5 + 2);
       ctx.stroke();
     }
-    if (wb.tiles[gy]?.[gx + 1] !== 'carpet') {
+    if (wb.getTile(gx + 1, gy) !== 'carpet') {
       ctx.beginPath();
       ctx.moveTo(px, py + ISO_TILE_H * 0.5 - 2);
       ctx.lineTo(px + ISO_TILE_W * 0.5 - 3, py);
@@ -739,8 +739,8 @@ export function drawGroundClutterProps(
   ctx.save();
   for (let gy = startY; gy <= endY; gy++) {
     for (let gx = startX; gx <= endX; gx++) {
-      const tile = wb.tiles[gy]?.[gx];
-      if (!tile || tile === 'void' || tile === 'wall' || tile === 'water') continue;
+      const tile = wb.getTile(gx, gy);
+      if (tile === 'void' || tile === 'wall' || tile === 'water') continue;
 
       const h = tileHash(gx, gy, 521);
       if (h < 0.72) continue;

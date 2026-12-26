@@ -10,7 +10,7 @@
 
 import type { MapId, TraitId } from '../data/crpgWorld';
 import type { TruthId } from '../data/gameData';
-import type { GridPoint } from './pathfinding';
+import type { GridPoint, WalkabilityGrid } from './pathfinding';
 import { findAStarPath } from './pathfinding';
 import { DISTRICT_BLUEPRINTS, localToWorldGrid, UNIFIED_WORLD_BLUEPRINT } from './districtMaps';
 
@@ -507,14 +507,14 @@ export function gridManhattan(a: GridPoint, b: GridPoint): number {
 export function canMeleeAttack(
   a: GridPoint,
   b: GridPoint,
-  walkable?: boolean[][]
+  walkable?: WalkabilityGrid
 ): boolean {
   const dx = Math.abs(a.x - b.x);
   const dy = Math.abs(a.y - b.y);
   if (dx + dy === 1) return true;
   if (dx === 1 && dy === 1) {
     if (!walkable) return true;
-    return Boolean(walkable[a.y]?.[b.x] || walkable[b.y]?.[a.x]);
+    return Boolean(walkable.isWalkable(b.x, a.y) || walkable.isWalkable(a.x, b.y));
   }
   return false;
 }
@@ -522,7 +522,7 @@ export function canMeleeAttack(
 export function computeOfficerIntent(
   enemy: CombatEnemyState,
   player: CombatPlayerState,
-  walkable?: boolean[][]
+  walkable?: WalkabilityGrid
 ): {
   label: string;
   tile: GridPoint | null;
@@ -649,10 +649,10 @@ export function createCombatState(
 export function computeReachableTiles(
   origin: GridPoint,
   blocked: GridPoint[],
-  walkable: boolean[][],
+  walkable: WalkabilityGrid,
   maxSteps = MOVE_RANGE_TILES
 ): GridPoint[] {
-  const size = walkable.length;
+  const size = walkable.width;
   const blockedSet = new Set(blocked.map((b) => `${b.x},${b.y}`));
   const visited = new Map<string, number>();
   const queue: Array<{ x: number; y: number; dist: number }> = [{ x: origin.x, y: origin.y, dist: 0 }];
@@ -673,7 +673,7 @@ export function computeReachableTiles(
       const nx = cur.x + dx;
       const ny = cur.y + dy;
       if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
-      if (!walkable[ny]?.[nx]) continue;
+      if (!walkable.isWalkable(nx, ny)) continue;
       const key = `${nx},${ny}`;
       if (blockedSet.has(key)) continue;
       if (visited.has(key)) continue;
@@ -691,7 +691,7 @@ export function computeReachableTiles(
  */
 export function computeTargetTiles(
   state: CombatState,
-  walkable: boolean[][]
+  walkable: WalkabilityGrid
 ): GridPoint[] {
   const { player, enemy, actionMode } = state;
   if (state.phase !== 'player' || player.ap <= 0) return [];
@@ -714,14 +714,14 @@ export function computeTargetTiles(
   }
   if (actionMode === 'distraction' || actionMode === 'tripwire') {
     const range = actionMode === 'distraction' ? DISTRACTION_RANGE : TRIPWIRE_RANGE;
-    const size = walkable.length;
+    const size = walkable.width;
     const res: GridPoint[] = [];
     for (let dy = -range; dy <= range; dy++) {
       for (let dx = -range; dx <= range; dx++) {
         const nx = player.gx + dx;
         const ny = player.gy + dy;
         if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
-        if (!walkable[ny]?.[nx]) continue;
+        if (!walkable.isWalkable(nx, ny)) continue;
         if (nx === player.gx && ny === player.gy) continue;
         if (nx === enemy.gx && ny === enemy.gy) continue;
         if (Math.abs(dx) + Math.abs(dy) <= range + 1) {
@@ -1561,7 +1561,7 @@ export function applyPersuasion(
  */
 export function resolveEnemyTurn(
   state: CombatState,
-  walkable: boolean[][]
+  walkable: WalkabilityGrid
 ): CombatState {
   if (state.phase === 'victory' || state.phase === 'defeat' || state.phase === 'fled') {
     return state;
@@ -1678,7 +1678,7 @@ export function resolveEnemyTurn(
         const steps = Math.min(stepBudget, enemy.distractedTarget ? path.length : Math.max(0, path.length - 1));
         for (let i = 0; i < steps; i++) {
           const step = path[i];
-          if (usedFallback && !walkable[step.y]?.[step.x]) break;
+          if (usedFallback && !walkable.isWalkable(step.x, step.y)) break;
           if (step.x === player.gx && step.y === player.gy) break;
           enemy.gx = step.x;
           enemy.gy = step.y;

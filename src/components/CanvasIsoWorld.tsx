@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Clock, Crosshair, Eye, Lock, Map as MapIcon, MessageSquare, Minus, Plus, Search, Sparkles } from 'lucide-react';
+import { Clock, Compass, Crosshair, Eye, Lock, Map as MapIcon, MessageSquare, Minus, Plus, Search, Sparkles } from 'lucide-react';
 import { CrpgDistrictIcon, CrpgPhaseIcon } from './CrpgIcons';
 import {
   BRANCH_QUESTS,
@@ -24,12 +24,15 @@ import {
   type TimePhaseVisuals,
 } from '../engine/clockSchedule';
 import {
+  CITY_QUARTERS,
   DISTRICT_BLUEPRINTS,
   UNIFIED_WORLD_BLUEPRINT,
   computeUnifiedWalkable,
   localToWorldGrid,
+  resolveCityQuarter,
   worldGridToDistrict,
   type BenchSpot,
+  type CitySignpost,
   type CorridorGate,
   type IsoProp,
   type LightSource,
@@ -889,6 +892,114 @@ function drawPropShadow(
         lenScale: cellarLen * 0.82,
       });
     }
+    return;
+  }
+
+  if (prop.kind === 'newsstand') {
+    const sprite = getIsoSprite('prop_newsstand');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    drawContactAo(ctx, p.x, p.y + 4, 30, 12.5, 0.48);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, 72, {
+        targetH: 72,
+        reactToLamps: true,
+        lenScale: 0.88,
+      });
+    }
+    return;
+  }
+
+  if (prop.kind === 'phone_booth') {
+    const sprite = getIsoSprite('prop_phone_booth');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    drawContactAo(ctx, p.x, p.y + 3, 15, 7, 0.46);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, 68, {
+        targetH: 68,
+        reactToLamps: true,
+        lenScale: 0.92,
+      });
+    }
+    return;
+  }
+
+  if (prop.kind === 'bike_rack') {
+    const sprite = getIsoSprite('prop_bike');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    drawContactAo(ctx, p.x, p.y + 3, 20, 8.5, 0.42);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, 42, {
+        targetH: 42,
+        flipX: (Math.round(prop.gx) % 2) === 1,
+        reactToLamps: true,
+        lenScale: 0.78,
+      });
+    }
+    return;
+  }
+
+  const castBoxShadow = (
+    gx: number,
+    gy: number,
+    bw: number,
+    bd: number,
+    bh: number,
+    lenScale = 0.82
+  ) => {
+    const center = gridToIso(gx + bw * 0.5, gy + bd * 0.5);
+    const sv = resolveShadowVector(
+      center.x,
+      center.y,
+      bh,
+      skyShadow,
+      lights,
+      gridToIso,
+      lampGlow,
+      { reactToLamps: true, lenScale: cellarLen * lenScale }
+    );
+    drawProjectedBoxShadow(ctx, gx, gy, bw, bd, bh, sv.dx, sv.dy, sv.alpha, gridToIso);
+  };
+
+  if (prop.kind === 'tram_car') {
+    const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
+    drawContactAo(ctx, anchor.cx, anchor.by - 4, anchor.footprintW * 0.48, 19, 0.58);
+    castBoxShadow(prop.gx, prop.gy, w, d, 58, 0.88);
+    return;
+  }
+
+  if (prop.kind === 'planter_box') {
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    drawContactAo(ctx, p.x, p.y + 2, 16, 7.5, 0.44);
+    castBoxShadow(prop.gx + 0.15, prop.gy + 0.15, 0.7, 0.7, 20, 0.72);
+    return;
+  }
+
+  if (prop.kind === 'handcart') {
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    drawContactAo(ctx, p.x, p.y + 3, 22, 9.5, 0.46);
+    castBoxShadow(prop.gx + 0.1, prop.gy + 0.15, 0.8, 0.7, 24, 0.78);
+    return;
+  }
+
+  if (prop.kind === 'hydrant') {
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    drawContactAo(ctx, p.x, p.y + 2, 8, 4, 0.42);
+    castBoxShadow(prop.gx + 0.35, prop.gy + 0.35, 0.3, 0.3, 22, 0.78);
+    return;
+  }
+
+  if (prop.kind === 'brazier') {
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    drawContactAo(ctx, p.x, p.y + 2, 12, 5.5, 0.46);
+    castBoxShadow(prop.gx + 0.25, prop.gy + 0.25, 0.5, 0.5, 26, 0.65);
+    return;
+  }
+
+  if (prop.kind === 'gravestone') {
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    drawContactAo(ctx, p.x, p.y + 2, 13, 5.8, 0.44);
+    castBoxShadow(prop.gx + 0.3, prop.gy + 0.3, 0.4, 0.4, 32, 0.86);
+    return;
   }
 }
 
@@ -1773,6 +1884,489 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
       return;
     }
   }
+
+  // --- 1940s CORNER NEWSSTAND KIOSK (REUSES EXISTING ATLAS SPRITE) ---
+  if (prop.kind === 'newsstand') {
+    const sprite = getIsoSprite('prop_newsstand');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    if (sprite) {
+      drawAnchoredSprite(ctx, sprite, p.x, p.y + 10, { targetH: 74 });
+      if (lampGlow > 0.14) {
+        const flick = 0.92 + Math.sin(now * 0.006 + prop.gx * 1.3) * 0.08;
+        const g = ctx.createRadialGradient(p.x, p.y - 38, 2, p.x, p.y - 38, 28);
+        g.addColorStop(0, `rgba(255, 214, 128, ${(0.48 * flick * lampGlow).toFixed(2)})`);
+        g.addColorStop(1, 'rgba(240, 174, 68, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y - 38, 28, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return;
+    }
+  }
+
+  // --- 1940s ENAMEL TELEPHONE BOOTH (REUSES EXISTING ATLAS SPRITE) ---
+  if (prop.kind === 'phone_booth') {
+    const sprite = getIsoSprite('prop_phone_booth');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    if (sprite) {
+      drawAnchoredSprite(ctx, sprite, p.x, p.y + 9, { targetH: 68 });
+      if (lampGlow > 0.16) {
+        const g = ctx.createRadialGradient(p.x, p.y - 40, 2, p.x, p.y - 40, 22);
+        g.addColorStop(0, `rgba(246, 206, 128, ${(0.38 * lampGlow).toFixed(2)})`);
+        g.addColorStop(1, 'rgba(240, 174, 68, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y - 40, 22, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return;
+    }
+  }
+
+  // --- PARKED VINTAGE BICYCLE (REUSES EXISTING ATLAS SPRITE) ---
+  if (prop.kind === 'bike_rack') {
+    const sprite = getIsoSprite('prop_bike');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    if (sprite) {
+      drawAnchoredSprite(ctx, sprite, p.x, p.y + 7, {
+        targetH: 42,
+        flipX: (Math.round(prop.gx) % 2) === 1,
+      });
+      return;
+    }
+  }
+
+  // --- VINTAGE 1940s FOGBELL ELECTRIC STREETCAR / TRAM CAR ---
+  if (prop.kind === 'tram_car') {
+    const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
+    const dirAlongX = w >= d;
+    const p0 = gridToIso(prop.gx + (dirAlongX ? 0.15 : 0.5), prop.gy + (dirAlongX ? 0.5 : 0.15));
+    const p1 = gridToIso(prop.gx + (dirAlongX ? w - 0.15 : 0.5), prop.gy + (dirAlongX ? 0.5 : d - 0.15));
+    const side = dirAlongX ? { x: -12, y: 6 } : { x: 12, y: 6 };
+    const bodyH = 44;
+    const skirtY = -8;
+    ctx.save();
+
+    // Bogie wheels / iron undercarriage
+    ctx.fillStyle = '#18191b';
+    for (const frac of [0.22, 0.78]) {
+      const wx = p0.x + (p1.x - p0.x) * frac;
+      const wy = p0.y + (p1.y - p0.y) * frac;
+      ctx.beginPath();
+      ctx.ellipse(wx, wy + 1, 10, 4.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Back-side extruded wall
+    ctx.fillStyle = '#2d3b34';
+    ctx.strokeStyle = '#141210';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(p0.x + side.x, p0.y + side.y + skirtY);
+    ctx.lineTo(p1.x + side.x, p1.y + side.y + skirtY);
+    ctx.lineTo(p1.x + side.x, p1.y + side.y + skirtY - bodyH);
+    ctx.lineTo(p0.x + side.x, p0.y + side.y + skirtY - bodyH);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Front-side lower oxblood trim & upper muted sage-olive hull
+    ctx.fillStyle = '#3b4a41';
+    ctx.beginPath();
+    ctx.moveTo(p0.x - side.x, p0.y - side.y + skirtY);
+    ctx.lineTo(p1.x - side.x, p1.y - side.y + skirtY);
+    ctx.lineTo(p1.x - side.x, p1.y - side.y + skirtY - bodyH);
+    ctx.lineTo(p0.x - side.x, p0.y - side.y + skirtY - bodyH);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Lower oxblood stripe
+    ctx.fillStyle = '#6c2924';
+    ctx.beginPath();
+    ctx.moveTo(p0.x - side.x, p0.y - side.y + skirtY);
+    ctx.lineTo(p1.x - side.x, p1.y - side.y + skirtY);
+    ctx.lineTo(p1.x - side.x, p1.y - side.y + skirtY - 14);
+    ctx.lineTo(p0.x - side.x, p0.y - side.y + skirtY - 14);
+    ctx.closePath();
+    ctx.fill();
+
+    // Glowing passenger windows (4 arched woodcut panes)
+    const winAlpha = Math.max(0.28, Math.min(0.95, 0.35 + lampGlow * 0.65));
+    for (let i = 0; i < 4; i++) {
+      const t0 = 0.12 + i * 0.2;
+      const t1 = t0 + 0.14;
+      const x0 = p0.x - side.x + (p1.x - p0.x) * t0;
+      const y0 = p0.y - side.y + (p1.y - p0.y) * t0 + skirtY - 20;
+      const x1 = p0.x - side.x + (p1.x - p0.x) * t1;
+      const y1 = p0.y - side.y + (p1.y - p0.y) * t1 + skirtY - 20;
+      ctx.fillStyle = `rgba(242, 198, 114, ${winAlpha.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.lineTo(x1, y1 - 16);
+      ctx.lineTo(x0, y0 - 16);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#1b1815';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+
+    // End cab face + round brass headlamp
+    const endX = p1.x;
+    const endY = p1.y + skirtY;
+    ctx.fillStyle = '#4f221e';
+    ctx.beginPath();
+    ctx.moveTo(endX - side.x, endY);
+    ctx.lineTo(endX + side.x, endY + side.y * 2);
+    ctx.lineTo(endX + side.x, endY + side.y * 2 - bodyH);
+    ctx.lineTo(endX - side.x, endY - bodyH);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#141210';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Brass headlamp glow
+    const hx = endX;
+    const hy = endY + side.y - 10;
+    if (lampGlow > 0.14) {
+      const hg = ctx.createRadialGradient(hx, hy, 1, hx, hy, 22);
+      hg.addColorStop(0, `rgba(255, 232, 168, ${(0.72 * lampGlow).toFixed(2)})`);
+      hg.addColorStop(1, 'rgba(240, 184, 88, 0)');
+      ctx.fillStyle = hg;
+      ctx.beginPath();
+      ctx.arc(hx, hy, 22, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#f4d68c';
+    ctx.strokeStyle = '#241e18';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(hx, hy, 3.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Clerestory roof
+    ctx.fillStyle = '#24292e';
+    ctx.beginPath();
+    ctx.moveTo(p0.x - side.x * 1.05, p0.y - side.y * 1.05 + skirtY - bodyH);
+    ctx.lineTo(p1.x - side.x * 1.05, p1.y - side.y * 1.05 + skirtY - bodyH);
+    ctx.lineTo(p1.x + side.x * 1.05, p1.y + side.y * 1.05 + skirtY - bodyH);
+    ctx.lineTo(p0.x + side.x * 1.05, p0.y + side.y * 1.05 + skirtY - bodyH);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Roof clerestory ridge & folded iron pantograph
+    const midX = anchor.cx;
+    const midY = (p0.y + p1.y) * 0.5 + skirtY - bodyH - 4;
+    ctx.strokeStyle = '#181a1c';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(midX - 10, midY);
+    ctx.lineTo(midX, midY - 16);
+    ctx.lineTo(midX + 10, midY);
+    ctx.moveTo(midX - 11, midY - 16);
+    ctx.lineTo(midX + 11, midY - 16);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  // --- CARVED STONE STREET PLANTER TROUGH WITH DAMP FERNS ---
+  if (prop.kind === 'planter_box') {
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    ctx.save();
+    // Carved limestone planter box (left & right faces)
+    ctx.fillStyle = '#5e5a50';
+    ctx.strokeStyle = '#161411';
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.moveTo(p.x - 16, p.y - 2);
+    ctx.lineTo(p.x, p.y + 6);
+    ctx.lineTo(p.x, p.y - 8);
+    ctx.lineTo(p.x - 16, p.y - 16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#47443c';
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y + 6);
+    ctx.lineTo(p.x + 16, p.y - 2);
+    ctx.lineTo(p.x + 16, p.y - 16);
+    ctx.lineTo(p.x, p.y - 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Rim & dark damp soil
+    ctx.fillStyle = '#7c7669';
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y - 24);
+    ctx.lineTo(p.x + 17, p.y - 16);
+    ctx.lineTo(p.x, p.y - 8);
+    ctx.lineTo(p.x - 17, p.y - 16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#24201a';
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y - 21);
+    ctx.lineTo(p.x + 12, p.y - 15.5);
+    ctx.lineTo(p.x, p.y - 10.5);
+    ctx.lineTo(p.x - 12, p.y - 15.5);
+    ctx.closePath();
+    ctx.fill();
+
+    // Muted sage/pinewood woodcut foliage tufts
+    const sway = Math.sin(now * 0.002 + prop.gx * 1.1) * 1.2;
+    const leaves = [
+      { ox: -7, oy: -20, rx: 6, ry: 4.5, col: '#2f4536' },
+      { ox: 6, oy: -19, rx: 6.5, ry: 4.5, col: '#3a5442' },
+      { ox: 0, oy: -24, rx: 8, ry: 5.5, col: '#47634d' },
+      { ox: -3, oy: -22, rx: 4, ry: 3.5, col: '#5c785c' },
+    ];
+    for (const lf of leaves) {
+      ctx.fillStyle = lf.col;
+      ctx.beginPath();
+      ctx.ellipse(p.x + lf.ox + sway * 0.5, p.y + lf.oy, lf.rx, lf.ry, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#141a15';
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
+    }
+    ctx.restore();
+    return;
+  }
+
+  // --- TWO-WHEELED WOODEN CARGO HANDCART WITH BURLAP SACKS ---
+  if (prop.kind === 'handcart') {
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    ctx.save();
+    // Wooden handles extending to the left
+    ctx.strokeStyle = '#3b2d20';
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.moveTo(p.x - 22, p.y - 4);
+    ctx.lineTo(p.x - 6, p.y - 10);
+    ctx.moveTo(p.x - 18, p.y + 1);
+    ctx.lineTo(p.x - 2, p.y - 5);
+    ctx.stroke();
+
+    // Cart plank bed
+    ctx.fillStyle = '#5c432c';
+    ctx.strokeStyle = '#19140f';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(p.x - 14, p.y - 9);
+    ctx.lineTo(p.x + 8, p.y - 18);
+    ctx.lineTo(p.x + 20, p.y - 11);
+    ctx.lineTo(p.x - 2, p.y - 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Heaped burlap sacks & tied crate
+    ctx.fillStyle = '#9a8460';
+    ctx.beginPath();
+    ctx.ellipse(p.x + 3, p.y - 16, 10, 6.5, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#856e4d';
+    ctx.beginPath();
+    ctx.ellipse(p.x + 9, p.y - 14, 7.5, 5, 0.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#6c4d32';
+    ctx.fillRect(p.x - 8, p.y - 21, 9, 9);
+    ctx.strokeRect(p.x - 8, p.y - 21, 9, 9);
+
+    // Front spoked iron-rimmed wheel
+    ctx.strokeStyle = '#1c1814';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.ellipse(p.x + 8, p.y - 1, 7, 9, -0.2, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = '#4e3926';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(p.x + 2, p.y - 1);
+    ctx.lineTo(p.x + 14, p.y - 1);
+    ctx.moveTo(p.x + 8, p.y - 9);
+    ctx.lineTo(p.x + 8, p.y + 7);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  // --- CAST-IRON CRIMSON FIRE HYDRANT ---
+  if (prop.kind === 'hydrant') {
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    ctx.save();
+    ctx.fillStyle = '#201e1d';
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + 1, 7, 3.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#7e2a24';
+    ctx.strokeStyle = '#14110f';
+    ctx.lineWidth = 1.3;
+    ctx.fillRect(p.x - 4.2, p.y - 18, 8.4, 18);
+    ctx.strokeRect(p.x - 4.2, p.y - 18, 8.4, 18);
+
+    // Side brass nozzles
+    ctx.fillStyle = '#c59b45';
+    ctx.fillRect(p.x - 6.8, p.y - 14.5, 2.8, 4.2);
+    ctx.fillRect(p.x + 4.0, p.y - 14.5, 2.8, 4.2);
+
+    // Domed cap + top nut
+    ctx.fillStyle = '#92342c';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y - 18, 4.6, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#dfc07b';
+    ctx.fillRect(p.x - 1.5, p.y - 24, 3, 2.5);
+    ctx.restore();
+    return;
+  }
+
+  // --- WROUGHT-IRON NIGHTWATCH COAL BRAZIER (WITH LIVE FLICKERING EMBERS) ---
+  if (prop.kind === 'brazier') {
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    const flick = 0.86 + Math.sin(now * 0.011 + prop.gx * 2.1) * 0.14;
+    ctx.save();
+    // Warm ember bounce light pool on wet cobble
+    if (lampGlow > 0.08) {
+      const bg = ctx.createRadialGradient(p.x, p.y - 4, 2, p.x, p.y - 4, 38 * flick);
+      bg.addColorStop(0, `rgba(255, 148, 56, ${(0.34 * flick * Math.max(0.45, lampGlow)).toFixed(2)})`);
+      bg.addColorStop(1, 'rgba(200, 82, 24, 0)');
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y - 2, 38 * flick, 18 * flick, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Iron tripod legs
+    ctx.strokeStyle = '#1b1a18';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(p.x - 8, p.y + 2);
+    ctx.lineTo(p.x - 2, p.y - 14);
+    ctx.moveTo(p.x + 8, p.y + 2);
+    ctx.lineTo(p.x + 2, p.y - 14);
+    ctx.moveTo(p.x, p.y + 4);
+    ctx.lineTo(p.x, p.y - 14);
+    ctx.stroke();
+
+    // Iron fire basket
+    ctx.fillStyle = '#252320';
+    ctx.strokeStyle = '#141210';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(p.x - 10, p.y - 24);
+    ctx.lineTo(p.x + 10, p.y - 24);
+    ctx.lineTo(p.x + 7, p.y - 13);
+    ctx.lineTo(p.x - 7, p.y - 13);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing coal bed & lively woodcut flame tongues
+    ctx.fillStyle = '#ff9238';
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y - 24, 8, 3.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffd06b';
+    ctx.beginPath();
+    ctx.moveTo(p.x - 6, p.y - 24);
+    ctx.quadraticCurveTo(p.x - 2, p.y - 36 * flick - 4, p.x, p.y - 34 * flick - 6);
+    ctx.quadraticCurveTo(p.x + 4, p.y - 30 * flick - 4, p.x + 6, p.y - 24);
+    ctx.closePath();
+    ctx.fill();
+
+    // Iron cage bars across basket
+    ctx.strokeStyle = '#191714';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(p.x - 4, p.y - 24);
+    ctx.lineTo(p.x - 3, p.y - 13);
+    ctx.moveTo(p.x + 4, p.y - 24);
+    ctx.lineTo(p.x + 3, p.y - 13);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  // --- WEATHERED GOTHIC LIMESTONE GRAVESTONE / CROSS SLAB ---
+  if (prop.kind === 'gravestone') {
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    const variant = Math.abs(Math.floor(prop.gx * 7 + prop.gy * 13)) % 3;
+    ctx.save();
+    // Mossy stone plinth
+    ctx.fillStyle = '#3d4239';
+    ctx.strokeStyle = '#151614';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(p.x - 11, p.y);
+    ctx.lineTo(p.x, p.y + 5);
+    ctx.lineTo(p.x + 11, p.y);
+    ctx.lineTo(p.x, p.y - 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.translate(p.x, p.y - 1);
+    if (variant === 0) {
+      // Slightly tilted cross
+      ctx.rotate(-0.07);
+      ctx.fillStyle = '#70716b';
+      ctx.fillRect(-2.8, -32, 5.6, 32);
+      ctx.strokeRect(-2.8, -32, 5.6, 32);
+      ctx.fillRect(-9.5, -24, 19, 5);
+      ctx.strokeRect(-9.5, -24, 19, 5);
+    } else if (variant === 1) {
+      // Rounded Gothic headstone
+      ctx.rotate(0.04);
+      ctx.fillStyle = '#666862';
+      ctx.beginPath();
+      ctx.moveTo(-8, 0);
+      ctx.lineTo(-8, -22);
+      ctx.arc(0, -22, 8, Math.PI, 0);
+      ctx.lineTo(8, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(28, 30, 26, 0.55)';
+      ctx.beginPath();
+      ctx.moveTo(-4, -18);
+      ctx.lineTo(4, -18);
+      ctx.moveTo(-4, -13);
+      ctx.lineTo(3, -13);
+      ctx.stroke();
+    } else {
+      // Tapered obelisk stele
+      ctx.fillStyle = '#5e615c';
+      ctx.beginPath();
+      ctx.moveTo(-6, 0);
+      ctx.lineTo(-3.8, -30);
+      ctx.lineTo(0, -37);
+      ctx.lineTo(3.8, -30);
+      ctx.lineTo(6, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+    return;
+  }
 }
 
 function drawPlayerInvestigator(
@@ -2342,10 +2936,72 @@ function drawCorridorGate(
   ctx.restore();
 }
 
+function drawCitySignpost(
+  ctx: CanvasRenderingContext2D,
+  sp: CitySignpost,
+  isHovered: boolean,
+  nowMs: number
+) {
+  const p = gridToIso(sp.gx + 0.5, sp.gy + 0.5);
+  ctx.save();
+  // Ground contact AO
+  ctx.fillStyle = 'rgba(8, 10, 14, 0.48)';
+  ctx.beginPath();
+  ctx.ellipse(p.x, p.y + 2, 12, 5.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Iron & timber post
+  ctx.fillStyle = isHovered ? '#3d3326' : '#241e18';
+  ctx.fillRect(p.x - 2.6, p.y - 46, 5.2, 48);
+  ctx.strokeStyle = isHovered ? '#e8c474' : 'rgba(197, 155, 69, 0.45)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(p.x - 2.6, p.y - 46, 5.2, 48);
+
+  // Top brass finial
+  const pulse = isHovered ? 0.92 + Math.sin(nowMs * 0.008) * 0.08 : 1;
+  ctx.fillStyle = `rgba(218, 178, 96, ${pulse.toFixed(2)})`;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y - 48, 3.6, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Left directional blade
+  ctx.fillStyle = isHovered ? '#4c3824' : '#302418';
+  ctx.beginPath();
+  ctx.moveTo(p.x + 1, p.y - 41);
+  ctx.lineTo(p.x - 19, p.y - 41);
+  ctx.lineTo(p.x - 25, p.y - 36.5);
+  ctx.lineTo(p.x - 19, p.y - 32);
+  ctx.lineTo(p.x + 1, p.y - 32);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = isHovered ? '#f0cf82' : '#9c7d42';
+  ctx.lineWidth = 1.1;
+  ctx.stroke();
+
+  // Right directional blade
+  ctx.fillStyle = isHovered ? '#594228' : '#392a1c';
+  ctx.beginPath();
+  ctx.moveTo(p.x - 1, p.y - 30);
+  ctx.lineTo(p.x + 19, p.y - 30);
+  ctx.lineTo(p.x + 25, p.y - 25.5);
+  ctx.lineTo(p.x + 19, p.y - 21);
+  ctx.lineTo(p.x - 1, p.y - 21);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Tiny brass rivet strokes on blades
+  ctx.fillStyle = '#e6c882';
+  ctx.fillRect(p.x - 14, p.y - 37, 10, 1.4);
+  ctx.fillRect(p.x + 4, p.y - 26, 10, 1.4);
+  ctx.restore();
+}
+
 type PendingInteraction =
   | { type: 'entity'; entity: ResolvedEntity }
   | { type: 'bench'; bench: BenchSpot & { mapId: MapId } }
-  | { type: 'gate'; gate: CorridorGate };
+  | { type: 'gate'; gate: CorridorGate }
+  | { type: 'signpost'; signpost: CitySignpost };
 
 export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
   mapId,
@@ -2379,9 +3035,17 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const lightCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const minimapCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const lastMinimapAtRef = useRef(0);
+  const signpostTimerRef = useRef<number | null>(null);
 
   const [inspectHighlight, setInspectHighlight] = useState(false);
   const [zoom, setZoom] = useState(1.0);
+  const [activeQuarterLabel, setActiveQuarterLabel] = useState<string | null>(null);
+  const [signpostBanner, setSignpostBanner] = useState<{
+    title: string;
+    directions: string[];
+  } | null>(null);
   const [hoveredTarget, setHoveredTarget] = useState<{
     id: string;
     name: string;
@@ -2389,8 +3053,28 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     attitude?: NpcAttitudeResult;
     isBench?: boolean;
     isGate?: boolean;
+    isSignpost?: boolean;
   } | null>(null);
   const [nearbyPrompt, setNearbyPrompt] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (signpostTimerRef.current !== null) {
+        window.clearTimeout(signpostTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showSignpostCard = useCallback((sp: CitySignpost) => {
+    setSignpostBanner({ title: sp.name, directions: sp.directions });
+    if (signpostTimerRef.current !== null) {
+      window.clearTimeout(signpostTimerRef.current);
+    }
+    signpostTimerRef.current = window.setTimeout(() => {
+      setSignpostBanner(null);
+      signpostTimerRef.current = null;
+    }, 6000);
+  }, []);
 
   // Preload & slice all 1940s woodcut character sprites, scene props, terrain textures & district backdrops
   useEffect(() => {
@@ -2502,11 +3186,13 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     hoverEntityId: null as string | null,
     hoverBenchId: null as string | null,
     hoverGateId: null as string | null,
+    hoverSignpostId: null as string | null,
     ripples: [] as ClickRipple[],
     stepRipples: [] as StepRipple[],
     keysDown: new Set<string>(),
     lastSyncAt: 0,
     activeZone: mapId as MapId,
+    activeQuarterId: 'core_yard',
     prevBackdropZone: mapId as MapId,
     backdropFade: 1,
   });
@@ -2600,6 +3286,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     onInteractEntity,
     onWaitNextPhase,
     onOpenWorldMap,
+    showSignpostCard,
     resolvedPoliceIds,
     combatState: combatState ?? null,
     onEncounterPolice,
@@ -2623,6 +3310,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     onInteractEntity,
     onWaitNextPhase,
     onOpenWorldMap,
+    showSignpostCard,
     resolvedPoliceIds,
     combatState: combatState ?? null,
     onEncounterPolice,
@@ -2716,6 +3404,13 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           return { type: 'gate', gate };
         }
       }
+      // Check directional street signposts near the click
+      for (const sp of wb.signposts) {
+        const spp = gridToIso(sp.gx + 0.5, sp.gy + 0.5);
+        if (Math.hypot(wx - spp.x, wy - (spp.y - 26)) <= 30) {
+          return { type: 'signpost', signpost: sp };
+        }
+      }
       return null;
     },
     [getNpcPos]
@@ -2731,18 +3426,22 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           ? getNpcPos(target.entity)
           : target.type === 'bench'
           ? { gx: target.bench.gx, gy: target.bench.gy }
+          : target.type === 'signpost'
+          ? { gx: target.signpost.gx, gy: target.signpost.gy }
           : { gx: target.gate.center.x, gy: target.gate.center.y };
       const tx = livePos.gx;
       const ty = livePos.gy;
       const dist = Math.hypot(sim.px - tx, sim.py - ty);
 
-      if (dist <= (target.type === 'gate' ? 2.6 : 2.15)) {
+      if (dist <= (target.type === 'gate' ? 2.6 : target.type === 'signpost' ? 3.2 : 2.15)) {
         sim.path = [];
         sim.pendingInteract = null;
         if (target.type === 'entity') {
           latestRef.current.onInteractEntity(target.entity.def);
         } else if (target.type === 'bench') {
           latestRef.current.onWaitNextPhase(target.bench.name);
+        } else if (target.type === 'signpost') {
+          latestRef.current.showSignpostCard(target.signpost);
         } else {
           latestRef.current.onLockedGateInteract(target.gate);
         }
@@ -2753,12 +3452,18 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       if (!goal) {
         if (target.type === 'gate') {
           latestRef.current.onLockedGateInteract(target.gate);
+        } else if (target.type === 'signpost') {
+          latestRef.current.showSignpostCard(target.signpost);
         }
         return;
       }
       const path = findAStarPath(walkable, { x: sim.px, y: sim.py }, goal);
       if (path.length === 0 && target.type === 'gate') {
         latestRef.current.onLockedGateInteract(target.gate);
+        return;
+      }
+      if (path.length === 0 && target.type === 'signpost') {
+        latestRef.current.showSignpostCard(target.signpost);
         return;
       }
       sim.path = path;
@@ -2820,6 +3525,13 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           if (gateDist < bestDist) {
             bestDist = gateDist;
             bestTarget = { type: 'gate', gate };
+          }
+        }
+        for (const sp of wb.signposts) {
+          const spDist = Math.hypot(sim.px - sp.gx, sim.py - sp.gy);
+          if (spDist < Math.min(bestDist, 2.9)) {
+            bestDist = spDist;
+            bestTarget = { type: 'signpost', signpost: sp };
           }
         }
         if (bestTarget) commandInteract(bestTarget);
@@ -2988,6 +3700,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
                 latestRef.current.onInteractEntity(pending.entity.def);
               } else if (pending.type === 'bench') {
                 latestRef.current.onWaitNextPhase(pending.bench.name);
+              } else if (pending.type === 'signpost') {
+                latestRef.current.showSignpostCard(pending.signpost);
               } else {
                 latestRef.current.onLockedGateInteract(pending.gate);
               }
@@ -3012,7 +3726,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
 
       const prevPx = sim.px;
       const prevPy = sim.py;
-      if (!liveCombat && !disabled && !walkable[Math.round(sim.py)]?.[Math.round(sim.px)]) {
+      if (!liveCombat && !disabled && !walkable.isWalkable(Math.round(sim.px), Math.round(sim.py))) {
         const safe = findNearestWalkable(walkable, { x: sim.px, y: sim.py }, { x: sim.px, y: sim.py }, 5);
         if (safe) {
           sim.px = safe.x;
@@ -3025,8 +3739,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         const nextX = sim.px + sim.velX * dt;
         const nextY = sim.py + sim.velY * dt;
         // Slide cleanly along tile collision edges
-        const canX = walkable[Math.round(sim.py)]?.[Math.round(nextX)];
-        const canY = walkable[Math.round(nextY)]?.[Math.round(sim.px)];
+        const canX = walkable.isWalkable(Math.round(nextX), Math.round(sim.py));
+        const canY = walkable.isWalkable(Math.round(sim.px), Math.round(nextY));
         if (canX) {
           sim.px = nextX;
         } else {
@@ -3084,7 +3798,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       if (stepIdx !== sim.lastStepIndex) {
         sim.lastStepIndex = stepIdx;
         if (sim.walkBlend > 0.26) {
-          const tile = wb.tiles[Math.round(sim.py)]?.[Math.round(sim.px)];
+          const tile = wb.getTile(Math.round(sim.px), Math.round(sim.py));
           playFootstep(tile === 'wood' ? 'wood' : 'stone');
           if (!reducedMotion) {
             sim.stepRipples.push({ gx: sim.px, gy: sim.py, bornAt: now, isPlayer: true });
@@ -3236,7 +3950,22 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             closestName = gate.name;
           }
         }
+        for (const sp of wb.signposts) {
+          const spD = Math.hypot(sim.px - sp.gx, sim.py - sp.gy);
+          if (spD < bestD + 0.5) {
+            bestD = spD;
+            closestName = sp.name;
+          }
+        }
         setNearbyPrompt((prev) => (prev === closestName ? prev : closestName));
+
+        // Update current urban quarter display when roaming outside core story compounds
+        const curQ = resolveCityQuarter(sim.px, sim.py);
+        if (curQ.id !== sim.activeQuarterId) {
+          sim.activeQuarterId = curQ.id;
+          const nextLabel = curQ.coreMapId ? null : curQ.shortName;
+          setActiveQuarterLabel((prev) => (prev === nextLabel ? prev : nextLabel));
+        }
       }
 
       // 1C. Patrolling Police Officers 60fps route walking & contact combat trigger
@@ -3466,10 +4195,34 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         atmo.fogIntensity
       );
 
-      // 3A. Draw 50x50 Isometric Playable Terrain Grid with Seamless 1940s Woodcut Affine Textures & 3D Waterfront Drop-offs
-      for (let gy = 0; gy < wb.size; gy++) {
-        for (let gx = 0; gx < wb.size; gx++) {
-          const tile = wb.tiles[gy][gx];
+      // Compute visible isometric grid bounds from viewport corners so 500x500 renders at steady 60fps
+      const halfWWorld = (viewW * 0.5) / z;
+      const halfHWorld = (viewH * 0.5) / z;
+      const vCorners = [
+        isoToGrid(camCenterX - halfWWorld, camCenterY - halfHWorld),
+        isoToGrid(camCenterX + halfWWorld, camCenterY - halfHWorld),
+        isoToGrid(camCenterX - halfWWorld, camCenterY + halfHWorld),
+        isoToGrid(camCenterX + halfWWorld, camCenterY + halfHWorld),
+      ];
+      let visMinGx = Infinity;
+      let visMaxGx = -Infinity;
+      let visMinGy = Infinity;
+      let visMaxGy = -Infinity;
+      for (const vc of vCorners) {
+        if (vc.x < visMinGx) visMinGx = vc.x;
+        if (vc.x > visMaxGx) visMaxGx = vc.x;
+        if (vc.y < visMinGy) visMinGy = vc.y;
+        if (vc.y > visMaxGy) visMaxGy = vc.y;
+      }
+      const tileMinGx = Math.max(0, Math.floor(visMinGx) - 4);
+      const tileMaxGx = Math.min(wb.size - 1, Math.ceil(visMaxGx) + 4);
+      const tileMinGy = Math.max(0, Math.floor(visMinGy) - 4);
+      const tileMaxGy = Math.min(wb.size - 1, Math.ceil(visMaxGy) + 6);
+
+      // 3A. Draw Viewport-Culled Isometric Playable Terrain Grid with Seamless 1940s Woodcut Affine Textures & 3D Waterfront Drop-offs
+      for (let gy = tileMinGy; gy <= tileMaxGy; gy++) {
+        for (let gx = tileMinGx; gx <= tileMaxGx; gx++) {
+          const tile = wb.getTile(gx, gy);
           if (tile === 'void') continue;
           const p = gridToIso(gx + 0.5, gy + 0.5);
           // Quick frustum cull
@@ -3494,10 +4247,10 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
 
           // Seamless cross-terrain transition edges (muddy park lawns, storm-drain grates & slate curbs)
           if (tile === 'stone' || tile === 'cobble') {
-            const nTile = wb.tiles[gy - 1]?.[gx];
-            const eTile = wb.tiles[gy]?.[gx + 1];
-            const sTile = wb.tiles[gy + 1]?.[gx];
-            const wTile = wb.tiles[gy]?.[gx - 1];
+            const nTile = gy > 0 ? wb.getTile(gx, gy - 1) : 'void';
+            const eTile = gx + 1 < wb.size ? wb.getTile(gx + 1, gy) : 'void';
+            const sTile = gy + 1 < wb.size ? wb.getTile(gx, gy + 1) : 'void';
+            const wTile = gx > 0 ? wb.getTile(gx - 1, gy) : 'void';
             const hw = ISO_TILE_W * 0.5;
             const hh = ISO_TILE_H * 0.5;
 
@@ -3546,8 +4299,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
 
           // 3D Pier Pilings / Seawall Drop-off edges wherever solid ground borders harbor water
           if (tile === 'wood' || tile === 'stone' || tile === 'cobble') {
-            const southIsWater = wb.tiles[gy + 1]?.[gx] === 'water';
-            const eastIsWater = wb.tiles[gy]?.[gx + 1] === 'water';
+            const southIsWater = gy + 1 < wb.size && wb.getTile(gx, gy + 1) === 'water';
+            const eastIsWater = gx + 1 < wb.size && wb.getTile(gx + 1, gy) === 'water';
             const dropH = tile === 'wood' ? 14 : 16;
 
             if (southIsWater) {
@@ -3675,25 +4428,47 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         }
       }
 
-      // 3B. Ground puddles reflecting warm nocturnal gaslamps & shifting ripples (frustum-culled)
-      for (const prop of wb.props) {
-        if (prop.kind !== 'puddle') continue;
-        const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
-        const sx = (p.x - camCenterX) * z + viewW * 0.5;
-        const sy = (p.y - camCenterY) * z + viewH * 0.5;
-        if (sx < -120 || sx > viewW + 120 || sy < -100 || sy > viewH + 100) continue;
-        const shim = 0.75 + Math.sin(now * 0.0035 + prop.gx * 1.7) * 0.25;
-        const pGrad = ctx.createRadialGradient(p.x - 4, p.y - 2, 2, p.x, p.y, 26);
-        pGrad.addColorStop(0, `rgba(218, 174, 102, ${(0.22 * atmo.lampIntensity * shim).toFixed(3)})`);
-        pGrad.addColorStop(0.55, 'rgba(18, 34, 52, 0.82)');
-        pGrad.addColorStop(1, 'rgba(10, 20, 32, 0.68)');
-        ctx.fillStyle = pGrad;
-        ctx.beginPath();
-        ctx.ellipse(p.x, p.y, 27, 11.5, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = `rgba(226, 184, 112, ${(0.24 * shim).toFixed(3)})`;
-        ctx.lineWidth = 1;
-        ctx.stroke();
+      // Spatial chunk bounds helper for 500x500 fast queries
+      const spIdx = wb.spatialIndex;
+      const cs = spIdx.chunkSize;
+      const cpr = spIdx.chunksPerRow;
+      const maxC = cpr - 1;
+      const queryChunkRange = (pad: number) => ({
+        cx0: Math.max(0, Math.floor((tileMinGx - pad) / cs)),
+        cx1: Math.min(maxC, Math.floor((tileMaxGx + pad) / cs)),
+        cy0: Math.max(0, Math.floor((tileMinGy - pad) / cs)),
+        cy1: Math.min(maxC, Math.floor((tileMaxGy + pad) / cs)),
+      });
+
+      // 3B. Ground puddles reflecting warm nocturnal gaslamps & shifting ripples (chunk-culled)
+      {
+        const pRange = queryChunkRange(2);
+        const seenPuddles = new Set<string>();
+        for (let cy = pRange.cy0; cy <= pRange.cy1; cy++) {
+          for (let cx = pRange.cx0; cx <= pRange.cx1; cx++) {
+            const bucket = spIdx.puddleChunks[cy * cpr + cx];
+            for (const prop of bucket) {
+              if (seenPuddles.has(prop.id)) continue;
+              seenPuddles.add(prop.id);
+              const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+              const sx = (p.x - camCenterX) * z + viewW * 0.5;
+              const sy = (p.y - camCenterY) * z + viewH * 0.5;
+              if (sx < -120 || sx > viewW + 120 || sy < -100 || sy > viewH + 100) continue;
+              const shim = 0.75 + Math.sin(now * 0.0035 + prop.gx * 1.7) * 0.25;
+              const pGrad = ctx.createRadialGradient(p.x - 4, p.y - 2, 2, p.x, p.y, 26);
+              pGrad.addColorStop(0, `rgba(218, 174, 102, ${(0.22 * atmo.lampIntensity * shim).toFixed(3)})`);
+              pGrad.addColorStop(0.55, 'rgba(18, 34, 52, 0.82)');
+              pGrad.addColorStop(1, 'rgba(10, 20, 32, 0.68)');
+              ctx.fillStyle = pGrad;
+              ctx.beginPath();
+              ctx.ellipse(p.x, p.y, 27, 11.5, 0, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = `rgba(226, 184, 112, ${(0.24 * shim).toFixed(3)})`;
+              ctx.lineWidth = 1;
+              ctx.stroke();
+            }
+          }
+        }
       }
 
       // 3C-COMBAT. In-place tactical grid highlights, mechanism tile FX & patrol alert cones
@@ -3898,10 +4673,16 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       }
 
       // 3C. Hover walkable tile highlight
-      if (sim.hoverTile && !sim.hoverEntityId && !sim.hoverBenchId && !sim.hoverGateId) {
+      if (
+        sim.hoverTile &&
+        !sim.hoverEntityId &&
+        !sim.hoverBenchId &&
+        !sim.hoverGateId &&
+        !sim.hoverSignpostId
+      ) {
         const hx = Math.round(sim.hoverTile.x);
         const hy = Math.round(sim.hoverTile.y);
-        if (walkable[hy]?.[hx]) {
+        if (walkable.isWalkable(hx, hy)) {
           const p = gridToIso(hx + 0.5, hy + 0.5);
           drawIsoDiamond(ctx, p.x, p.y, ISO_TILE_W - 6, ISO_TILE_H - 3);
           ctx.fillStyle = 'rgba(212, 163, 89, 0.14)';
@@ -3968,21 +4749,68 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       const visibleGates: Array<{ gate: CorridorGate; isOpen: boolean }> = [];
       const visibleEntities: Array<{ ent: ResolvedEntity; motion: NpcMotionState | null }> = [];
 
-      for (const prop of wb.props) {
-        if (prop.kind === 'puddle') continue;
-        const w = prop.w ?? 1;
-        const d = prop.d ?? 1;
-        const anchorIso = gridToIso(prop.gx + w * 0.5, prop.gy + d * 0.5);
-        const sx = (anchorIso.x - camCenterX) * z + viewW * 0.5;
-        const sy = (anchorIso.y - camCenterY) * z + viewH * 0.5;
-        if (sx < -420 || sx > viewW + 420 || sy < -380 || sy > viewH + 460) continue;
+      const propRange = queryChunkRange(8);
+      const seenProps = new Set<string>();
+      for (let cy = propRange.cy0; cy <= propRange.cy1; cy++) {
+        for (let cx = propRange.cx0; cx <= propRange.cx1; cx++) {
+          const bucket = spIdx.propChunks[cy * cpr + cx];
+          for (const prop of bucket) {
+            if (seenProps.has(prop.id)) continue;
+            seenProps.add(prop.id);
+            const w = prop.w ?? 1;
+            const d = prop.d ?? 1;
+            const anchorIso = gridToIso(prop.gx + w * 0.5, prop.gy + d * 0.5);
+            const sx = (anchorIso.x - camCenterX) * z + viewW * 0.5;
+            const sy = (anchorIso.y - camCenterY) * z + viewH * 0.5;
+            if (sx < -420 || sx > viewW + 420 || sy < -380 || sy > viewH + 460) continue;
 
-        visibleProps.push(prop);
-        const depth = prop.gx + w - 0.1 + (prop.gy + d - 0.1);
-        renderQueue.push({
-          depth,
-          draw: (c, t) => drawProp(c, prop, t, atmo.lampIntensity),
-        });
+            visibleProps.push(prop);
+            const depth = prop.gx + w - 0.1 + (prop.gy + d - 0.1);
+            renderQueue.push({
+              depth,
+              draw: (c, t) => drawProp(c, prop, t, atmo.lampIntensity),
+            });
+          }
+        }
+      }
+
+      // Chunk-culled directional city signposts
+      const visibleSignposts: CitySignpost[] = [];
+      const spRange = queryChunkRange(4);
+      const seenSignposts = new Set<string>();
+      for (let cy = spRange.cy0; cy <= spRange.cy1; cy++) {
+        for (let cx = spRange.cx0; cx <= spRange.cx1; cx++) {
+          const bucket = spIdx.signpostChunks[cy * cpr + cx];
+          for (const sp of bucket) {
+            if (seenSignposts.has(sp.id)) continue;
+            seenSignposts.add(sp.id);
+            const spIso = gridToIso(sp.gx + 0.5, sp.gy + 0.5);
+            const sx = (spIso.x - camCenterX) * z + viewW * 0.5;
+            const sy = (spIso.y - camCenterY) * z + viewH * 0.5;
+            if (sx < -160 || sx > viewW + 160 || sy < -160 || sy > viewH + 160) continue;
+            visibleSignposts.push(sp);
+            renderQueue.push({
+              depth: sp.gx + sp.gy + 0.84,
+              draw: (c, t) => drawCitySignpost(c, sp, sim.hoverSignpostId === sp.id, t),
+            });
+          }
+        }
+      }
+
+      // Chunk-culled visible lights shared by shadow projection & nocturnal light mask
+      const visibleLights: LightSource[] = [];
+      const lightRange = queryChunkRange(10);
+      const seenLights = new Set<string>();
+      for (let cy = lightRange.cy0; cy <= lightRange.cy1; cy++) {
+        for (let cx = lightRange.cx0; cx <= lightRange.cx1; cx++) {
+          const bucket = spIdx.lightChunks[cy * cpr + cx];
+          for (const light of bucket) {
+            const lk = `${light.gx},${light.gy},${light.color}`;
+            if (seenLights.has(lk)) continue;
+            seenLights.add(lk);
+            visibleLights.push(light);
+          }
+        }
       }
 
       for (const gate of wb.gates) {
@@ -4206,13 +5034,13 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         color: '#f2ba62',
       };
       for (const prop of visibleProps) {
-        drawPropShadow(ctx, prop, now, curLampGlow, curSkyShadow, wb.lights, activePlayerLight);
+        drawPropShadow(ctx, prop, now, curLampGlow, curSkyShadow, visibleLights, activePlayerLight);
       }
       for (const { gate, isOpen } of visibleGates) {
-        drawCorridorGateShadow(ctx, gate, isOpen, curLampGlow, curSkyShadow, wb.lights);
+        drawCorridorGateShadow(ctx, gate, isOpen, curLampGlow, curSkyShadow, visibleLights);
       }
       for (const { ent, motion } of visibleEntities) {
-        drawWorldEntityShadow(ctx, ent, motion, now, curLampGlow, curSkyShadow, wb.lights);
+        drawWorldEntityShadow(ctx, ent, motion, now, curLampGlow, curSkyShadow, visibleLights);
       }
       for (const { off, pm } of visiblePolice) {
         const isElite = off.tier === 'elite';
@@ -4235,7 +5063,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             pp.y + 2,
             targetH,
             curSkyShadow,
-            wb.lights,
+            visibleLights,
             gridToIso,
             curLampGlow,
             {
@@ -4278,7 +5106,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         now,
         curLampGlow,
         curSkyShadow,
-        wb.lights
+        visibleLights
       );
 
       // Pass 3E-OBJECTS: Y-sorted upright sprites, rigs, and architecture stand cleanly above shadows
@@ -4341,8 +5169,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         const lanternFlicker = 0.96 + Math.sin(now * 0.011) * 0.04;
         punchLight(sim.px + 0.5, sim.py + 0.5, 192 * lanternFlicker, 0.96);
 
-        // Static town & corridor gaslamps + lit windows (already frustum-culled inside punchLight)
-        for (const light of wb.lights) {
+        // Static town & corridor gaslamps + lit windows (chunk-culled via visibleLights)
+        for (const light of visibleLights) {
           const flick = light.flicker
             ? 0.93 + Math.sin(now * 0.007 + light.gx * 2.3) * 0.07
             : 1;
@@ -4387,7 +5215,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         };
 
         drawGlow(sim.px + 0.5, sim.py + 0.5, 118, 'rgba(242, 182, 86, 0.44)', 0.44, 18);
-        for (const light of wb.lights) {
+        for (const light of visibleLights) {
           const isBulb = light.intensity >= 0.75;
           // Elevated warm bulb halo + soft ground bounce spill for authentic vertical 3D lighting
           if (isBulb) {
@@ -4599,6 +5427,23 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         }
       }
 
+      // Directional street signpost labels
+      for (const sp of visibleSignposts) {
+        const spDist = Math.hypot(sim.px - sp.gx, sim.py - sp.gy);
+        const isHovSp = sim.hoverSignpostId === sp.id;
+        if (showAllLabels || isHovSp || spDist < 5.5) {
+          drawTag(
+            sp.gx,
+            sp.gy,
+            60,
+            sp.name,
+            sp.directions[0] ?? '点击查看街区指引',
+            '#d5b166',
+            isHovSp || spDist < 3.6
+          );
+        }
+      }
+
       // Corridor gate labels (show locked seal notice or open cross-district passage signpost)
       for (const gate of wb.gates) {
         const gateDist = Math.hypot(sim.px - gate.center.x, sim.py - gate.center.y);
@@ -4700,6 +5545,87 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       }
 
       ctx.restore();
+
+      // Throttled live corner minimap redraw (~10fps) from cached 500x500 baked cartography canvas
+      const mmCanvas = minimapCanvasRef.current;
+      if (mmCanvas && !liveCombat && now - lastMinimapAtRef.current > 95) {
+        lastMinimapAtRef.current = now;
+        const mCtx = mmCanvas.getContext('2d');
+        if (mCtx) {
+          const mw = mmCanvas.width;
+          const mh = mmCanvas.height;
+          const windowTiles = 156;
+          const halfWin = windowTiles * 0.5;
+          const sx = Math.max(0, Math.min(wb.size - windowTiles, sim.px - halfWin));
+          const sy = Math.max(0, Math.min(wb.size - windowTiles, sim.py - halfWin));
+
+          mCtx.fillStyle = '#141310';
+          mCtx.fillRect(0, 0, mw, mh);
+          mCtx.imageSmoothingEnabled = true;
+          const baked = wb.getMinimapCanvas();
+          if (baked) {
+            mCtx.drawImage(baked, sx, sy, windowTiles, windowTiles, 0, 0, mw, mh);
+          }
+
+          // Subtle sepia engraving wash
+          mCtx.fillStyle = 'rgba(18, 15, 11, 0.22)';
+          mCtx.fillRect(0, 0, mw, mh);
+
+          // Subtle quarter labels inside minimap window
+          mCtx.font = 'bold 9px "Noto Serif SC", serif';
+          mCtx.textAlign = 'center';
+          mCtx.textBaseline = 'middle';
+          for (const q of CITY_QUARTERS) {
+            if (q.id === 'q_outskirts') continue;
+            const qx = ((q.center.x - sx) / windowTiles) * mw;
+            const qy = ((q.center.y - sy) / windowTiles) * mh;
+            if (qx < 8 || qx > mw - 8 || qy < 8 || qy > mh - 8) continue;
+            mCtx.fillStyle = 'rgba(14, 12, 10, 0.72)';
+            mCtx.fillText(q.shortName, qx + 0.8, qy + 0.8);
+            mCtx.fillStyle = q.coreMapId ? '#efd493' : '#b7ab94';
+            mCtx.fillText(q.shortName, qx, qy);
+          }
+
+          // Story gate markers
+          for (const gate of wb.gates) {
+            const gx = ((gate.center.x - sx) / windowTiles) * mw;
+            const gy = ((gate.center.y - sy) / windowTiles) * mh;
+            if (gx < 0 || gx > mw || gy < 0 || gy > mh) continue;
+            const open = gate.isUnlocked(uMaps, uTruths);
+            mCtx.fillStyle = open ? '#6ec495' : '#d65c4a';
+            mCtx.strokeStyle = '#141210';
+            mCtx.lineWidth = 1.2;
+            mCtx.beginPath();
+            mCtx.arc(gx, gy, 3, 0, Math.PI * 2);
+            mCtx.fill();
+            mCtx.stroke();
+          }
+
+          // Player marker
+          const pxm = ((sim.px - sx) / windowTiles) * mw;
+          const pym = ((sim.py - sy) / windowTiles) * mh;
+          mCtx.save();
+          mCtx.translate(pxm, pym);
+          mCtx.fillStyle = 'rgba(242, 198, 102, 0.28)';
+          mCtx.beginPath();
+          mCtx.arc(0, 0, 8, 0, Math.PI * 2);
+          mCtx.fill();
+          mCtx.fillStyle = '#fff3d4';
+          mCtx.strokeStyle = '#8c2e26';
+          mCtx.lineWidth = 1.8;
+          mCtx.beginPath();
+          mCtx.arc(0, 0, 3.6, 0, Math.PI * 2);
+          mCtx.fill();
+          mCtx.stroke();
+          mCtx.restore();
+
+          // Tiny compass ticks
+          mCtx.strokeStyle = 'rgba(216, 183, 112, 0.45)';
+          mCtx.lineWidth = 1;
+          mCtx.strokeRect(1.5, 1.5, mw - 3, mh - 3);
+        }
+      }
+
       rafId = requestAnimationFrame(frame);
     };
 
@@ -4807,6 +5733,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       sim.hoverEntityId = hit.entity.def.id;
       sim.hoverBenchId = null;
       sim.hoverGateId = null;
+      sim.hoverSignpostId = null;
       setHoveredTarget((prev) =>
         prev?.id === hit.entity.def.id && prev.attitude?.label === hit.entity.attitude?.label
           ? prev
@@ -4821,6 +5748,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       sim.hoverEntityId = null;
       sim.hoverBenchId = hit.bench.id;
       sim.hoverGateId = null;
+      sim.hoverSignpostId = null;
       setHoveredTarget((prev) =>
         prev?.id === hit.bench.id
           ? prev
@@ -4835,6 +5763,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       sim.hoverEntityId = null;
       sim.hoverBenchId = null;
       sim.hoverGateId = hit.gate.id;
+      sim.hoverSignpostId = null;
       setHoveredTarget((prev) =>
         prev?.id === hit.gate.id
           ? prev
@@ -4845,10 +5774,26 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
               isGate: true,
             }
       );
+    } else if (hit?.type === 'signpost') {
+      sim.hoverEntityId = null;
+      sim.hoverBenchId = null;
+      sim.hoverGateId = null;
+      sim.hoverSignpostId = hit.signpost.id;
+      setHoveredTarget((prev) =>
+        prev?.id === hit.signpost.id
+          ? prev
+          : {
+              id: hit.signpost.id,
+              name: hit.signpost.name,
+              subtitle: hit.signpost.directions.join(' · '),
+              isSignpost: true,
+            }
+      );
     } else {
       sim.hoverEntityId = null;
       sim.hoverBenchId = null;
       sim.hoverGateId = null;
+      sim.hoverSignpostId = null;
       setHoveredTarget((prev) => (prev === null ? prev : null));
     }
   };
@@ -4868,7 +5813,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
     if (controlsDisabled) return;
     const factor = e.deltaY < 0 ? 1.09 : 0.92;
-    setZoom((prev) => Math.max(0.48, Math.min(1.55, Number((prev * factor).toFixed(2)))));
+    setZoom((prev) => Math.max(0.34, Math.min(1.55, Number((prev * factor).toFixed(2)))));
   };
 
   const recenterCamera = () => {
@@ -4921,7 +5866,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             </span>
             <div className="min-w-0 flex items-baseline gap-2 whitespace-nowrap">
               <span className="text-[12.5px] font-semibold tracking-[0.06em] text-[#f6eedd]">
-                {mapDef.name.split('与')[0]}
+                {activeQuarterLabel ?? mapDef.name.split('与')[0]}
               </span>
               <span aria-hidden="true" className="w-px h-3 bg-[#c59b45]/28 self-center" />
               <span className="inline-flex items-center gap-1 text-[11px] font-mono-num text-[#bdb29d]">
@@ -5019,7 +5964,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setZoom((z) => Math.max(0.48, Number((z - 0.14).toFixed(2))))}
+              onClick={() => setZoom((z) => Math.max(0.34, Number((z - 0.14).toFixed(2))))}
               className="px-1.5 py-1 hover:bg-[#c7a359]/12 transition-colors cursor-pointer"
               aria-label="缩小地图"
             >
@@ -5041,6 +5986,61 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       </div>
       )}
 
+      {/* Directional Street Signpost Banner (auto-dismissing archival brass card) */}
+      {!combatState && signpostBanner && (
+        <div className="pointer-events-auto absolute top-24 left-3.5 z-20 crpg-hud-plate px-3.5 py-2.5 text-xs text-[#efe7d8] max-w-xs animate-fade-slide">
+          <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#c59b45]/25">
+            <span className="inline-flex items-center gap-1.5 font-bold text-[#f0d8a3]">
+              <Compass className="w-3.5 h-3.5 text-[#d5b166] shrink-0" />
+              <span>{signpostBanner.title}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setSignpostBanner(null)}
+              className="text-[10px] text-[#a99f8c] hover:text-[#f6eedd] cursor-pointer"
+              aria-label="关闭路牌提示"
+            >
+              收起
+            </button>
+          </div>
+          <ul className="mt-1.5 space-y-1 text-[11px] text-[#d9d0be]">
+            {signpostBanner.directions.map((line, idx) => (
+              <li key={idx} className="leading-snug">
+                {line}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* Live Corner Minimap (500x500 baked cartography window; click to open full city map) */}
+      {!combatState && !activeEntityId && (
+        <button
+          type="button"
+          onClick={() => onOpenWorldMap?.()}
+          title="点击展开 500×500 全城舆图 [M]"
+          className="hidden sm:flex flex-col absolute bottom-3.5 right-3.5 z-20 p-1 bg-[#14120f]/92 border border-[#c59b45]/55 shadow-[0_6px_18px_rgba(0,0,0,0.55)] hover:border-[#ebd08b] transition-colors cursor-pointer group"
+        >
+          <div className="relative w-[136px] h-[136px] overflow-hidden bg-[#161411]">
+            <canvas
+              ref={minimapCanvasRef}
+              width={136}
+              height={136}
+              className="w-full h-full block"
+            />
+            <span className="pointer-events-none absolute top-1 left-1/2 -translate-x-1/2 text-[9px] font-mono-num font-bold text-[#efd493] drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+              N
+            </span>
+          </div>
+          <div className="mt-1 px-1 flex items-center justify-between text-[10px] font-mono-num text-[#c7bca7] group-hover:text-[#f6eedd]">
+            <span className="truncate max-w-[82px]">
+              {activeQuarterLabel ?? mapDef.name.split('与')[0]}
+            </span>
+            <span className="text-[#d5b166]">M 全图</span>
+          </div>
+        </button>
+      )}
+
       {/* Elevated Hover / Proximity Tooltip (Sits cleanly above Bottom-Center Floating Console, hidden in combat) */}
       {!combatState && (hoveredTarget || nearbyPrompt) && (
         <div className="pointer-events-none absolute bottom-[92px] left-1/2 -translate-x-1/2 z-20 crpg-hud-plate px-3.5 py-2 text-xs text-[#efe7d8] max-w-md animate-fade-slide">
@@ -5052,6 +6052,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
                     <Lock className="w-3.5 h-3.5 text-[#d4a359] shrink-0" />
                   ) : hoveredTarget.isBench ? (
                     <Clock className="w-3.5 h-3.5 text-[#d4a359] shrink-0" />
+                  ) : hoveredTarget.isSignpost ? (
+                    <Compass className="w-3.5 h-3.5 text-[#d4a359] shrink-0" />
                   ) : hoveredTarget.attitude ? (
                     <MessageSquare className="w-3.5 h-3.5 text-[#d4a359] shrink-0" />
                   ) : (

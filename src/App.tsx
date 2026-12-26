@@ -1020,7 +1020,7 @@ export default function App() {
 
   const buildCurrentSnapshot = useCallback(
     (): SavedCrpgSnapshot => ({
-      version: 3,
+      version: 4,
       savedAt: Date.now(),
       currentMap,
       unlockedMaps: [...unlockedMaps],
@@ -1136,19 +1136,16 @@ export default function App() {
         DISTRICT_BLUEPRINTS[snap.currentMap].spawn
       );
       let validGridPos = fallbackWorldPos;
+      const isV4CitySave = (snap.version ?? 0) >= 4;
       if (
+        isV4CitySave &&
         savedPos &&
         savedPos.x >= 0 &&
         savedPos.x < UNIFIED_GRID_SIZE &&
         savedPos.y >= 0 &&
         savedPos.y < UNIFIED_GRID_SIZE
       ) {
-        // Backward-compatibility: migrate legacy 24x24 local coordinates to unified 50x50 world grid
-        if (snap.currentMap !== 'yard' && savedPos.x < 24 && savedPos.y < 24) {
-          validGridPos = localToWorldGrid(snap.currentMap, savedPos);
-        } else {
-          validGridPos = savedPos;
-        }
+        validGridPos = savedPos;
       }
       setPlayerPos(validGridPos);
       setTeleportNonce((n) => n + 1);
@@ -2909,11 +2906,13 @@ export default function App() {
         }}
       />
 
-      {/* Interactive 1940s Illustrated Fogbell Town Overview Map */}
+      {/* Interactive 1940s 500x500 Fogbell Metropolis Cartography Map */}
       <WorldMapModal
         open={activeWindow === 'world-map'}
         currentMap={currentMap}
         unlockedMaps={unlockedMaps}
+        unlockedTruths={unlockedTruths}
+        playerPos={playerPos}
         day={day}
         minutes={minutes}
         timePhase={timePhase}

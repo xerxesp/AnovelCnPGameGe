@@ -5,7 +5,30 @@
  */
 
 import type { MapId } from '../data/crpgWorld';
-import type { GridPoint } from './pathfinding';
+import type { GridPoint, WalkabilityGrid } from './pathfinding';
+import {
+  CITY_CORE_ORIGINS,
+  CITY_GRID_SIZE,
+  CITY_QUARTERS,
+  TILE_TO_CODE,
+  TILE_TYPE_LIST,
+  bakeCityCartographyCanvas,
+  buildSpatialIndex,
+  generateOuterMetropolis,
+  resolveCityQuarter,
+  setTileRect,
+  type CityQuarterDef,
+  type CitySignpost,
+  type CitySpatialIndex,
+} from './cityGenerator';
+
+export {
+  CITY_QUARTERS,
+  resolveCityQuarter,
+  type CityQuarterDef,
+  type CitySignpost,
+  type CitySpatialIndex,
+};
 
 export type TileType =
   | 'cobble'
@@ -40,6 +63,14 @@ export type PropKind =
   | 'mail_pillar'
   | 'cask_rack'
   | 'barrel_cluster'
+  | 'newsstand'
+  | 'bike_rack'
+  | 'tram_car'
+  | 'planter_box'
+  | 'handcart'
+  | 'hydrant'
+  | 'brazier'
+  | 'gravestone'
   | 'puddle';
 
 export interface IsoProp {
@@ -215,6 +246,12 @@ function buildYardDistrict(): DistrictGridBlueprint {
     { id: 'y_puddle_3', kind: 'puddle', gx: 8, gy: 8 },
     { id: 'y_puddle_4', kind: 'puddle', gx: 13, gy: 16 },
     { id: 'y_puddle_5', kind: 'puddle', gx: 6, gy: 10 },
+    // Courtyard & archway street accents (clear of entities & west archway)
+    { id: 'y_planter_1', kind: 'planter_box', gx: 6, gy: 5, h: 22 },
+    { id: 'y_planter_2', kind: 'planter_box', gx: 13, gy: 4, h: 22 },
+    { id: 'y_hydrant', kind: 'hydrant', gx: 14, gy: 18, h: 24 },
+    { id: 'y_brazier', kind: 'brazier', gx: 4, gy: 14, h: 32 },
+    { id: 'y_bike_rack', kind: 'bike_rack', gx: 17, gy: 17, h: 34 },
     // Extra courtyard atmosphere: outer trees, wrought-iron fencing, stacked cargo, gaslamp & notice board
     { id: 'y_tree_ne', kind: 'tree', gx: 19, gy: 5, h: 80, treeVariant: 'birch' },
     { id: 'y_tree_se', kind: 'tree', gx: 19, gy: 11, h: 74, treeVariant: 'chestnut' },
@@ -319,6 +356,10 @@ function buildCellarDistrict(): DistrictGridBlueprint {
     { id: 'c_puddle_1', kind: 'puddle', gx: 18, gy: 12 },
     { id: 'c_puddle_2', kind: 'puddle', gx: 19, gy: 14 },
     { id: 'c_puddle_3', kind: 'puddle', gx: 7, gy: 11 },
+    // Cellar atmosphere braziers & handcart
+    { id: 'c_brazier_1', kind: 'brazier', gx: 4, gy: 7, h: 32 },
+    { id: 'c_brazier_2', kind: 'brazier', gx: 17, gy: 6, h: 32 },
+    { id: 'c_handcart', kind: 'handcart', gx: 15, gy: 18, h: 32 },
     // Extra cellar printshop & smuggling storage props tucked along perimeter walls
     { id: 'c_cask_e', kind: 'cask_rack', gx: 19, gy: 5, h: 42 },
     { id: 'c_barrel_nw', kind: 'barrel_cluster', gx: 3, gy: 5, h: 26 },
@@ -430,6 +471,12 @@ function buildParkDistrict(): DistrictGridBlueprint {
     { id: 'p_puddle_3', kind: 'puddle', gx: 13, gy: 17 },
     { id: 'p_puddle_4', kind: 'puddle', gx: 7, gy: 13 },
     { id: 'p_puddle_5', kind: 'puddle', gx: 11, gy: 6 },
+    // Park promenade planters, bike rack, hydrant & brazier
+    { id: 'p_planter_1', kind: 'planter_box', gx: 9, gy: 16, h: 22 },
+    { id: 'p_planter_2', kind: 'planter_box', gx: 14, gy: 16, h: 22 },
+    { id: 'p_bike_rack', kind: 'bike_rack', gx: 5, gy: 8, h: 34 },
+    { id: 'p_hydrant', kind: 'hydrant', gx: 17, gy: 19, h: 24 },
+    { id: 'p_brazier', kind: 'brazier', gx: 16, gy: 5, h: 32 },
     // Extra park flora, Victorian railings, maintenance props & southern promenade lantern
     { id: 'p_tree_nw', kind: 'tree', gx: 3, gy: 4, h: 80, treeVariant: 'chestnut' },
     { id: 'p_tree_sw', kind: 'tree', gx: 4, gy: 18, h: 78, treeVariant: 'birch' },
@@ -534,6 +581,10 @@ function buildHarborDistrict(): DistrictGridBlueprint {
     { id: 'h_puddle_1', kind: 'puddle', gx: 6, gy: 11 },
     { id: 'h_puddle_2', kind: 'puddle', gx: 5, gy: 16 },
     { id: 'h_puddle_3', kind: 'puddle', gx: 7, gy: 8 },
+    // Harbor dockside handcart, brazier & fire hydrant
+    { id: 'h_handcart', kind: 'handcart', gx: 4, gy: 6, h: 32 },
+    { id: 'h_brazier_1', kind: 'brazier', gx: 11, gy: 17, h: 32 },
+    { id: 'h_hydrant', kind: 'hydrant', gx: 4, gy: 15, h: 24 },
     // Extra harbor quay & freighter cargo, mooring bollards, notice board & seawall lamp
     { id: 'h_crate_quay1', kind: 'crate', gx: 3, gy: 10, h: 24 },
     { id: 'h_barrel_quay2', kind: 'barrel_cluster', gx: 3, gy: 16, h: 26 },
@@ -602,21 +653,18 @@ export const DISTRICT_BLUEPRINTS: Record<MapId, DistrictGridBlueprint> = {
 };
 
 // =====================================================================
-// 5. UNIFIED 50x50 SEAMLESS FOGBELL TOWN OPEN-WORLD BLUEPRINT
-//    2x2 Quadrant Layout:
-//      yard   (0, 0)  |  harbor (26, 0)
-//      ---------------+----------------
-//      cellar (0, 26) |  park   (26, 26)
+// 5. UNIFIED 500x500 SEAMLESS FOGBELL METROPOLIS BLUEPRINT
+//    Core 4 historic story districts sit inside the walled Old Town center:
+//      yard   (214, 214)  |  harbor (262, 214)
+//      -------------------+-------------------
+//      cellar (214, 256)  |  park   (262, 256)
+//    Surrounded by 10 urban quarters, arterial avenues, canal bridges,
+//    deepwater harbor piers, breakwaters, curtain walls & outskirts.
 // =====================================================================
 
-export const UNIFIED_GRID_SIZE = 50;
+export const UNIFIED_GRID_SIZE = CITY_GRID_SIZE;
 
-export const DISTRICT_ORIGINS: Record<MapId, GridPoint> = {
-  yard: { x: 0, y: 0 },
-  cellar: { x: 0, y: 26 },
-  park: { x: 26, y: 26 },
-  harbor: { x: 26, y: 0 },
-};
+export const DISTRICT_ORIGINS: Record<MapId, GridPoint> = CITY_CORE_ORIGINS;
 
 export function localToWorldGrid(mapId: MapId, pt: GridPoint): GridPoint {
   const origin = DISTRICT_ORIGINS[mapId];
@@ -624,10 +672,18 @@ export function localToWorldGrid(mapId: MapId, pt: GridPoint): GridPoint {
 }
 
 export function worldGridToDistrict(gx: number, gy: number): MapId {
-  if (gx < 25) {
-    return gy < 25 ? 'yard' : 'cellar';
+  // Check exact core district bounds first
+  for (const id of ['yard', 'cellar', 'park', 'harbor'] as MapId[]) {
+    const o = DISTRICT_ORIGINS[id];
+    if (gx >= o.x && gx < o.x + 24 && gy >= o.y && gy < o.y + 24) {
+      return id;
+    }
   }
-  return gy >= 25 ? 'park' : 'harbor';
+  // Smooth corridor & outer-quadrant fallback
+  if (gx < 250) {
+    return gy < 250 ? 'yard' : 'cellar';
+  }
+  return gy >= 250 ? 'park' : 'harbor';
 }
 
 export interface CorridorGate {
@@ -650,57 +706,75 @@ export interface CorridorGate {
 
 export interface UnifiedWorldBlueprint {
   size: number;
-  tiles: TileType[][];
-  baseWalkable: boolean[][];
+  /** Compact 500x500 Uint8Array tile code buffer (250KB) */
+  tileCodes: Uint8Array;
+  /** Compact 500x500 Uint8Array base walkability buffer (0/1, 250KB) */
+  baseWalkableBits: Uint8Array;
+  /** Fast zero-copy tile type lookup */
+  getTile: (gx: number, gy: number) => TileType;
+  /** Fast zero-copy base walkability lookup */
+  isBaseWalkable: (gx: number, gy: number) => boolean;
+  /** Reusable WalkabilityGrid view over base walkability */
+  baseWalkable: WalkabilityGrid;
+  /** Spatial chunk index (32x32) for O(visible) rendering */
+  spatialIndex: CitySpatialIndex;
   props: IsoProp[];
   lights: LightSource[];
+  signposts: CitySignpost[];
+  quarters: CityQuarterDef[];
   benches: Array<BenchSpot & { mapId: MapId }>;
   entityPositions: Record<string, GridPoint>;
   gates: CorridorGate[];
-}
-
-function paintRectSized(
-  tiles: TileType[][],
-  size: number,
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-  type: TileType
-) {
-  for (let y = Math.max(0, y0); y <= Math.min(size - 1, y1); y++) {
-    for (let x = Math.max(0, x0); x <= Math.min(size - 1, x1); x++) {
-      tiles[y][x] = type;
-    }
-  }
+  /** Lazily baked 500x500 offscreen cartography canvas shared by minimap & world map */
+  getMinimapCanvas: () => HTMLCanvasElement | null;
 }
 
 function buildUnifiedWorldBlueprint(): UnifiedWorldBlueprint {
   const size = UNIFIED_GRID_SIZE;
-  const tiles: TileType[][] = Array.from({ length: size }, () =>
-    Array.from({ length: size }, () => 'wall' as TileType)
-  );
-
-  // Fill Harbor quadrant & its southern waterfront border with sea water first
-  paintRectSized(tiles, size, 26, 0, 49, 25, 'water');
-
+  const tileCodes = new Uint8Array(size * size);
   const props: IsoProp[] = [];
   const lights: LightSource[] = [];
+  const signposts: CitySignpost[] = [];
   const benches: Array<BenchSpot & { mapId: MapId }> = [];
   const entityPositions: Record<string, GridPoint> = {};
 
+  // 1. Procedurally lay down the entire 500x500 outer Fogbell Metropolis
+  generateOuterMetropolis(tileCodes, props, lights, signposts);
+
+  // 2. Stamp solid historic retaining walls framing the 4 central 24x24 story compounds
+  //    so players cannot bypass locked story gates via outer boulevards.
+  setTileRect(tileCodes, 212, 212, 239, 213, 'wall');
+  setTileRect(tileCodes, 212, 238, 239, 239, 'wall');
+  setTileRect(tileCodes, 212, 212, 213, 239, 'wall');
+  setTileRect(tileCodes, 238, 212, 239, 239, 'wall');
+
+  setTileRect(tileCodes, 212, 254, 239, 255, 'wall');
+  setTileRect(tileCodes, 212, 280, 239, 281, 'wall');
+  setTileRect(tileCodes, 212, 254, 213, 281, 'wall');
+  setTileRect(tileCodes, 238, 254, 239, 281, 'wall');
+
+  setTileRect(tileCodes, 260, 254, 287, 255, 'wall');
+  setTileRect(tileCodes, 260, 280, 287, 281, 'wall');
+  setTileRect(tileCodes, 260, 254, 261, 281, 'wall');
+  setTileRect(tileCodes, 286, 254, 287, 281, 'wall');
+
+  setTileRect(tileCodes, 260, 212, 287, 213, 'wall');
+  setTileRect(tileCodes, 260, 238, 287, 239, 'wall');
+  setTileRect(tileCodes, 260, 212, 261, 239, 'wall');
+  setTileRect(tileCodes, 286, 212, 287, 239, 'wall');
+
+  // 3. Stamp the 4 preserved 24x24 core story districts verbatim
   (Object.keys(DISTRICT_BLUEPRINTS) as MapId[]).forEach((mapId) => {
     const bp = DISTRICT_BLUEPRINTS[mapId];
     const origin = DISTRICT_ORIGINS[mapId];
 
-    // Copy 24x24 terrain tiles
     for (let ly = 0; ly < bp.size; ly++) {
+      const rowOff = (origin.y + ly) * size;
       for (let lx = 0; lx < bp.size; lx++) {
-        tiles[origin.y + ly][origin.x + lx] = bp.tiles[ly][lx];
+        tileCodes[rowOff + origin.x + lx] = TILE_TO_CODE[bp.tiles[ly][lx]];
       }
     }
 
-    // Offset props
     for (const p of bp.props) {
       props.push({
         ...p,
@@ -709,7 +783,6 @@ function buildUnifiedWorldBlueprint(): UnifiedWorldBlueprint {
       });
     }
 
-    // Offset lights
     for (const l of bp.lights) {
       lights.push({
         ...l,
@@ -718,7 +791,6 @@ function buildUnifiedWorldBlueprint(): UnifiedWorldBlueprint {
       });
     }
 
-    // Offset rest bench
     benches.push({
       ...bp.bench,
       mapId,
@@ -726,58 +798,69 @@ function buildUnifiedWorldBlueprint(): UnifiedWorldBlueprint {
       gy: bp.bench.gy + origin.y,
     });
 
-    // Offset entity anchors
     Object.entries(bp.entityPositions).forEach(([eid, pt]) => {
       entityPositions[eid] = { x: pt.x + origin.x, y: pt.y + origin.y };
     });
   });
 
-  // --- Carve 3 Physical Lamp-Lit Connecting Corridors ---
-  // 1) Yard <-> Cellar: South Fogbell Cellar Stairwell (x=8..10, y=19..30)
-  paintRectSized(tiles, size, 8, 19, 10, 30, 'stone');
-  paintRectSized(tiles, size, 8, 22, 10, 26, 'cobble');
+  // 4. Carve the Open West Courtyard Archway connecting Yard directly to the 500x500 Metropolis
+  //    (local x=0..4, y=10..12 => world x=206..218, y=224..226)
+  setTileRect(tileCodes, 206, 224, 218, 226, 'cobble');
+  // Also open a crisp avenue from the west archway onto the Old Town Loop
+  setTileRect(tileCodes, 199, 223, 213, 227, 'cobble');
 
-  // 2) Cellar <-> Park: East Vaulted Drainage Alley (x=20..29, y=37..39)
-  paintRectSized(tiles, size, 20, 37, 29, 39, 'cobble');
-  paintRectSized(tiles, size, 21, 37, 26, 39, 'grate');
+  // 5. Carve the 3 Physical Lamp-Lit Gated Story Corridors (sealed walls on sides)
+  // (A) Yard <-> Cellar: South Fogbell Cellar Stairwell (x=222..224, y=233..261)
+  setTileRect(tileCodes, 221, 234, 225, 259, 'wall');
+  setTileRect(tileCodes, 222, 233, 224, 261, 'stone');
+  setTileRect(tileCodes, 222, 244, 224, 248, 'cobble');
 
-  // 3) Park <-> Harbor: Fogbell Storm-Drain Tunnel to Quay (x=30..32, y=19..36)
-  paintRectSized(tiles, size, 30, 19, 32, 36, 'stone');
-  paintRectSized(tiles, size, 30, 22, 32, 27, 'grate');
+  // (B) Cellar <-> Park: East Vaulted Drainage Alley (x=233..266, y=267..269)
+  setTileRect(tileCodes, 234, 266, 264, 270, 'wall');
+  setTileRect(tileCodes, 233, 267, 266, 269, 'cobble');
+  setTileRect(tileCodes, 244, 267, 254, 269, 'grate');
 
-  // Corridor flanking gaslamps, cargo, trees & ironwork accents
+  // (C) Park <-> Harbor: Fogbell Storm-Drain Tunnel to Quay (x=266..268, y=233..261)
+  setTileRect(tileCodes, 265, 234, 269, 259, 'wall');
+  setTileRect(tileCodes, 266, 233, 268, 261, 'stone');
+  setTileRect(tileCodes, 266, 244, 268, 248, 'grate');
+
+  // Corridor flanking gaslamps & atmosphere props
   const corridorProps: IsoProp[] = [
-    { id: 'cor_lamp_yc_1', kind: 'gaslamp', gx: 7, gy: 23, h: 64, lampVariant: 'single' },
-    { id: 'cor_lamp_yc_2', kind: 'gaslamp', gx: 11, gy: 25, h: 66, lampVariant: 'double' },
-    { id: 'cor_barrel_yc1', kind: 'barrel_cluster', gx: 6, gy: 25, h: 24 },
-    { id: 'cor_crate_yc2', kind: 'crate', gx: 12, gy: 23, h: 22 },
-    { id: 'cor_fence_yc', kind: 'iron_fence', gx: 6, gy: 22, w: 1, d: 2, h: 36 },
-    { id: 'cor_lamp_cp_1', kind: 'gaslamp', gx: 23, gy: 36, h: 66, lampVariant: 'double' },
-    { id: 'cor_lamp_cp_2', kind: 'gaslamp', gx: 26, gy: 40, h: 64, lampVariant: 'single' },
-    { id: 'cor_crate_cp1', kind: 'crate', gx: 22, gy: 40, h: 22 },
-    { id: 'cor_barrel_cp2', kind: 'barrel_cluster', gx: 27, gy: 36, h: 24 },
-    { id: 'cor_tree_cp', kind: 'tree', gx: 24, gy: 41, h: 74, treeVariant: 'birch' },
-    { id: 'cor_lamp_ph_1', kind: 'gaslamp', gx: 29, gy: 23, h: 64, lampVariant: 'single' },
-    { id: 'cor_lamp_ph_2', kind: 'gaslamp', gx: 33, gy: 25, h: 66, lampVariant: 'double' },
-    { id: 'cor_bollard_ph1', kind: 'bollard', gx: 29, gy: 25, h: 34 },
-    { id: 'cor_crate_ph2', kind: 'crate', gx: 33, gy: 23, h: 22 },
-    { id: 'cor_puddle_ph', kind: 'puddle', gx: 31, gy: 25 },
+    { id: 'cor_lamp_yw_1', kind: 'gaslamp', gx: 213, gy: 223, h: 66, lampVariant: 'double' },
+    { id: 'cor_lamp_yc_1', kind: 'gaslamp', gx: 221, gy: 242, h: 64, lampVariant: 'single' },
+    { id: 'cor_lamp_yc_2', kind: 'gaslamp', gx: 225, gy: 250, h: 66, lampVariant: 'double' },
+    { id: 'cor_barrel_yc1', kind: 'barrel_cluster', gx: 221, gy: 249, h: 24 },
+    { id: 'cor_crate_yc2', kind: 'crate', gx: 225, gy: 242, h: 22 },
+    { id: 'cor_lamp_cp_1', kind: 'gaslamp', gx: 245, gy: 266, h: 66, lampVariant: 'double' },
+    { id: 'cor_lamp_cp_2', kind: 'gaslamp', gx: 253, gy: 270, h: 64, lampVariant: 'single' },
+    { id: 'cor_lamp_ph_1', kind: 'gaslamp', gx: 265, gy: 242, h: 64, lampVariant: 'single' },
+    { id: 'cor_lamp_ph_2', kind: 'gaslamp', gx: 269, gy: 250, h: 66, lampVariant: 'double' },
+    { id: 'cor_bollard_ph1', kind: 'bollard', gx: 265, gy: 248, h: 34 },
+    { id: 'cor_puddle_ph', kind: 'puddle', gx: 267, gy: 246 },
   ];
   props.push(...corridorProps);
 
   lights.push(
-    { id: 'cor_l_yc_1', gx: 7.5, gy: 23.5, radius: 170, color: '#e6a84c', intensity: 0.9, flicker: true },
-    { id: 'cor_l_yc_2', gx: 11.5, gy: 25.5, radius: 170, color: '#dfa148', intensity: 0.85, flicker: true },
-    { id: 'cor_l_cp_1', gx: 23.5, gy: 36.5, radius: 175, color: '#e3a54c', intensity: 0.88, flicker: true },
-    { id: 'cor_l_cp_2', gx: 26.5, gy: 40.5, radius: 175, color: '#d89b45', intensity: 0.85, flicker: true },
-    { id: 'cor_l_ph_1', gx: 29.5, gy: 23.5, radius: 175, color: '#589c8a', intensity: 0.88, flicker: true },
-    { id: 'cor_l_ph_2', gx: 33.5, gy: 25.5, radius: 175, color: '#e6a84c', intensity: 0.88, flicker: true }
+    { id: 'cor_l_yw_1', gx: 213.5, gy: 223.5, radius: 185, color: '#e6b25b', intensity: 0.92, flicker: true },
+    { id: 'cor_l_yc_1', gx: 221.5, gy: 242.5, radius: 170, color: '#e6a84c', intensity: 0.9, flicker: true },
+    { id: 'cor_l_yc_2', gx: 225.5, gy: 250.5, radius: 170, color: '#dfa148', intensity: 0.85, flicker: true },
+    { id: 'cor_l_cp_1', gx: 245.5, gy: 266.5, radius: 175, color: '#e3a54c', intensity: 0.88, flicker: true },
+    { id: 'cor_l_cp_2', gx: 253.5, gy: 270.5, radius: 175, color: '#d89b45', intensity: 0.85, flicker: true },
+    { id: 'cor_l_ph_1', gx: 265.5, gy: 242.5, radius: 175, color: '#589c8a', intensity: 0.88, flicker: true },
+    { id: 'cor_l_ph_2', gx: 269.5, gy: 250.5, radius: 175, color: '#e6a84c', intensity: 0.88, flicker: true }
   );
 
-  // Derive base walkable matrix across the entire 50x50 map
-  const baseWalkable: boolean[][] = tiles.map((row) =>
-    row.map((t) => t !== 'wall' && t !== 'water' && t !== 'void')
-  );
+  // 6. Derive compact 500x500 base walkability byte buffer (250KB)
+  const baseWalkableBits = new Uint8Array(size * size);
+  const wallCode = TILE_TO_CODE.wall;
+  const waterCode = TILE_TO_CODE.water;
+  const voidCode = TILE_TO_CODE.void;
+
+  for (let i = 0; i < size * size; i++) {
+    const c = tileCodes[i];
+    baseWalkableBits[i] = c !== wallCode && c !== waterCode && c !== voidCode ? 1 : 0;
+  }
 
   for (const p of props) {
     if (p.kind === 'puddle') continue;
@@ -790,35 +873,49 @@ function buildUnifiedWorldBlueprint(): UnifiedWorldBlueprint {
         const tx = sx + dx;
         const ty = sy + dy;
         if (ty >= 0 && ty < size && tx >= 0 && tx < size) {
-          baseWalkable[ty][tx] = false;
+          baseWalkableBits[ty * size + tx] = 0;
         }
       }
     }
   }
 
-  // Ensure every district spawn & entity anchor is walkable
+  // Ensure signposts occupy 1 tile only (players walk right up next to them)
+  for (const sp of signposts) {
+    const sx = Math.floor(sp.gx);
+    const sy = Math.floor(sp.gy);
+    if (sy >= 0 && sy < size && sx >= 0 && sx < size) {
+      baseWalkableBits[sy * size + sx] = 0;
+    }
+  }
+
+  const markWalkableRect = (x0: number, y0: number, x1: number, y1: number) => {
+    for (let y = Math.max(0, y0); y <= Math.min(size - 1, y1); y++) {
+      for (let x = Math.max(0, x0); x <= Math.min(size - 1, x1); x++) {
+        baseWalkableBits[y * size + x] = 1;
+      }
+    }
+  };
+
+  // Guarantee every district spawn & entity anchor is walkable
   (Object.keys(DISTRICT_BLUEPRINTS) as MapId[]).forEach((mapId) => {
     const sp = localToWorldGrid(mapId, DISTRICT_BLUEPRINTS[mapId].spawn);
-    if (sp.y >= 0 && sp.y < size && sp.x >= 0 && sp.x < size) {
-      baseWalkable[sp.y][sp.x] = true;
-    }
+    baseWalkableBits[sp.y * size + sp.x] = 1;
   });
   Object.values(entityPositions).forEach((pt) => {
     if (pt.y >= 0 && pt.y < size && pt.x >= 0 && pt.x < size) {
-      baseWalkable[pt.y][pt.x] = true;
+      baseWalkableBits[pt.y * size + pt.x] = 1;
     }
   });
 
-  // Explicitly ensure the 3 corridor paths are clear & walkable
-  for (let y = 19; y <= 30; y++) {
-    for (let x = 8; x <= 10; x++) baseWalkable[y][x] = true;
-  }
-  for (let y = 37; y <= 39; y++) {
-    for (let x = 20; x <= 29; x++) baseWalkable[y][x] = true;
-  }
-  for (let y = 19; y <= 36; y++) {
-    for (let x = 30; x <= 32; x++) baseWalkable[y][x] = true;
-  }
+  // Guarantee open west archway & all 3 story corridor centerlines are walkable
+  markWalkableRect(204, 224, 218, 226);
+  markWalkableRect(222, 233, 224, 261);
+  markWalkableRect(233, 267, 266, 269);
+  markWalkableRect(266, 233, 268, 261);
+  // Guarantee outer gate passages stay clear
+  markWalkableRect(245, 30, 254, 38);
+  markWalkableRect(245, 462, 254, 469);
+  markWalkableRect(30, 245, 38, 254);
 
   const gates: CorridorGate[] = [
     {
@@ -827,11 +924,11 @@ function buildUnifiedWorldBlueprint(): UnifiedWorldBlueprint {
       fromMap: 'yard',
       toMap: 'cellar',
       orientation: 'horizontal',
-      center: { x: 9, y: 24 },
+      center: { x: 223, y: 246 },
       barrierTiles: [
-        { x: 8, y: 24 },
-        { x: 9, y: 24 },
-        { x: 10, y: 24 },
+        { x: 222, y: 246 },
+        { x: 223, y: 246 },
+        { x: 224, y: 246 },
       ],
       lockedHint: '未解锁：请先检查旧院路沿的「损毁的脚踏车」触发第一份真相。',
       openSubtitle: '旧院北巷 ⇄ 无名者地库（步行直通）',
@@ -844,11 +941,11 @@ function buildUnifiedWorldBlueprint(): UnifiedWorldBlueprint {
       fromMap: 'cellar',
       toMap: 'park',
       orientation: 'vertical',
-      center: { x: 24, y: 38 },
+      center: { x: 249, y: 268 },
       barrierTiles: [
-        { x: 24, y: 37 },
-        { x: 24, y: 38 },
-        { x: 24, y: 39 },
+        { x: 249, y: 267 },
+        { x: 249, y: 268 },
+        { x: 249, y: 269 },
       ],
       lockedHint: '未解锁：请先在地库与成员交谈或查看黑白电视机，触发「案卷 02」。',
       openSubtitle: '无名者地库 ⇄ 钟楼公园（步行直通）',
@@ -861,11 +958,11 @@ function buildUnifiedWorldBlueprint(): UnifiedWorldBlueprint {
       fromMap: 'park',
       toMap: 'harbor',
       orientation: 'horizontal',
-      center: { x: 31, y: 24 },
+      center: { x: 267, y: 246 },
       barrierTiles: [
-        { x: 30, y: 24 },
-        { x: 31, y: 24 },
-        { x: 32, y: 24 },
+        { x: 266, y: 246 },
+        { x: 267, y: 246 },
+        { x: 268, y: 246 },
       ],
       lockedHint: '暗渠封锁：请先破解钟楼公园东侧的「下水道检修闸」开启码头通道。',
       openSubtitle: '钟楼公园 ⇄ 雾海码头（步行直通）',
@@ -873,37 +970,86 @@ function buildUnifiedWorldBlueprint(): UnifiedWorldBlueprint {
     },
   ];
 
+  // 7. Build spatial chunks for O(screen) rendering
+  const spatialIndex = buildSpatialIndex(props, lights, signposts);
+
+  const getTile = (gx: number, gy: number): TileType => {
+    if (gx < 0 || gy < 0 || gx >= size || gy >= size) return 'void';
+    return TILE_TYPE_LIST[tileCodes[gy * size + gx]] ?? 'void';
+  };
+
+  const isBaseWalkable = (gx: number, gy: number): boolean => {
+    const ix = Math.floor(gx);
+    const iy = Math.floor(gy);
+    if (ix < 0 || iy < 0 || ix >= size || iy >= size) return false;
+    return baseWalkableBits[iy * size + ix] === 1;
+  };
+
+  const baseWalkable: WalkabilityGrid = {
+    width: size,
+    height: size,
+    isWalkable: isBaseWalkable,
+  };
+
+  let cachedMinimap: HTMLCanvasElement | null | undefined;
+  const getMinimapCanvas = () => {
+    if (cachedMinimap === undefined) {
+      cachedMinimap = bakeCityCartographyCanvas(tileCodes);
+    }
+    return cachedMinimap;
+  };
+
   return {
     size,
-    tiles,
+    tileCodes,
+    baseWalkableBits,
+    getTile,
+    isBaseWalkable,
     baseWalkable,
+    spatialIndex,
     props,
     lights,
+    signposts,
+    quarters: CITY_QUARTERS,
     benches,
     entityPositions,
     gates,
+    getMinimapCanvas,
   };
 }
 
 export const UNIFIED_WORLD_BLUEPRINT: UnifiedWorldBlueprint = buildUnifiedWorldBlueprint();
 
 /**
- * Compute live 50x50 walkability matrix by applying currently locked corridor gate barriers.
+ * Compute live 500x500 WalkabilityGrid by overlaying currently locked corridor gate barriers
+ * without cloning the 250,000-cell base walkability buffer.
  */
 export function computeUnifiedWalkable(
   unlockedMaps: Set<MapId>,
   unlockedTruths: Set<string>
-): boolean[][] {
-  const walkable = UNIFIED_WORLD_BLUEPRINT.baseWalkable.map((row) => [...row]);
+): WalkabilityGrid {
+  const blockedKeys = new Set<number>();
+  const size = UNIFIED_WORLD_BLUEPRINT.size;
   for (const gate of UNIFIED_WORLD_BLUEPRINT.gates) {
     if (!gate.isUnlocked(unlockedMaps, unlockedTruths)) {
       for (const bt of gate.barrierTiles) {
-        if (walkable[bt.y]?.[bt.x] !== undefined) {
-          walkable[bt.y][bt.x] = false;
-        }
+        blockedKeys.add(bt.y * size + bt.x);
       }
     }
   }
-  return walkable;
+  const bits = UNIFIED_WORLD_BLUEPRINT.baseWalkableBits;
+  return {
+    width: size,
+    height: size,
+    isWalkable: (x: number, y: number) => {
+      const ix = Math.floor(x);
+      const iy = Math.floor(y);
+      if (ix < 0 || iy < 0 || ix >= size || iy >= size) return false;
+      const key = iy * size + ix;
+      if (blockedKeys.has(key)) return false;
+      return bits[key] === 1;
+    },
+  };
 }
+
 

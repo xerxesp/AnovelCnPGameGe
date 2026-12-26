@@ -1,8 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Compass,
+  Crosshair,
   Lock,
+  Minus,
   Navigation,
+  Plus,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -25,12 +28,20 @@ import {
   resolveEntityScheduleSlot,
   type TimePhaseId,
 } from '../engine/clockSchedule';
-import { FOGBELL_WORLD_MAP_URL } from '../engine/mapTextures';
+import {
+  CITY_QUARTERS,
+  UNIFIED_GRID_SIZE,
+  UNIFIED_WORLD_BLUEPRINT,
+  type CityQuarterDef,
+} from '../engine/districtMaps';
+import type { GridPoint } from '../engine/pathfinding';
 
 interface WorldMapModalProps {
   open: boolean;
   currentMap: MapId;
   unlockedMaps: Set<MapId>;
+  unlockedTruths?: Set<string>;
+  playerPos?: GridPoint;
   day: number;
   minutes: number;
   timePhase: TimePhaseId;
@@ -42,54 +53,31 @@ interface WorldMapModalProps {
   onClose: () => void;
 }
 
-interface DistrictPinMeta {
-  mapId: MapId;
-  code: string;
-  shortName: string;
-  leftPct: number;
-  topPct: number;
-  unlockHint: string;
-}
-
-const DISTRICT_PINS: DistrictPinMeta[] = [
-  {
-    mapId: 'yard',
-    code: '第一区',
-    shortName: '旧院与雾钟街角',
-    leftPct: 31,
-    topPct: 30,
+const CORE_DISTRICT_META: Record<MapId, { code: string; unlockHint: string }> = {
+  yard: {
+    code: '核心一区',
     unlockHint: '初始调查街区',
   },
-  {
-    mapId: 'cellar',
-    code: '第二区',
-    shortName: '无名者地库',
-    leftPct: 21,
-    topPct: 71,
+  cellar: {
+    code: '核心二区',
     unlockHint: '勘查旧院路沿「损毁的脚踏车」后解锁',
   },
-  {
-    mapId: 'park',
-    code: '第三区',
-    shortName: '钟楼公园与下水道口',
-    leftPct: 63,
-    topPct: 51,
+  park: {
+    code: '核心三区',
     unlockHint: '在地库交谈或检视黑白电视机触发案卷 02 后解锁',
   },
-  {
-    mapId: 'harbor',
-    code: '第四区',
-    shortName: '雾海码头与走私货船',
-    leftPct: 84,
-    topPct: 65,
+  harbor: {
+    code: '核心四区',
     unlockHint: '破解钟楼公园「下水道检修闸」或经暗渠通行后解锁',
   },
-];
+};
 
 export const WorldMapModal: React.FC<WorldMapModalProps> = ({
   open,
   currentMap,
   unlockedMaps,
+  unlockedTruths,
+  playerPos,
   day,
   minutes,
   timePhase,
@@ -100,10 +88,42 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
   onTravelToMap,
   onClose,
 }) => {
-  const [selectedMap, setSelectedMap] = useState<MapId>(currentMap);
-  const [imgFailed, setImgFailed] = useState(false);
+  const [selectedQuarterId, setSelectedQuarterId] = useState<string>(`core_${currentMap}`);
+  const [mapZoom, setMapZoom] = useState(1.25);
+  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const dragRef = useRef<{ active: boolean; startX: number; startY: number; origX: number; origY: number }>({
+    active: false,
+    startX: 0,
+    startY: 0,
+    origX: 0,
+    origY: 0,
+  });
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
+  const livePlayerPos = playerPos ?? UNIFIED_WORLD_BLUEPRINT.entityPositions['ent_yard_dossier'] ?? { x: 225, y: 225 };
+  const activeTruths = useMemo(() => unlockedTruths ?? new Set<string>(), [unlockedTruths]);
   const clockInfo = useMemo(() => formatNocturnalClock(day, minutes), [day, minutes]);
+
+  // Reset selection & gently center on player whenever the map opens
+  useEffect(() => {
+    if (!open) return;
+    setSelectedQuarterId(`core_${currentMap}`);
+    setMapZoom(1.35);
+    setPan({ x: 0, y: 0 });
+  }, [open, currentMap]);
+
+  // Paint the baked 500x500 cartography canvas onto the modal canvas once on open
+  useEffect(() => {
+    if (!open) return;
+    const target = canvasRef.current;
+    if (!target) return;
+    const ctx = target.getContext('2d');
+    if (!ctx) return;
+    const baked = UNIFIED_WORLD_BLUEPRINT.getMinimapCanvas();
+    if (!baked) return;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(baked, 0, 0, UNIFIED_GRID_SIZE, UNIFIED_GRID_SIZE);
+  }, [open]);
 
   const npcsByDistrict = useMemo(() => {
     const grouped: Record<
@@ -160,21 +180,85 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
     return stats;
   }, [collectedDossiers, extractedPassages, verifiedTargetIds, completedBranchKeys]);
 
+  const visibleQuarters = useMemo(
+    () => CITY_QUARTERS.filter((q) => q.id !== 'q_outskirts'),
+    []
+  );
+
   if (!open) return null;
 
-  const activePin = DISTRICT_PINS.find((p) => p.mapId === selectedMap) ?? DISTRICT_PINS[0];
-  const activeMapDef = CRPG_MAPS[selectedMap];
-  const isSelectedUnlocked = unlockedMaps.has(selectedMap);
-  const isSelectedCurrent = currentMap === selectedMap;
-  const selectedNpcs = npcsByDistrict[selectedMap];
-  const selectedStats = districtStats[selectedMap];
+  const selectedQuarter: CityQuarterDef =
+    visibleQuarters.find((q) => q.id === selectedQuarterId) ?? visibleQuarters[0];
+  const selectedCoreMapId = selectedQuarter.coreMapId ?? null;
+  const activeMapDef = selectedCoreMapId ? CRPG_MAPS[selectedCoreMapId] : null;
+  const coreMeta = selectedCoreMapId ? CORE_DISTRICT_META[selectedCoreMapId] : null;
+  const isSelectedUnlocked = selectedCoreMapId ? unlockedMaps.has(selectedCoreMapId) : true;
+  const isSelectedCurrent = selectedCoreMapId ? currentMap === selectedCoreMapId : false;
+  const selectedNpcs = selectedCoreMapId ? npcsByDistrict[selectedCoreMapId] : [];
+  const selectedStats = selectedCoreMapId ? districtStats[selectedCoreMapId] : null;
+
+  const clampPan = (nx: number, ny: number, z: number) => {
+    const maxOffset = Math.max(0, (z - 1) * 260);
+    return {
+      x: Math.max(-maxOffset, Math.min(maxOffset, nx)),
+      y: Math.max(-maxOffset, Math.min(maxOffset, ny)),
+    };
+  };
+
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.18 : 0.85;
+    setMapZoom((prev) => {
+      const next = Math.max(1, Math.min(4.2, Number((prev * factor).toFixed(2))));
+      setPan((p) => clampPan(p.x, p.y, next));
+      return next;
+    });
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('button')) return;
+    dragRef.current = {
+      active: true,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: pan.x,
+      origY: pan.y,
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragRef.current.active) return;
+    const dx = e.clientX - dragRef.current.startX;
+    const dy = e.clientY - dragRef.current.startY;
+    setPan(clampPan(dragRef.current.origX + dx, dragRef.current.origY + dy, mapZoom));
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragRef.current.active) return;
+    dragRef.current.active = false;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+  };
+
+  const toPct = (coord: number) => (coord / UNIFIED_GRID_SIZE) * 100;
+  const routePoints = ['yard', 'cellar', 'park', 'harbor']
+    .map((mid) => {
+      const q = visibleQuarters.find((item) => item.coreMapId === mid);
+      return q ? `${toPct(q.center.x)},${toPct(q.center.y)}` : '';
+    })
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <div
       className="fixed inset-0 z-50 bg-[#100e0b]/85 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-6"
       role="dialog"
       aria-modal="true"
-      aria-label="雾钟镇全城版画地图"
+      aria-label="雾钟港 500×500 全城勘查图"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -191,7 +275,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                 雾钟港全城勘查图
               </h2>
               <div className="flex items-center gap-2 text-[11px] font-mono-num font-medium tracking-[0.06em] text-[#c4b89f] whitespace-nowrap">
-                <span>手绘城区舆图</span>
+                <span>500×500 城区舆图</span>
                 <span aria-hidden="true">·</span>
                 <span className="text-[#dfb868] inline-flex items-center gap-1">
                   <CrpgPhaseIcon phase={timePhase} className="w-3.5 h-3.5" />
@@ -204,7 +288,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-3 py-1.5 text-xs font-semibold bg-[#231d17] border border-[#c59b45]/35 text-[#e6dac3] hover:bg-[#8c2e26] hover:border-[#dfb868] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="px-3 py-1.5 text-xs font-semibold bg-[#231d17] border border-[#c59b45]/35 text-[#e6dac3] hover:bg-[#8c2e26] hover:border-[#dfb868] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <span>关闭</span>
             <X className="w-3.5 h-3.5" />
@@ -213,30 +297,157 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
 
         {/* Main Split Body */}
         <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-y-auto lg:overflow-hidden">
-          {/* Left: 1940s Illustrated Cartographic Map */}
-          <div className="lg:col-span-8 bg-[#1e1b17] p-3 sm:p-4 flex flex-col justify-center relative border-b-2 lg:border-b-0 lg:border-r-2 border-[#191714]">
-            <div className="relative w-full aspect-video border-2 border-[#191714] shadow-[4px_4px_0_#0f0d0b] overflow-hidden bg-[#2b2620]">
-              {!imgFailed ? (
-                <img
-                  src={FOGBELL_WORLD_MAP_URL}
-                  alt="雾钟镇四大街区 1940s 版画全城地图"
-                  referrerPolicy="no-referrer"
-                  onError={() => setImgFailed(true)}
-                  className="w-full h-full object-cover block select-none"
-                />
-              ) : (
-                <div className="w-full h-full bg-gradient-to-br from-[#2d2822] via-[#1f262e] to-[#131922] flex items-center justify-center text-[#c59b45] text-sm font-serif">
-                  雾钟港手绘勘查底图
+          {/* Left: Interactive 500x500 Baked Cartographic Viewport */}
+          <div className="lg:col-span-8 bg-[#1a1713] p-3 sm:p-4 flex flex-col justify-center relative border-b-2 lg:border-b-0 lg:border-r-2 border-[#191714]">
+            <div
+              onWheel={handleWheel}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              className="relative w-full aspect-square sm:aspect-[4/3] max-h-[62vh] border-2 border-[#191714] shadow-[4px_4px_0_#0f0d0b] overflow-hidden bg-[#161b1f] cursor-grab active:cursor-grabbing select-none"
+            >
+              {/* Zoom/Pan Stage */}
+              <div
+                className="absolute inset-0 flex items-center justify-center"
+                style={{
+                  transform: `translate(${pan.x}px, ${pan.y}px) scale(${mapZoom})`,
+                  transformOrigin: 'center center',
+                }}
+              >
+                <div className="relative h-full aspect-square">
+                  <canvas
+                    ref={canvasRef}
+                    width={UNIFIED_GRID_SIZE}
+                    height={UNIFIED_GRID_SIZE}
+                    className="w-full h-full block"
+                  />
+
+                  {/* Subtle engraved grid overlay */}
+                  <div
+                    className="pointer-events-none absolute inset-0 opacity-15"
+                    style={{
+                      backgroundImage:
+                        'linear-gradient(to right, rgba(216,183,112,0.5) 1px, transparent 1px), linear-gradient(to bottom, rgba(216,183,112,0.5) 1px, transparent 1px)',
+                      backgroundSize: '20% 20%',
+                    }}
+                  />
+
+                  {/* Dashed red ink route connecting core story districts */}
+                  <svg
+                    viewBox="0 0 100 100"
+                    preserveAspectRatio="none"
+                    className="pointer-events-none absolute inset-0 w-full h-full"
+                  >
+                    <polyline
+                      points={routePoints}
+                      fill="none"
+                      stroke="#b5443a"
+                      strokeWidth="0.45"
+                      strokeDasharray="1.4 1.2"
+                      opacity="0.86"
+                    />
+                  </svg>
+
+                  {/* Story Gate Status Markers */}
+                  {UNIFIED_WORLD_BLUEPRINT.gates.map((gate) => {
+                    const isOpen = gate.isUnlocked(unlockedMaps, activeTruths);
+                    return (
+                      <div
+                        key={gate.id}
+                        title={`${gate.name}（${isOpen ? '已开启' : '封锁中'}）`}
+                        style={{
+                          left: `${toPct(gate.center.x)}%`,
+                          top: `${toPct(gate.center.y)}%`,
+                        }}
+                        className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 w-2.5 h-2.5 border border-[#141210] ${
+                          isOpen ? 'bg-[#6ec495] rounded-full' : 'bg-[#d65c4a] rotate-45'
+                        }`}
+                      />
+                    );
+                  })}
+
+                  {/* Quarter & Core District Interactive Pins */}
+                  {visibleQuarters.map((q) => {
+                    const isCore = Boolean(q.coreMapId);
+                    const isUnlocked = q.coreMapId ? unlockedMaps.has(q.coreMapId) : true;
+                    const isCurrent = q.coreMapId === currentMap;
+                    const isSelected = q.id === selectedQuarter.id;
+                    const qCount = q.coreMapId ? districtStats[q.coreMapId].activeQuests.length : 0;
+
+                    return (
+                      <button
+                        key={q.id}
+                        type="button"
+                        onClick={() => setSelectedQuarterId(q.id)}
+                        onDoubleClick={() => {
+                          if (q.coreMapId) {
+                            onTravelToMap(q.coreMapId);
+                            onClose();
+                          }
+                        }}
+                        style={{
+                          left: `${toPct(q.center.x)}%`,
+                          top: `${toPct(q.center.y)}%`,
+                          transform: `translate(-50%, -50%) scale(${Math.max(0.58, 1 / Math.sqrt(mapZoom))})`,
+                        }}
+                        className={`absolute group cursor-pointer transition-opacity focus-visible:outline-2 focus-visible:outline-[#c59b45] ${
+                          isSelected ? 'z-30' : isCore ? 'z-20' : 'z-10'
+                        }`}
+                      >
+                        <div
+                          className={`px-1.5 py-0.5 border shadow-[2px_2px_0_rgba(15,13,11,0.85)] flex items-center gap-1 whitespace-nowrap transition-colors ${
+                            isCurrent
+                              ? 'bg-[#8c2e26] border-[#f1e7d2] text-[#f7efe0]'
+                              : isSelected
+                              ? 'bg-[#f1e7d2] border-[#191714] text-[#191714]'
+                              : isCore && isUnlocked
+                              ? 'bg-[#191714]/92 border-[#c59b45] text-[#f1e7d2] hover:bg-[#2a231c]'
+                              : isCore
+                              ? 'bg-[#191714]/82 border-[#6c655a] text-[#a59b88]'
+                              : 'bg-[#1b1915]/82 border-[#8c7b5a]/65 text-[#d7ccb4] hover:border-[#dfb868]'
+                          }`}
+                        >
+                          {isCurrent ? (
+                            <Navigation className="w-2.5 h-2.5 text-[#f3dfb6] shrink-0" />
+                          ) : isCore && q.coreMapId && isUnlocked ? (
+                            <CrpgDistrictIcon
+                              mapId={q.coreMapId}
+                              className="w-2.5 h-2.5 text-[#c59b45] shrink-0"
+                            />
+                          ) : isCore ? (
+                            <Lock className="w-2.5 h-2.5 text-[#8f8574] shrink-0" />
+                          ) : (
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#c59b45]/80 shrink-0" />
+                          )}
+                          <span className={`${isCore ? 'text-[10.5px] font-bold' : 'text-[9.5px] font-medium'} tracking-wide`}>
+                            {q.shortName}
+                          </span>
+                          {qCount > 0 && <Sparkles className="w-2.5 h-2.5 text-[#e0b254] shrink-0" />}
+                        </div>
+                      </button>
+                    );
+                  })}
+
+                  {/* Live Player Position Reticle */}
+                  <div
+                    style={{
+                      left: `${toPct(livePlayerPos.x)}%`,
+                      top: `${toPct(livePlayerPos.y)}%`,
+                      transform: `translate(-50%, -50%) scale(${Math.max(0.55, 1 / Math.sqrt(mapZoom))})`,
+                    }}
+                    title={`当前坐标 (${Math.round(livePlayerPos.x)}, ${Math.round(livePlayerPos.y)})`}
+                    className="pointer-events-none absolute z-40 flex items-center justify-center"
+                  >
+                    <span className="w-4 h-4 rounded-full bg-[#e6bd64]/30 border border-[#f5dfa4]/80 animate-ping" />
+                    <span className="absolute w-2.5 h-2.5 rounded-full bg-[#fff3d4] border-2 border-[#8c2e26]" />
+                  </div>
                 </div>
-              )}
+              </div>
 
-              {/* Subtle engraved cartographic edge scrim */}
-              <div className="pointer-events-none absolute inset-0 shadow-[inset_0_0_48px_rgba(12,10,8,0.45)]" />
-
-              {/* Engraved Compass Rose Watermark (Top Right of Map) */}
+              {/* Engraved Compass Rose Watermark */}
               <svg
                 viewBox="0 0 80 80"
-                className="pointer-events-none absolute top-3 right-3 w-14 h-14 opacity-60"
+                className="pointer-events-none absolute top-2.5 right-2.5 w-12 h-12 opacity-70"
                 aria-hidden="true"
               >
                 <circle cx="40" cy="40" r="28" fill="none" stroke="#c59b45" strokeWidth="0.9" strokeDasharray="2 2" />
@@ -249,235 +460,240 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                 </text>
               </svg>
 
-              {/* Dashed red ink route lines connecting the 4 districts */}
-              <svg
-                viewBox="0 0 100 100"
-                preserveAspectRatio="none"
-                className="pointer-events-none absolute inset-0 w-full h-full"
-              >
-                <polyline
-                  points="31,30 21,71 63,51 84,65"
-                  fill="none"
-                  stroke="#8c2e26"
-                  strokeWidth="0.65"
-                  strokeDasharray="1.8 1.4"
-                  opacity="0.82"
-                />
-              </svg>
-
-              {/* 4 Interactive District Pins */}
-              {DISTRICT_PINS.map((pin) => {
-                const isUnlocked = unlockedMaps.has(pin.mapId);
-                const isCurrent = currentMap === pin.mapId;
-                const isSelected = selectedMap === pin.mapId;
-                const npcsHere = npcsByDistrict[pin.mapId];
-                const qCount = districtStats[pin.mapId].activeQuests.length;
-
-                return (
-                  <button
-                    key={pin.mapId}
-                    type="button"
-                    onClick={() => setSelectedMap(pin.mapId)}
-                    onDoubleClick={() => {
-                      onTravelToMap(pin.mapId);
-                      onClose();
-                    }}
-                    style={{ left: `${pin.leftPct}%`, top: `${pin.topPct}%` }}
-                    className={`absolute -translate-x-1/2 -translate-y-1/2 group cursor-pointer transition-transform duration-150 focus-visible:outline-2 focus-visible:outline-[#c59b45] ${
-                      isSelected ? 'z-30 scale-105' : 'z-20 hover:scale-105'
-                    }`}
-                  >
-                    <div
-                      className={`px-2.5 py-1.5 border-2 shadow-[3px_3px_0_#191714] flex items-center gap-1.5 whitespace-nowrap transition-colors ${
-                        isCurrent
-                          ? 'bg-[#8c2e26] border-[#f1e7d2] text-[#f7efe0]'
-                          : isSelected
-                          ? 'bg-[#f1e7d2] border-[#191714] text-[#191714]'
-                          : isUnlocked
-                          ? 'bg-[#191714]/92 border-[#c59b45] text-[#f1e7d2] hover:bg-[#2a231c]'
-                          : 'bg-[#191714]/80 border-[#6c655a] text-[#a59b88]'
-                      }`}
-                    >
-                      {isCurrent ? (
-                        <Navigation className="w-3.5 h-3.5 text-[#f3dfb6] shrink-0" />
-                      ) : isUnlocked ? (
-                        <CrpgDistrictIcon mapId={pin.mapId} className="w-3.5 h-3.5 text-[#c59b45] shrink-0" />
-                      ) : (
-                        <Lock className="w-3.5 h-3.5 text-[#8f8574] shrink-0" />
-                      )}
-                      <span className="text-xs font-bold tracking-wide">
-                        {pin.shortName.split('与')[0]}
-                      </span>
-                      {qCount > 0 && <Sparkles className="w-3 h-3 text-[#e0b254] shrink-0" />}
-                    </div>
-
-                    {isUnlocked && npcsHere.length > 0 && (
-                      <div className="mt-1 bg-[#191714]/90 border border-[#c59b45]/45 px-1.5 py-0.5 text-[10px] font-mono-num text-[#e8dec9] whitespace-nowrap shadow-sm">
-                        {npcsHere.length} 位人物活动中
-                      </div>
-                    )}
-                  </button>
-                );
-              })}
+              {/* Map Zoom / Reset Controls */}
+              <div className="absolute bottom-2.5 right-2.5 flex items-center bg-[#14120f]/90 border border-[#c59b45]/45 divide-x divide-[#c59b45]/25 text-[#e6dac3]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPan({ x: 0, y: 0 });
+                    setMapZoom(1.35);
+                  }}
+                  title="复位居中"
+                  className="p-1.5 hover:bg-[#c59b45]/18 cursor-pointer"
+                  aria-label="复位居中"
+                >
+                  <Crosshair className="w-3.5 h-3.5 text-[#dfb868]" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMapZoom((prev) => {
+                      const next = Math.max(1, Number((prev - 0.35).toFixed(2)));
+                      setPan((p) => clampPan(p.x, p.y, next));
+                      return next;
+                    })
+                  }
+                  className="p-1.5 hover:bg-[#c59b45]/18 cursor-pointer"
+                  aria-label="缩小"
+                >
+                  <Minus className="w-3.5 h-3.5" />
+                </button>
+                <span className="px-2 text-[10px] font-mono-num">{Math.round(mapZoom * 100)}%</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMapZoom((prev) => {
+                      const next = Math.min(4.2, Number((prev + 0.35).toFixed(2)));
+                      setPan((p) => clampPan(p.x, p.y, next));
+                      return next;
+                    })
+                  }
+                  className="p-1.5 hover:bg-[#c59b45]/18 cursor-pointer"
+                  aria-label="放大"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
 
             <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#c2b8a3] font-mono-num">
               <div className="flex items-center gap-3 flex-wrap">
                 <span className="inline-flex items-center gap-1">
-                  <Navigation className="w-3 h-3 text-[#c8564c]" /> 当前所在街区
+                  <span className="w-2 h-2 rounded-full bg-[#fff3d4] border border-[#8c2e26]" />
+                  坐标 ({Math.round(livePlayerPos.x)}, {Math.round(livePlayerPos.y)})
                 </span>
                 <span aria-hidden="true">·</span>
                 <span className="inline-flex items-center gap-1">
-                  <Sparkles className="w-3 h-3 text-[#c59b45]" /> 存在分歧后续
+                  <span className="w-2 h-2 rotate-45 bg-[#d65c4a]" /> 封锁闸口
                 </span>
                 <span aria-hidden="true">·</span>
-                <span>双击地标或点击右侧按钮快速前往</span>
+                <span>滚轮缩放，拖拽平移</span>
               </div>
               <span className="text-[#c59b45]">
-                已解锁 {unlockedMaps.size}/{MAP_ORDER.length} 街区
+                核心街区已解锁 {unlockedMaps.size}/{MAP_ORDER.length}
               </span>
             </div>
           </div>
 
-          {/* Right: Ruled Cartographer's Field Folio & Pinned Telegram Notes (Zero Table Rows) */}
+          {/* Right: Ruled Cartographer's Field Folio */}
           <div className="lg:col-span-4 p-4 sm:p-5 flex flex-col justify-between gap-4 overflow-y-auto notebook-ruled pl-10 sm:pl-11 text-[#191714]">
             <div className="space-y-4">
-              {/* District Masthead */}
+              {/* Quarter Masthead */}
               <div className="border-b-2 border-[#191714] pb-3">
                 <div className="flex items-center justify-between text-[11px] font-mono-num text-[#8c2e26] font-bold">
-                  <span>{activePin.code}</span>
+                  <span>{coreMeta ? coreMeta.code : '全城外围城区'}</span>
                   <span>
-                    {isSelectedCurrent
-                      ? '当前勘查位置'
-                      : isSelectedUnlocked
-                      ? '可快速通行'
-                      : '尚未开启'}
+                    {selectedCoreMapId
+                      ? isSelectedCurrent
+                        ? '当前勘查位置'
+                        : isSelectedUnlocked
+                        ? '可快速通行'
+                        : '尚未开启'
+                      : '自由步行区域'}
                   </span>
                 </div>
                 <div className="flex items-center gap-2.5 mt-1.5">
                   <div className="w-8 h-8 shrink-0 bg-[#161310] border border-[#c59b45]/60 text-[#d9b66c] flex items-center justify-center">
-                    <CrpgDistrictIcon mapId={selectedMap} className="w-4 h-4" />
+                    {selectedCoreMapId ? (
+                      <CrpgDistrictIcon mapId={selectedCoreMapId} className="w-4 h-4" />
+                    ) : (
+                      <Compass className="w-4 h-4" />
+                    )}
                   </div>
                   <h3 className="font-display italic text-2xl font-bold text-[#191714]">
-                    {activeMapDef.name}
+                    {selectedQuarter.name}
                   </h3>
                 </div>
-                <p className="text-xs text-[#595043] mt-1 italic">{activeMapDef.district}</p>
+                <p className="text-xs text-[#595043] mt-1 italic">
+                  {activeMapDef
+                    ? activeMapDef.district
+                    : `城区范围 (${selectedQuarter.x0}–${selectedQuarter.x1}, ${selectedQuarter.y0}–${selectedQuarter.y1})`}
+                </p>
               </div>
 
-              {/* Flowing Cartographer Prose */}
-              <p className="text-xs leading-[26px] text-[#2d2720]">{activeMapDef.atmosphere}</p>
+              {/* Description */}
+              <p className="text-xs leading-[26px] text-[#2d2720]">
+                {activeMapDef ? activeMapDef.atmosphere : selectedQuarter.subtitle}
+              </p>
 
-              {/* Inline Printer's Rule Readout */}
-              <div className="flex items-center gap-3 text-xs text-[#4c4438] border-y border-dashed border-[#8c7d66] py-2">
-                <span className="inline-flex items-center gap-1.5 font-medium">
-                  <CrpgDossierIcon className="w-3.5 h-3.5 text-[#8c2e26]" />
-                  待提资料 {selectedStats.unreadDossiers} 份
-                </span>
-                <span aria-hidden="true">·</span>
-                <span className="inline-flex items-center gap-1.5 font-medium">
-                  <CrpgRosterIcon className="w-3.5 h-3.5 text-[#2b5941]" />
-                  在场 {selectedNpcs.length} 位
-                </span>
-              </div>
-
-              {/* Pinned Red-String Dispatch Slip for Branch Quests */}
-              {selectedStats.activeQuests.length > 0 && (
-                <div className="relative bg-[#fbf2dd] border border-[#8c2e26] p-3 pt-4 shadow-[3px_3px_0_rgba(140,46,38,0.22)] space-y-1.5">
-                  <span
-                    className="collage-tape absolute -top-2 left-6 w-14 h-3.5 rotate-1 pointer-events-none"
-                    aria-hidden="true"
-                  />
-                  <div className="text-[11px] font-bold text-[#8c2e26] inline-flex items-center gap-1">
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>红线紧急追查令</span>
+              {selectedCoreMapId && selectedStats ? (
+                <>
+                  <div className="flex items-center gap-3 text-xs text-[#4c4438] border-y border-dashed border-[#8c7d66] py-2">
+                    <span className="inline-flex items-center gap-1.5 font-medium">
+                      <CrpgDossierIcon className="w-3.5 h-3.5 text-[#8c2e26]" />
+                      待提资料 {selectedStats.unreadDossiers} 份
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="inline-flex items-center gap-1.5 font-medium">
+                      <CrpgRosterIcon className="w-3.5 h-3.5 text-[#2b5941]" />
+                      在场 {selectedNpcs.length} 位
+                    </span>
                   </div>
-                  {selectedStats.activeQuests.map((q) => (
-                    <div key={q.id} className="text-xs text-[#2b241d]">
-                      <div className="font-bold">{q.title}</div>
-                      <div className="text-[11px] text-[#5c5345]">{q.objective}</div>
+
+                  {selectedStats.activeQuests.length > 0 && (
+                    <div className="relative bg-[#fbf2dd] border border-[#8c2e26] p-3 pt-4 shadow-[3px_3px_0_rgba(140,46,38,0.22)] space-y-1.5">
+                      <span
+                        className="collage-tape absolute -top-2 left-6 w-14 h-3.5 rotate-1 pointer-events-none"
+                        aria-hidden="true"
+                      />
+                      <div className="text-[11px] font-bold text-[#8c2e26] inline-flex items-center gap-1">
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>红线紧急追查令</span>
+                      </div>
+                      {selectedStats.activeQuests.map((q) => (
+                        <div key={q.id} className="text-xs text-[#2b241d]">
+                          <div className="font-bold">{q.title}</div>
+                          <div className="text-[11px] text-[#5c5345]">{q.objective}</div>
+                        </div>
+                      ))}
                     </div>
-                  ))}
+                  )}
+
+                  <div className="space-y-2.5">
+                    <div className="text-xs font-bold text-[#191714] flex items-center justify-between">
+                      <span>在场人物眉批（{clockInfo.phase.label}）</span>
+                      <span className="font-mono-num text-[10px] text-[#8c2e26]">实时追踪</span>
+                    </div>
+                    {selectedNpcs.length === 0 ? (
+                      <p className="text-xs text-[#6d6354] italic leading-relaxed">
+                        本时段街角空寂，暂无已知日程人物停驻于此。
+                      </p>
+                    ) : (
+                      <div className="space-y-2.5">
+                        {selectedNpcs.map((npc, idx) => (
+                          <div
+                            key={npc.entityId}
+                            className={`relative bg-[#fffaf0] px-3 py-2 shadow-[2px_2px_0_rgba(25,23,20,0.16)] border-b border-r border-[#b5a78e] ${
+                              idx % 2 === 0 ? 'mr-1' : 'ml-1'
+                            }`}
+                          >
+                            <span
+                              className="absolute -top-1 left-2.5 w-2 h-2 rounded-full bg-[#8c2e26] border border-[#191714]"
+                              aria-hidden="true"
+                            />
+                            <div className="flex items-center justify-between gap-2 text-xs font-bold text-[#191714] pl-1">
+                              <span>{npc.npcName}</span>
+                              {npc.isVisiting && (
+                                <span className="text-[10px] font-mono-num text-[#2b5941] font-bold">
+                                  跨区现身
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-[#554c3f] mt-0.5 leading-snug pl-1">
+                              {npc.note}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <div className="border-t border-dashed border-[#8c7d66] pt-3 space-y-2 text-xs text-[#4c4438]">
+                  <p className="leading-relaxed">
+                    本城区由石质主干大道、广场与街区建筑骨架组成，可从老城旧院西拱门步行抵达，沿途设有木制铁件路牌指引方向。
+                  </p>
+                  <p className="text-[11px] font-mono-num text-[#6d6354]">
+                    地标中心：({selectedQuarter.center.x}, {selectedQuarter.center.y})
+                  </p>
                 </div>
               )}
-
-              {/* Pinned Handwritten Field Memo Slips for Live NPC Presence */}
-              <div className="space-y-2.5">
-                <div className="text-xs font-bold text-[#191714] flex items-center justify-between">
-                  <span>在场人物眉批（{clockInfo.phase.label}）</span>
-                  <span className="font-mono-num text-[10px] text-[#8c2e26]">实时追踪</span>
-                </div>
-                {selectedNpcs.length === 0 ? (
-                  <p className="text-xs text-[#6d6354] italic leading-relaxed">
-                    本时段街角空寂，暂无已知日程人物停驻于此。
-                  </p>
-                ) : (
-                  <div className="space-y-2.5">
-                    {selectedNpcs.map((npc, idx) => (
-                      <div
-                        key={npc.entityId}
-                        className={`relative bg-[#fffaf0] px-3 py-2 shadow-[2px_2px_0_rgba(25,23,20,0.16)] border-b border-r border-[#b5a78e] ${
-                          idx % 2 === 0 ? 'mr-1' : 'ml-1'
-                        }`}
-                      >
-                        <span
-                          className="absolute -top-1 left-2.5 w-2 h-2 rounded-full bg-[#8c2e26] border border-[#191714]"
-                          aria-hidden="true"
-                        />
-                        <div className="flex items-center justify-between gap-2 text-xs font-bold text-[#191714] pl-1">
-                          <span>{npc.npcName}</span>
-                          {npc.isVisiting && (
-                            <span className="text-[10px] font-mono-num text-[#2b5941] font-bold">
-                              跨区现身
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[11px] text-[#554c3f] mt-0.5 leading-snug pl-1">
-                          {npc.note}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
             </div>
 
             {/* Bottom Action Button */}
             <div className="pt-3 border-t border-[#191714]/25">
-              {isSelectedCurrent ? (
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="w-full py-2.5 text-xs font-bold bg-[#191714] text-[#f1e7d2] border-2 border-[#191714] hover:bg-[#2c261f] transition-colors cursor-pointer"
-                >
-                  留在当前街区继续探索
-                </button>
-              ) : isSelectedUnlocked ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onTravelToMap(selectedMap);
-                    onClose();
-                  }}
-                  className="w-full py-2.5 text-xs font-bold vermilion-ribbon hover:brightness-110 transition-all cursor-pointer"
-                >
-                  前往「{activeMapDef.name.split('与')[0]}」（推进 25 分钟）
-                </button>
-              ) : (
-                <div className="space-y-2">
-                  <p className="text-[11px] text-[#6d6354] leading-snug">
-                    解锁条件：{activePin.unlockHint}
-                  </p>
+              {selectedCoreMapId && activeMapDef && coreMeta ? (
+                isSelectedCurrent ? (
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="w-full py-2.5 text-xs font-bold bg-[#191714] text-[#f1e7d2] border-2 border-[#191714] hover:bg-[#2c261f] transition-colors cursor-pointer"
+                  >
+                    留在当前街区继续探索
+                  </button>
+                ) : isSelectedUnlocked ? (
                   <button
                     type="button"
                     onClick={() => {
-                      onTravelToMap(selectedMap);
+                      onTravelToMap(selectedCoreMapId);
+                      onClose();
                     }}
-                    className="w-full py-2 text-xs font-bold bg-[#d8ccb2] text-[#4c4438] border border-[#191714]/40 hover:bg-[#cfc0a2] transition-colors cursor-pointer"
+                    className="w-full py-2.5 text-xs font-bold vermilion-ribbon hover:brightness-110 transition-all cursor-pointer"
                   >
-                    尝试通行（检验解锁进度）
+                    前往「{activeMapDef.name.split('与')[0]}」（推进 25 分钟）
                   </button>
-                </div>
+                ) : (
+                  <div className="space-y-2">
+                    <p className="text-[11px] text-[#6d6354] leading-snug">
+                      解锁条件：{coreMeta.unlockHint}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => onTravelToMap(selectedCoreMapId)}
+                      className="w-full py-2 text-xs font-bold bg-[#d8ccb2] text-[#4c4438] border border-[#191714]/40 hover:bg-[#cfc0a2] transition-colors cursor-pointer"
+                    >
+                      尝试通行（检验解锁进度）
+                    </button>
+                  </div>
+                )
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setSelectedQuarterId(`core_${currentMap}`)}
+                  className="w-full py-2.5 text-xs font-bold bg-[#191714] text-[#f1e7d2] border-2 border-[#191714] hover:bg-[#2c261f] transition-colors cursor-pointer"
+                >
+                  回到当前核心街区档案
+                </button>
               )}
             </div>
           </div>
