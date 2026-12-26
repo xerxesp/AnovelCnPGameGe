@@ -62,14 +62,14 @@ const TERRAIN_ATLAS_SPECS: Array<{ url: string; cols: number; rows: number; cell
     cols: 4,
     rows: 2,
     cells: [
-      { type: 'cobble', col: 0, row: 0, shadeAlpha: 0.24, tintRgba: 'rgba(14, 24, 38, 0.14)' },
-      { type: 'stone', col: 1, row: 0, shadeAlpha: 0.44, tintRgba: 'rgba(22, 36, 52, 0.28)' },
-      { type: 'wood', col: 0, row: 1, shadeAlpha: 0.26, tintRgba: 'rgba(18, 28, 38, 0.18)' },
-      { type: 'water', col: 1, row: 1, shadeAlpha: 0.26, tintRgba: 'rgba(12, 26, 40, 0.16)' },
-      { type: 'mud', col: 2, row: 0, shadeAlpha: 0.28, tintRgba: 'rgba(18, 30, 34, 0.18)' },
-      { type: 'carpet', col: 3, row: 0, shadeAlpha: 0.26, tintRgba: 'rgba(18, 20, 28, 0.18)' },
-      { type: 'grate', col: 2, row: 1, shadeAlpha: 0.24, tintRgba: 'rgba(14, 28, 38, 0.22)' },
-      { type: 'wall', col: 3, row: 1, shadeAlpha: 0.52, tintRgba: 'rgba(12, 20, 30, 0.24)' },
+      { type: 'cobble', col: 0, row: 0, shadeAlpha: 0.16, tintRgba: 'rgba(14, 24, 38, 0.10)' },
+      { type: 'stone', col: 1, row: 0, shadeAlpha: 0.24, tintRgba: 'rgba(26, 36, 48, 0.14)' },
+      { type: 'wood', col: 0, row: 1, shadeAlpha: 0.16, tintRgba: 'rgba(24, 24, 28, 0.12)' },
+      { type: 'water', col: 1, row: 1, shadeAlpha: 0.20, tintRgba: 'rgba(12, 26, 40, 0.14)' },
+      { type: 'mud', col: 2, row: 0, shadeAlpha: 0.18, tintRgba: 'rgba(18, 34, 28, 0.14)' },
+      { type: 'carpet', col: 3, row: 0, shadeAlpha: 0.20, tintRgba: 'rgba(24, 18, 22, 0.14)' },
+      { type: 'grate', col: 2, row: 1, shadeAlpha: 0.18, tintRgba: 'rgba(14, 26, 36, 0.16)' },
+      { type: 'wall', col: 3, row: 1, shadeAlpha: 0.28, tintRgba: 'rgba(16, 20, 28, 0.16)' },
     ],
   },
 ];
@@ -167,6 +167,114 @@ function bakeIsoTileVariants(
         ctx.fillStyle = spec.tintRgba;
         ctx.fillRect(0, 0, outW, outH);
       }
+
+      // Pre-baked 1940s woodcut linework & surface-grain engraving per terrain type (zero runtime FPS cost)
+      const qhw = ISO_TILE_W * 0.5;
+      const qhh = ISO_TILE_H * 0.5;
+      if (spec.type === 'stone') {
+        // Ashlar flagstone cross-seams + subtle bevel highlight + corner print hatching
+        ctx.strokeStyle = 'rgba(10, 14, 20, 0.42)';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.moveTo(cx - qhw * 0.5, cy - qhh * 0.5);
+        ctx.lineTo(cx + qhw * 0.5, cy + qhh * 0.5);
+        ctx.moveTo(cx + qhw * 0.5, cy - qhh * 0.5);
+        ctx.lineTo(cx - qhw * 0.5, cy + qhh * 0.5);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(222, 214, 194, 0.14)';
+        ctx.lineWidth = 0.85;
+        ctx.beginPath();
+        ctx.moveTo(cx - qhw * 0.5 + 1, cy - qhh * 0.5 - 0.8);
+        ctx.lineTo(cx + qhw * 0.5 + 1, cy + qhh * 0.5 - 0.8);
+        ctx.stroke();
+
+        // Subtle drypoint corner crosshatch
+        ctx.strokeStyle = 'rgba(10, 12, 16, 0.22)';
+        ctx.lineWidth = 0.7;
+        for (let k = -2; k <= 2; k += 2) {
+          ctx.beginPath();
+          ctx.moveTo(cx - 10 + k * 2.5, cy + 4 + k);
+          ctx.lineTo(cx - 4 + k * 2.5, cy + 7 + k);
+          ctx.stroke();
+        }
+      } else if (spec.type === 'cobble') {
+        // Staggered rounded cobblestone ink grooves + wet rain crest highlights
+        ctx.strokeStyle = 'rgba(8, 12, 18, 0.42)';
+        ctx.lineWidth = 0.9;
+        for (const r of [-0.5, 0, 0.5]) {
+          ctx.beginPath();
+          ctx.moveTo(cx - qhw * 0.72, cy + r * qhh);
+          ctx.lineTo(cx + qhw * 0.72, cy + r * qhh);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(206, 216, 228, 0.14)';
+        ctx.lineWidth = 0.9;
+        const crestOffset = flipX ? -2 : 2;
+        ctx.beginPath();
+        ctx.moveTo(cx - 9 + crestOffset, cy - 5);
+        ctx.lineTo(cx - 3 + crestOffset, cy - 2);
+        ctx.moveTo(cx + 4 - crestOffset, cy + 3);
+        ctx.lineTo(cx + 11 - crestOffset, cy + 6);
+        ctx.stroke();
+      } else if (spec.type === 'wood') {
+        // Deck plank seams + wood grain hatch + cast-iron nailheads
+        ctx.strokeStyle = 'rgba(14, 10, 8, 0.54)';
+        ctx.lineWidth = 1.0;
+        for (const t of [-0.55, -0.18, 0.18, 0.55]) {
+          const sx = cx + t * qhw * 0.8;
+          const sy = cy - t * qhh * 0.8;
+          ctx.beginPath();
+          ctx.moveTo(sx - qhw * 0.42, sy - qhh * 0.42);
+          ctx.lineTo(sx + qhw * 0.42, sy + qhh * 0.42);
+          ctx.stroke();
+        }
+        ctx.fillStyle = 'rgba(12, 10, 8, 0.62)';
+        for (const [nx, ny] of [[-12, -3], [-6, 6], [6, -6], [12, 3]]) {
+          ctx.beginPath();
+          ctx.arc(cx + nx, cy + ny, 0.95, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (spec.type === 'mud') {
+        // Woodcut drypoint earth hatching & tiny wind-bent grass blade strokes
+        ctx.strokeStyle = 'rgba(24, 42, 30, 0.42)';
+        ctx.lineWidth = 0.95;
+        const shift = flipX ? -3 : 3;
+        for (const [tx, ty] of [[-12, 2], [2, -5], [11, 4], [-3, 7]]) {
+          ctx.beginPath();
+          ctx.moveTo(cx + tx + shift, cy + ty);
+          ctx.lineTo(cx + tx + shift - 1.5, cy + ty - 4.2);
+          ctx.moveTo(cx + tx + shift + 2.2, cy + ty + 0.5);
+          ctx.lineTo(cx + tx + shift + 3.4, cy + ty - 3.6);
+          ctx.stroke();
+        }
+      } else if (spec.type === 'wall') {
+        // Crisp running-bond brick mortar & woodcut diagonal crosshatch
+        ctx.strokeStyle = 'rgba(8, 10, 14, 0.55)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(cx - qhw * 0.65, cy - qhh * 0.25);
+        ctx.lineTo(cx + qhw * 0.65, cy + qhh * 0.25);
+        ctx.moveTo(cx - qhw * 0.65, cy + qhh * 0.25);
+        ctx.lineTo(cx + qhw * 0.65, cy - qhh * 0.25);
+        ctx.stroke();
+      }
+
+      // Faint ink diamond outline enhances tile legibility across low-light districts
+      ctx.strokeStyle =
+        spec.type === 'stone'
+          ? 'rgba(18, 22, 28, 0.22)'
+          : spec.type === 'cobble'
+          ? 'rgba(10, 14, 22, 0.26)'
+          : 'rgba(10, 12, 16, 0.14)';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - qhh);
+      ctx.lineTo(cx + qhw, cy);
+      ctx.lineTo(cx, cy + qhh);
+      ctx.lineTo(cx - qhw, cy);
+      ctx.closePath();
+      ctx.stroke();
 
       ctx.restore();
       variants.push(c);

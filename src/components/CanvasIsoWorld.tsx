@@ -1601,22 +1601,98 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     }
 
     const col = prop.wallColor ?? '#483a36';
-    const box = drawIsoBox(ctx, prop.gx, prop.gy, w, d, h, '#5b4e48', col, '#2d2523');
-    // Inked masonry courses & woodcut crosshatching
-    ctx.strokeStyle = 'rgba(12, 10, 9, 0.52)';
-    ctx.lineWidth = 1;
-    const courses = Math.max(2, Math.floor(h / 12));
+    const box = drawIsoBox(ctx, prop.gx, prop.gy, w, d, h, '#64584f', col, '#2b2421');
+    const courses = Math.max(3, Math.floor(h / 10));
+
+    // Damp soot/moss base plinth gradient hugging street level
+    const skirtH = Math.min(h * 0.28, 16);
+    ctx.fillStyle = 'rgba(10, 12, 14, 0.38)';
+    ctx.beginPath();
+    ctx.moveTo(box.wX, box.wY);
+    ctx.lineTo(box.sX, box.sY);
+    ctx.lineTo(box.eX, box.eY);
+    ctx.lineTo(box.eX, box.eY - skirtH);
+    ctx.lineTo(box.sX, box.sY - skirtH);
+    ctx.lineTo(box.wX, box.wY - skirtH);
+    ctx.closePath();
+    ctx.fill();
+
+    // Inked masonry courses + staggered running-bond vertical ashlar/brick joints
+    ctx.strokeStyle = 'rgba(12, 10, 9, 0.58)';
+    ctx.lineWidth = 1.0;
     for (let i = 1; i < courses; i++) {
       const yStep = (h * i) / courses;
+      const yPrev = (h * (i - 1)) / courses;
       ctx.beginPath();
       ctx.moveTo(box.wX, box.wY - yStep);
       ctx.lineTo(box.sX, box.sY - yStep);
       ctx.lineTo(box.eX, box.eY - yStep);
       ctx.stroke();
+
+      // Staggered vertical mortar joints on both front faces
+      const segL = Math.max(2, Math.round(Math.hypot(box.sX - box.wX, box.sY - box.wY) / 18));
+      const off = (i & 1) * 0.5;
+      for (let j = 1; j < segL; j++) {
+        const t = (j + off) / segL;
+        if (t <= 0.06 || t >= 0.94) continue;
+        const jx = box.wX + (box.sX - box.wX) * t;
+        const jy = box.wY + (box.sY - box.wY) * t;
+        ctx.beginPath();
+        ctx.moveTo(jx, jy - yPrev);
+        ctx.lineTo(jx, jy - yStep);
+        ctx.stroke();
+      }
+      const segR = Math.max(2, Math.round(Math.hypot(box.eX - box.sX, box.eY - box.sY) / 18));
+      for (let j = 1; j < segR; j++) {
+        const t = (j + off) / segR;
+        if (t <= 0.06 || t >= 0.94) continue;
+        const jx = box.sX + (box.eX - box.sX) * t;
+        const jy = box.sY + (box.eY - box.sY) * t;
+        ctx.beginPath();
+        ctx.moveTo(jx, jy - yPrev);
+        ctx.lineTo(jx, jy - yStep);
+        ctx.stroke();
+      }
     }
-    // Carved stone coping rim along top edge
-    ctx.strokeStyle = 'rgba(218, 200, 168, 0.32)';
-    ctx.lineWidth = 1.6;
+
+    // Fine diagonal 1940s woodcut crosshatching on the shaded right-hand wall face
+    ctx.strokeStyle = 'rgba(8, 8, 10, 0.30)';
+    ctx.lineWidth = 0.85;
+    const hatchStep = Math.max(3, Math.floor(h / 9));
+    for (let i = 0; i < hatchStep; i++) {
+      const f0 = i / hatchStep;
+      const f1 = Math.min(1, f0 + 0.32);
+      ctx.beginPath();
+      ctx.moveTo(box.sX, box.sY - h * f0);
+      ctx.lineTo(box.eX, box.eY - h * f1);
+      ctx.stroke();
+    }
+
+    // Bold woodcut ink silhouette edge & vertical corner highlight
+    ctx.strokeStyle = '#11100e';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(box.wX, box.wY);
+    ctx.lineTo(box.sX, box.sY);
+    ctx.lineTo(box.eX, box.eY);
+    ctx.lineTo(box.eX, box.eY - h);
+    ctx.moveTo(box.sX, box.sY);
+    ctx.lineTo(box.sX, box.sY - h);
+    ctx.moveTo(box.wX, box.wY);
+    ctx.lineTo(box.wX, box.wY - h);
+    ctx.stroke();
+
+    // Carved stone coping rim along top edge (double-bevel highlight + dark underside)
+    ctx.strokeStyle = 'rgba(12, 10, 9, 0.55)';
+    ctx.lineWidth = 3.0;
+    ctx.beginPath();
+    ctx.moveTo(box.wX, box.wY - h + 1.8);
+    ctx.lineTo(box.sX, box.sY - h + 1.8);
+    ctx.lineTo(box.eX, box.eY - h + 1.8);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(226, 210, 180, 0.44)';
+    ctx.lineWidth = 1.7;
     ctx.beginPath();
     ctx.moveTo(box.wX, box.wY - h);
     ctx.lineTo(box.sX, box.sY - h);
@@ -4568,6 +4644,45 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             ctx.fill();
           }
 
+          // Distinct district-specific woodcut ground washes across the 4 signature quarters
+          // (North Alley yard, Old Cellar basement, Central Park lawns, Fogsea Harbor piers)
+          const inYardBlock = gx >= 214 && gx <= 237 && gy >= 214 && gy <= 237;
+          const inCellarRoom = gx >= 217 && gx <= 234 && gy >= 260 && gy <= 275;
+          const inParkBlock = gx >= 262 && gx <= 285 && gy >= 256 && gy <= 279;
+          const inHarborZone = (gx >= 272 && gx <= 288 && gy >= 216 && gy <= 237) || (tile === 'wood' && gx >= 376);
+
+          if (inCellarRoom && (tile === 'stone' || tile === 'cobble' || tile === 'carpet')) {
+            drawIsoDiamond(ctx, p.x, p.y);
+            ctx.fillStyle = 'rgba(42, 26, 18, 0.24)';
+            ctx.fill();
+            if (((gx + gy) & 1) === 0) {
+              ctx.strokeStyle = 'rgba(18, 12, 8, 0.26)';
+              ctx.lineWidth = 0.85;
+              ctx.beginPath();
+              ctx.moveTo(p.x - 10, p.y - 3);
+              ctx.lineTo(p.x + 8, p.y + 5);
+              ctx.stroke();
+            }
+          } else if (inYardBlock && (tile === 'stone' || tile === 'cobble')) {
+            drawIsoDiamond(ctx, p.x, p.y);
+            ctx.fillStyle = tile === 'stone' ? 'rgba(176, 146, 98, 0.11)' : 'rgba(128, 102, 72, 0.08)';
+            ctx.fill();
+          } else if (inParkBlock) {
+            if (tile === 'mud') {
+              drawIsoDiamond(ctx, p.x, p.y);
+              ctx.fillStyle = 'rgba(54, 98, 72, 0.18)';
+              ctx.fill();
+            } else if (tile === 'stone') {
+              drawIsoDiamond(ctx, p.x, p.y);
+              ctx.fillStyle = 'rgba(198, 190, 166, 0.12)';
+              ctx.fill();
+            }
+          } else if (inHarborZone && (tile === 'wood' || tile === 'stone')) {
+            drawIsoDiamond(ctx, p.x, p.y);
+            ctx.fillStyle = tile === 'wood' ? 'rgba(44, 98, 104, 0.14)' : 'rgba(58, 96, 108, 0.11)';
+            ctx.fill();
+          }
+
           // 1940s European street readability: clear wet-slate road vs pale-limestone sidewalk contrast,
           // raised curbs, dashed center lane markings, intersection zebra crosswalks & steel tram rails.
           if (tile === 'cobble') {
@@ -4756,9 +4871,16 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             ];
             let bordersCobble = false;
             for (const [nb, edge] of neighbors) {
-              if (!nb || nb === tile || nb === 'void' || nb === 'water' || nb === 'wall') continue;
-              if (nb === 'mud') {
-                drawSeam(edge, 'rgba(34, 42, 32, 0.5)', 3.2);
+              if (!nb || nb === tile || nb === 'void' || nb === 'water') continue;
+              if (nb === 'wall') {
+                // Sharp building/wall base occlusion shadow + subtle chalk plinth line so boundaries pop
+                drawSeam(edge, 'rgba(6, 8, 12, 0.76)', 4.2);
+                drawSeam(edge, 'rgba(210, 198, 174, 0.24)', 1.0);
+              } else if (nb === 'mud') {
+                drawSeam(edge, 'rgba(34, 42, 32, 0.56)', 3.4);
+                if (inParkBlock) {
+                  drawSeam(edge, 'rgba(206, 200, 176, 0.22)', 1.0);
+                }
               } else if (nb === 'grate') {
                 drawSeam(edge, 'rgba(12, 18, 26, 0.65)', 2.4);
                 drawSeam(edge, 'rgba(104, 128, 144, 0.2)', 0.9);
