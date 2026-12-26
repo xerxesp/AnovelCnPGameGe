@@ -7,6 +7,10 @@
 import isoMainAtlasUrl from '../assets/images/atlas_iso_main.jpg';
 import isoPropsAtlasUrl from '../assets/images/atlas_iso_props.jpg';
 import isoWalksAtlasUrl from '../assets/images/atlas_iso_walks.jpg';
+import cityLandmarksAtlasUrl from '../assets/images/atlas_city_landmarks_1798302820409.jpg';
+import cityTransitAtlasUrl from '../assets/images/atlas_city_transit_1798302820450.jpg';
+import cityStreetPropsAAtlasUrl from '../assets/images/atlas_city_street_props_a_1798302865503.jpg';
+import cityStreetPropsBAtlasUrl from '../assets/images/atlas_city_street_props_b_1798302824006.jpg';
 import {
   buildRiggedCharacterSprite,
   type CharacterRigSpec,
@@ -73,7 +77,24 @@ export type IsoSpriteKey =
   | 'prop_merchant_stall'
   | 'prop_iron_fence'
   | 'prop_mail_pillar'
-  | 'prop_cask_rack';
+  | 'prop_cask_rack'
+  // Town-scale Woodcut Landmarks, Transit & Street Furniture (16)
+  | 'prop_cathedral'
+  | 'prop_civic_hall'
+  | 'prop_lighthouse'
+  | 'prop_rail_depot'
+  | 'prop_tram_shelter'
+  | 'prop_canal_bridge'
+  | 'prop_harbor_crane'
+  | 'prop_cemetery_gate'
+  | 'prop_tram_car'
+  | 'prop_handcart'
+  | 'prop_hydrant'
+  | 'prop_brazier'
+  | 'prop_planter_box'
+  | 'prop_bike_rack'
+  | 'prop_gravestone'
+  | 'prop_sentry_booth';
 
 export interface ProcessedSprite {
   canvas: HTMLCanvasElement;
@@ -110,6 +131,8 @@ interface SheetSpec {
   rect: AtlasRect;
   cols: number;
   rows: number;
+  /** Optional inner pixel inset per cell edge to skip hairline grid dividers in generated sheets */
+  padInset?: number;
   cells: CellSpec[];
 }
 
@@ -310,6 +333,62 @@ const SHEET_SPECS: SheetSpec[] = [
     rows: 1,
     cells: [
       { key: 'char_police_elite', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 26 },
+    ],
+  },
+  // atlas_city_landmarks_1798302820409.jpg (2x2 monumental quarter landmarks, clean borderless sheet)
+  {
+    url: cityLandmarksAtlasUrl,
+    rect: { x: 0, y: 0, w: 1, h: 1 },
+    cols: 2,
+    rows: 2,
+    padInset: 4,
+    cells: [
+      { key: 'prop_cathedral', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 140 },
+      { key: 'prop_civic_hall', col: 1, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 140 },
+      { key: 'prop_lighthouse', col: 0, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 120 },
+      { key: 'prop_rail_depot', col: 1, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 140 },
+    ],
+  },
+  // atlas_city_transit_1798302820450.jpg (2x2 transit/waterfront structures with thin hairline grid divider)
+  {
+    url: cityTransitAtlasUrl,
+    rect: { x: 0, y: 0, w: 1, h: 1 },
+    cols: 2,
+    rows: 2,
+    padInset: 14,
+    cells: [
+      { key: 'prop_tram_shelter', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 220 },
+      { key: 'prop_canal_bridge', col: 1, row: 0, defaultFacing: 1, removeAllInteriorWhite: true },
+      { key: 'prop_harbor_crane', col: 0, row: 1, defaultFacing: 1, removeAllInteriorWhite: true },
+      { key: 'prop_cemetery_gate', col: 1, row: 1, defaultFacing: 1, removeAllInteriorWhite: true },
+    ],
+  },
+  // atlas_city_street_props_a_1798302865503.jpg (2x2 street props A with thin hairline grid divider)
+  {
+    url: cityStreetPropsAAtlasUrl,
+    rect: { x: 0, y: 0, w: 1, h: 1 },
+    cols: 2,
+    rows: 2,
+    padInset: 14,
+    cells: [
+      { key: 'prop_tram_car', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 120 },
+      { key: 'prop_handcart', col: 1, row: 0, defaultFacing: 1, removeAllInteriorWhite: true },
+      { key: 'prop_hydrant', col: 0, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 80 },
+      { key: 'prop_brazier', col: 1, row: 1, defaultFacing: 1, removeAllInteriorWhite: true },
+    ],
+  },
+  // atlas_city_street_props_b_1798302824006.jpg (2x2 street props B, clean borderless sheet)
+  {
+    url: cityStreetPropsBAtlasUrl,
+    rect: { x: 0, y: 0, w: 1, h: 1 },
+    cols: 2,
+    rows: 2,
+    padInset: 4,
+    cells: [
+      { key: 'prop_planter_box', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 100 },
+      { key: 'prop_bike_rack', col: 1, row: 0, defaultFacing: 1, removeAllInteriorWhite: true },
+      { key: 'prop_gravestone', col: 0, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 100 },
+      { key: 'prop_sentry_booth', col: 1, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 90 },
     ],
   },
 ];
@@ -567,6 +646,7 @@ function extractGridCellSprite(
     minInteriorPocketPx?: number;
     computeTorsoAnchor?: boolean;
     rect?: AtlasRect;
+    padInset?: number;
   }
 ): ProcessedSprite | null {
   const rx = opts.rect ? Math.round(opts.rect.x * img.naturalWidth) : 0;
@@ -578,7 +658,7 @@ function extractGridCellSprite(
   if (cellW <= 8 || cellH <= 8) return null;
 
   // Slight inset avoids any pixel bleeding across grid midlines or atlas block borders
-  const padInset = 2;
+  const padInset = opts.padInset ?? 2;
   const sx = rx + col * cellW + (col > 0 || rx > 0 ? padInset : 0);
   const sy = ry + row * cellH + (row > 0 || ry > 0 ? padInset : 0);
   const sw =
@@ -824,6 +904,43 @@ export function ensureIsoSpritesLoaded(onUpdate?: () => void): void {
   if (loadingStarted) return;
   loadingStarted = true;
 
+  const pendingTasks: Array<() => void> = [];
+  let flushScheduled = false;
+
+  const flushTaskQueue = () => {
+    flushScheduled = false;
+    const start = performance.now();
+    while (pendingTasks.length > 0) {
+      const task = pendingTasks.shift();
+      if (task) task();
+      // Keep each main-thread slice under ~8ms for crisp 60fps startup responsiveness
+      if (performance.now() - start >= 8) break;
+    }
+    listeners.forEach((fn) => fn());
+    if (pendingTasks.length > 0) {
+      scheduleFlush();
+    }
+  };
+
+  const scheduleFlush = () => {
+    if (flushScheduled) return;
+    flushScheduled = true;
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(() => window.setTimeout(flushTaskQueue, 0));
+    } else {
+      setTimeout(flushTaskQueue, 0);
+    }
+  };
+
+  const enqueueTasks = (tasks: Array<() => void>, highPriority = false) => {
+    if (highPriority) {
+      pendingTasks.unshift(...tasks);
+    } else {
+      pendingTasks.push(...tasks);
+    }
+    scheduleFlush();
+  };
+
   // Deduplicate image fetches so each merged atlas URL is downloaded strictly once (3 requests total)
   const atlasCallbacks = new Map<string, Array<(img: HTMLImageElement) => void>>();
   const registerAtlas = (url: string, cb: (img: HTMLImageElement) => void) => {
@@ -834,12 +951,13 @@ export function ensureIsoSpritesLoaded(onUpdate?: () => void): void {
 
   for (const sheet of SHEET_SPECS) {
     registerAtlas(sheet.url, (img) => {
-      for (const cell of sheet.cells) {
+      const cellTasks = sheet.cells.map((cell) => () => {
         const processed = extractGridCellSprite(img, cell.col, cell.row, sheet.cols, sheet.rows, {
           defaultFacing: cell.defaultFacing,
           removeAllInteriorWhite: cell.removeAllInteriorWhite,
           minInteriorPocketPx: cell.minInteriorPocketPx,
           rect: sheet.rect,
+          padInset: sheet.padInset,
         });
         if (processed) {
           spriteCache[cell.key] = processed;
@@ -851,13 +969,15 @@ export function ensureIsoSpritesLoaded(onUpdate?: () => void): void {
             );
           }
         }
-      }
+      });
+      // Prioritize core characters & primary buildings/props ahead of walk frames
+      enqueueTasks(cellTasks, sheet.url === isoMainAtlasUrl);
     });
   }
 
   for (const walkSheet of WALK_SHEET_SPECS) {
     registerAtlas(walkSheet.url, (img) => {
-      for (const entry of walkSheet.entries) {
+      const rowTasks = walkSheet.entries.map((entry) => () => {
         const extracted: ProcessedSprite[] = [];
         for (let col = 0; col < walkSheet.cols; col++) {
           const frame = extractGridCellSprite(img, col, entry.row, walkSheet.cols, walkSheet.rows, {
@@ -881,13 +1001,14 @@ export function ensureIsoSpritesLoaded(onUpdate?: () => void): void {
               : extracted;
           walkSpriteCache[entry.key] = ordered;
         }
-      }
+      });
+      enqueueTasks(rowTasks, false);
     });
   }
 
   for (const walkSheet of BACK_WALK_SHEET_SPECS) {
     registerAtlas(walkSheet.url, (img) => {
-      for (const entry of walkSheet.entries) {
+      const rowTasks = walkSheet.entries.map((entry) => () => {
         const extracted: ProcessedSprite[] = [];
         for (let col = 0; col < walkSheet.cols; col++) {
           const frame = extractGridCellSprite(img, col, entry.row, walkSheet.cols, walkSheet.rows, {
@@ -917,7 +1038,8 @@ export function ensureIsoSpritesLoaded(onUpdate?: () => void): void {
             );
           }
         }
-      }
+      });
+      enqueueTasks(rowTasks, false);
     });
   }
 
@@ -926,7 +1048,6 @@ export function ensureIsoSpritesLoaded(onUpdate?: () => void): void {
     img.decoding = 'async';
     img.onload = () => {
       for (const cb of cbs) cb(img);
-      listeners.forEach((fn) => fn());
     };
     img.src = url;
   });

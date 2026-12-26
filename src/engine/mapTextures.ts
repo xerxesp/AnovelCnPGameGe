@@ -109,67 +109,67 @@ function bakeIsoTileVariants(
 
   for (let vy = 0; vy < 2; vy++) {
     for (let vx = 0; vx < 2; vx++) {
-      for (const flipX of [false, true]) {
-        const c = document.createElement('canvas');
-        c.width = outW;
-        c.height = outH;
-        const ctx = c.getContext('2d');
-        if (!ctx) continue;
+      // Alternate mirror per quadrant for seamless non-repeating variation at half the canvas count & bake time
+      const flipX = (vx ^ vy) === 1;
+      const c = document.createElement('canvas');
+      c.width = outW;
+      c.height = outH;
+      const ctx = c.getContext('2d');
+      if (!ctx) continue;
 
-        const cx = outW * 0.5;
-        const cy = outH * 0.5;
-        const hw = ISO_TILE_W * 0.5 + 1.1;
-        const hh = ISO_TILE_H * 0.5 + 1.1;
+      const cx = outW * 0.5;
+      const cy = outH * 0.5;
+      const hw = ISO_TILE_W * 0.5 + 1.1;
+      const hh = ISO_TILE_H * 0.5 + 1.1;
 
-        // Clip to slightly oversized isometric diamond so neighbors overlap softly without seam lines
-        ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(cx, cy - hh);
-        ctx.lineTo(cx + hw, cy);
-        ctx.lineTo(cx, cy + hh);
-        ctx.lineTo(cx - hw, cy);
-        ctx.closePath();
-        ctx.clip();
+      // Clip to slightly oversized isometric diamond so neighbors overlap softly without seam lines
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - hh);
+      ctx.lineTo(cx + hw, cy);
+      ctx.lineTo(cx, cy + hh);
+      ctx.lineTo(cx - hw, cy);
+      ctx.closePath();
+      ctx.clip();
 
-        // Exact 2:1 isometric affine projection mapping (0..subW, 0..subH) -> diamond
-        if (flipX) {
-          ctx.translate(outW, 0);
-          ctx.scale(-1, 1);
-        }
-        const a = hw / subW;
-        const b = hh / subW;
-        const cMat = -hw / subH;
-        const d = hh / subH;
-        const e = cx;
-        const f = cy - hh;
-        ctx.transform(a, b, cMat, d, e, f);
-
-        ctx.drawImage(
-          img,
-          qx + vx * subW,
-          qy + vy * subH,
-          subW,
-          subH,
-          0,
-          0,
-          subW,
-          subH
-        );
-
-        // Reset transform & apply unified nocturnal Prussian-slate printmaking glaze
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        if (spec.shadeAlpha > 0) {
-          ctx.fillStyle = `rgba(10, 14, 20, ${spec.shadeAlpha})`;
-          ctx.fillRect(0, 0, outW, outH);
-        }
-        if (spec.tintRgba) {
-          ctx.fillStyle = spec.tintRgba;
-          ctx.fillRect(0, 0, outW, outH);
-        }
-
-        ctx.restore();
-        variants.push(c);
+      // Exact 2:1 isometric affine projection mapping (0..subW, 0..subH) -> diamond
+      if (flipX) {
+        ctx.translate(outW, 0);
+        ctx.scale(-1, 1);
       }
+      const a = hw / subW;
+      const b = hh / subW;
+      const cMat = -hw / subH;
+      const d = hh / subH;
+      const e = cx;
+      const f = cy - hh;
+      ctx.transform(a, b, cMat, d, e, f);
+
+      ctx.drawImage(
+        img,
+        qx + vx * subW,
+        qy + vy * subH,
+        subW,
+        subH,
+        0,
+        0,
+        subW,
+        subH
+      );
+
+      // Reset transform & apply unified nocturnal Prussian-slate printmaking glaze
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      if (spec.shadeAlpha > 0) {
+        ctx.fillStyle = `rgba(10, 14, 20, ${spec.shadeAlpha})`;
+        ctx.fillRect(0, 0, outW, outH);
+      }
+      if (spec.tintRgba) {
+        ctx.fillStyle = spec.tintRgba;
+        ctx.fillRect(0, 0, outW, outH);
+      }
+
+      ctx.restore();
+      variants.push(c);
     }
   }
 
@@ -189,11 +189,25 @@ export function ensureMapArtLoaded(): void {
     const img = new Image();
     img.decoding = 'async';
     img.onload = () => {
-      for (const cell of atlas.cells) {
+      // Bake core visible terrains immediately, yield before secondary terrains
+      const primary = new Set<TexturedTileType>(['cobble', 'stone', 'wall', 'wood']);
+      const primaryCells = atlas.cells.filter((c) => primary.has(c.type));
+      const secondaryCells = atlas.cells.filter((c) => !primary.has(c.type));
+      for (const cell of primaryCells) {
         const baked = bakeIsoTileVariants(img, cell, atlas.cols, atlas.rows);
         if (baked.length >= 4) {
           isoTileCache[cell.type] = baked;
         }
+      }
+      if (secondaryCells.length > 0) {
+        window.setTimeout(() => {
+          for (const cell of secondaryCells) {
+            const baked = bakeIsoTileVariants(img, cell, atlas.cols, atlas.rows);
+            if (baked.length >= 4) {
+              isoTileCache[cell.type] = baked;
+            }
+          }
+        }, 0);
       }
     };
     img.src = atlas.url;

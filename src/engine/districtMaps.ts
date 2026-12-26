@@ -10,24 +10,30 @@ import {
   CITY_CORE_ORIGINS,
   CITY_GRID_SIZE,
   CITY_QUARTERS,
+  CITY_TRAM_STATIONS,
   TILE_TO_CODE,
   TILE_TYPE_LIST,
   bakeCityCartographyCanvas,
   buildSpatialIndex,
+  computeTramTravelMinutes,
   generateOuterMetropolis,
   resolveCityQuarter,
   setTileRect,
   type CityQuarterDef,
   type CitySignpost,
   type CitySpatialIndex,
+  type CityTramStation,
 } from './cityGenerator';
 
 export {
   CITY_QUARTERS,
+  CITY_TRAM_STATIONS,
+  computeTramTravelMinutes,
   resolveCityQuarter,
   type CityQuarterDef,
   type CitySignpost,
   type CitySpatialIndex,
+  type CityTramStation,
 };
 
 export type TileType =
@@ -96,7 +102,15 @@ export interface IsoProp {
     | 'cellar_arch'
     | 'cellar_vault_wall'
     | 'cellar_archive_bay'
-    | 'freighter';
+    | 'freighter'
+    | 'cathedral'
+    | 'civic_hall'
+    | 'lighthouse'
+    | 'rail_depot'
+    | 'harbor_crane'
+    | 'cemetery_gate'
+    | 'canal_bridge'
+    | 'sentry_booth';
   /** Optional tree silhouette variant */
   treeVariant?: 'birch' | 'chestnut';
   /** Optional gaslamp fixture variant */
@@ -671,15 +685,29 @@ export function localToWorldGrid(mapId: MapId, pt: GridPoint): GridPoint {
   return { x: origin.x + pt.x, y: origin.y + pt.y };
 }
 
+/** Exact interior bounds for the vaulted underground printshop cellar */
+export function isInsideCellarInterior(gx: number, gy: number): boolean {
+  return gx >= 217 && gx <= 234 && gy >= 260 && gy <= 275;
+}
+
+/**
+ * Returns a core story district ONLY when the player actually stands inside that
+ * historic district (or the secured smuggler freighter deck). Returns null everywhere
+ * else in the 500x500 metropolis so outer-city roaming never falsely triggers plot events.
+ */
+export function resolveCoreDistrictAt(gx: number, gy: number): MapId | null {
+  if (gx >= 214 && gx <= 237 && gy >= 214 && gy <= 237) return 'yard';
+  if (isInsideCellarInterior(gx, gy)) return 'cellar';
+  if (gx >= 262 && gx <= 285 && gy >= 256 && gy <= 279) return 'park';
+  // Trigger harbor core zone on the boarding deck / pier interior behind the boarding gate
+  if (gx >= 275 && gx <= 285 && gy >= 219 && gy <= 234) return 'harbor';
+  return null;
+}
+
 export function worldGridToDistrict(gx: number, gy: number): MapId {
-  // Check exact core district bounds first
-  for (const id of ['yard', 'cellar', 'park', 'harbor'] as MapId[]) {
-    const o = DISTRICT_ORIGINS[id];
-    if (gx >= o.x && gx < o.x + 24 && gy >= o.y && gy < o.y + 24) {
-      return id;
-    }
-  }
-  // Smooth corridor & outer-quadrant fallback
+  const exact = resolveCoreDistrictAt(gx, gy);
+  if (exact) return exact;
+  // Smooth quadrant fallback only for callers requiring a non-null MapId
   if (gx < 250) {
     return gy < 250 ? 'yard' : 'cellar';
   }
@@ -721,6 +749,7 @@ export interface UnifiedWorldBlueprint {
   props: IsoProp[];
   lights: LightSource[];
   signposts: CitySignpost[];
+  tramStations: CityTramStation[];
   quarters: CityQuarterDef[];
   benches: Array<BenchSpot & { mapId: MapId }>;
   entityPositions: Record<string, GridPoint>;
@@ -735,35 +764,15 @@ function buildUnifiedWorldBlueprint(): UnifiedWorldBlueprint {
   const props: IsoProp[] = [];
   const lights: LightSource[] = [];
   const signposts: CitySignpost[] = [];
+  const tramStations: CityTramStation[] = CITY_TRAM_STATIONS;
   const benches: Array<BenchSpot & { mapId: MapId }> = [];
   const entityPositions: Record<string, GridPoint> = {};
 
   // 1. Procedurally lay down the entire 500x500 outer Fogbell Metropolis
   generateOuterMetropolis(tileCodes, props, lights, signposts);
 
-  // 2. Stamp solid historic retaining walls framing the 4 central 24x24 story compounds
-  //    so players cannot bypass locked story gates via outer boulevards.
-  setTileRect(tileCodes, 212, 212, 239, 213, 'wall');
-  setTileRect(tileCodes, 212, 238, 239, 239, 'wall');
-  setTileRect(tileCodes, 212, 212, 213, 239, 'wall');
-  setTileRect(tileCodes, 238, 212, 239, 239, 'wall');
-
-  setTileRect(tileCodes, 212, 254, 239, 255, 'wall');
-  setTileRect(tileCodes, 212, 280, 239, 281, 'wall');
-  setTileRect(tileCodes, 212, 254, 213, 281, 'wall');
-  setTileRect(tileCodes, 238, 254, 239, 281, 'wall');
-
-  setTileRect(tileCodes, 260, 254, 287, 255, 'wall');
-  setTileRect(tileCodes, 260, 280, 287, 281, 'wall');
-  setTileRect(tileCodes, 260, 254, 261, 281, 'wall');
-  setTileRect(tileCodes, 286, 254, 287, 281, 'wall');
-
-  setTileRect(tileCodes, 260, 212, 287, 213, 'wall');
-  setTileRect(tileCodes, 260, 238, 287, 239, 'wall');
-  setTileRect(tileCodes, 260, 212, 261, 239, 'wall');
-  setTileRect(tileCodes, 286, 212, 287, 239, 'wall');
-
-  // 3. Stamp the 4 preserved 24x24 core story districts verbatim
+  // 2. Stamp the 4 core 24x24 story districts directly into the open Old Town fabric
+  //    (no outer fortress retaining walls!)
   (Object.keys(DISTRICT_BLUEPRINTS) as MapId[]).forEach((mapId) => {
     const bp = DISTRICT_BLUEPRINTS[mapId];
     const origin = DISTRICT_ORIGINS[mapId];
@@ -803,55 +812,102 @@ function buildUnifiedWorldBlueprint(): UnifiedWorldBlueprint {
     });
   });
 
-  // 4. Carve the Open West Courtyard Archway connecting Yard directly to the 500x500 Metropolis
-  //    (local x=0..4, y=10..12 => world x=206..218, y=224..226)
-  setTileRect(tileCodes, 206, 224, 218, 226, 'cobble');
-  // Also open a crisp avenue from the west archway onto the Old Town Loop
+  // 3. Dissolve every district's rigid outer box edges so all 4 flow seamlessly into 500x500 streets
+
+  // (A) YARD (214..237, 214..237): Open west, south, east edges + flanking north alleys
+  setTileRect(tileCodes, 212, 214, 217, 237, 'cobble'); // wide west approach
+  setTileRect(tileCodes, 214, 214, 216, 217, 'cobble'); // NW corner alley to north loop
+  setTileRect(tileCodes, 235, 214, 238, 217, 'cobble'); // NE corner alley to north loop
+  setTileRect(tileCodes, 235, 218, 239, 238, 'cobble'); // east sidewalk merging to Clocktower Ave
+  setTileRect(tileCodes, 219, 235, 238, 239, 'cobble'); // south edge opening onto E-W street
+  // Keep north building facades grounded visually while removing dead outer corner strips
+  setTileRect(tileCodes, 206, 223, 218, 227, 'cobble');
   setTileRect(tileCodes, 199, 223, 213, 227, 'cobble');
 
-  // 5. Carve the 3 Physical Lamp-Lit Gated Story Corridors (sealed walls on sides)
-  // (A) Yard <-> Cellar: South Fogbell Cellar Stairwell (x=222..224, y=233..261)
-  setTileRect(tileCodes, 221, 234, 225, 259, 'wall');
-  setTileRect(tileCodes, 222, 233, 224, 261, 'stone');
-  setTileRect(tileCodes, 222, 244, 224, 248, 'cobble');
+  // (B) CELLAR (214..237, 256..279): Open public sidewalks wrap around a distinct stone-walled printshop
+  setTileRect(tileCodes, 212, 254, 239, 259, 'cobble'); // open north street
+  setTileRect(tileCodes, 212, 276, 239, 281, 'cobble'); // open south street
+  setTileRect(tileCodes, 212, 254, 216, 281, 'cobble'); // open west sidewalk
+  setTileRect(tileCodes, 235, 254, 239, 281, 'cobble'); // open east sidewalk
+  // Thin 1-tile stone building walls framing the vaulted cellar interior (217..234, 260..275)
+  setTileRect(tileCodes, 217, 260, 234, 260, 'wall');
+  setTileRect(tileCodes, 217, 275, 234, 275, 'wall');
+  setTileRect(tileCodes, 217, 260, 217, 275, 'wall');
+  setTileRect(tileCodes, 234, 260, 234, 275, 'wall');
+  // Localized Building Doorway 1: North Iron Doorway (x=222..224, y=258..261)
+  setTileRect(tileCodes, 222, 258, 224, 261, 'stone');
+  setTileRect(tileCodes, 222, 259, 224, 260, 'cobble');
+  // Localized Building Doorway 2: East Alley Iron Grate (x=233..236, y=267..269)
+  setTileRect(tileCodes, 233, 267, 236, 269, 'cobble');
+  setTileRect(tileCodes, 234, 267, 235, 269, 'grate');
 
-  // (B) Cellar <-> Park: East Vaulted Drainage Alley (x=233..266, y=267..269)
-  setTileRect(tileCodes, 234, 266, 264, 270, 'wall');
-  setTileRect(tileCodes, 233, 267, 266, 269, 'cobble');
-  setTileRect(tileCodes, 244, 267, 254, 269, 'grate');
+  // (C) PARK (262..285, 256..279): Remove all outer walls so lawns & promenades spill into city avenues
+  setTileRect(tileCodes, 260, 254, 287, 259, 'mud');
+  setTileRect(tileCodes, 270, 254, 277, 259, 'cobble'); // north promenade meeting E-W avenue
+  setTileRect(tileCodes, 260, 276, 287, 282, 'mud');
+  setTileRect(tileCodes, 270, 276, 277, 288, 'cobble'); // south promenade spilling toward Cemetery
+  setTileRect(tileCodes, 260, 254, 264, 282, 'mud');
+  setTileRect(tileCodes, 260, 266, 264, 270, 'cobble'); // west promenade meeting Clocktower Ave
+  setTileRect(tileCodes, 283, 254, 288, 282, 'stone');
+  setTileRect(tileCodes, 283, 265, 293, 271, 'cobble'); // east walkway meeting Old Town Loop & Quay
 
-  // (C) Park <-> Harbor: Fogbell Storm-Drain Tunnel to Quay (x=266..268, y=233..261)
-  setTileRect(tileCodes, 265, 234, 269, 259, 'wall');
-  setTileRect(tileCodes, 266, 233, 268, 261, 'stone');
-  setTileRect(tileCodes, 266, 244, 268, 248, 'grate');
+  // (D) HARBOR (262..285, 214..237): Open public seawall + widened canal merging into East Harbor Bay!
+  setTileRect(tileCodes, 260, 214, 264, 238, 'cobble'); // west seawall open onto Clocktower Ave
+  setTileRect(tileCodes, 260, 235, 285, 239, 'cobble'); // south quay open onto E-W avenue
+  setTileRect(tileCodes, 264, 214, 274, 216, 'stone');  // north stone quay rim
+  // Widened Fogbell Harbor Canal tying smuggler basin directly to Fogbell River & East Harbor Bay
+  setTileRect(tileCodes, 283, 217, 355, 234, 'water');
+  // North & south stone quay promenades flanking the canal all the way to the East Quay
+  setTileRect(tileCodes, 282, 213, 354, 216, 'stone');
+  setTileRect(tileCodes, 282, 235, 354, 238, 'stone');
+  setTileRect(tileCodes, 284, 236, 352, 237, 'cobble');
+  // Keep wooden gangplank & boarding deck crystal clear
+  setTileRect(tileCodes, 274, 224, 276, 226, 'wood');
 
-  // Corridor flanking gaslamps & atmosphere props
-  const corridorProps: IsoProp[] = [
-    { id: 'cor_lamp_yw_1', kind: 'gaslamp', gx: 213, gy: 223, h: 66, lampVariant: 'double' },
-    { id: 'cor_lamp_yc_1', kind: 'gaslamp', gx: 221, gy: 242, h: 64, lampVariant: 'single' },
-    { id: 'cor_lamp_yc_2', kind: 'gaslamp', gx: 225, gy: 250, h: 66, lampVariant: 'double' },
-    { id: 'cor_barrel_yc1', kind: 'barrel_cluster', gx: 221, gy: 249, h: 24 },
-    { id: 'cor_crate_yc2', kind: 'crate', gx: 225, gy: 242, h: 22 },
-    { id: 'cor_lamp_cp_1', kind: 'gaslamp', gx: 245, gy: 266, h: 66, lampVariant: 'double' },
-    { id: 'cor_lamp_cp_2', kind: 'gaslamp', gx: 253, gy: 270, h: 64, lampVariant: 'single' },
-    { id: 'cor_lamp_ph_1', kind: 'gaslamp', gx: 265, gy: 242, h: 64, lampVariant: 'single' },
-    { id: 'cor_lamp_ph_2', kind: 'gaslamp', gx: 269, gy: 250, h: 66, lampVariant: 'double' },
-    { id: 'cor_bollard_ph1', kind: 'bollard', gx: 265, gy: 248, h: 34 },
-    { id: 'cor_puddle_ph', kind: 'puddle', gx: 267, gy: 246 },
+  // Two charming wood-and-iron canal footbridges keeping N-S pedestrian loops unbroken!
+  for (const bx0 of [293, 336]) {
+    setTileRect(tileCodes, bx0, 216, bx0 + 7, 235, 'wood');
+    setTileRect(tileCodes, bx0, 216, bx0 + 7, 216, 'stone');
+    setTileRect(tileCodes, bx0, 235, bx0 + 7, 235, 'stone');
+    props.push({ id: `hbr_lamp_n_${bx0}`, kind: 'gaslamp', gx: bx0, gy: 215, h: 64, lampVariant: 'double' });
+    props.push({ id: `hbr_lamp_s_${bx0}`, kind: 'gaslamp', gx: bx0 + 7, gy: 236, h: 64, lampVariant: 'double' });
+    props.push({ id: `hbr_fn_w_${bx0}`, kind: 'iron_fence', gx: bx0, gy: 220, w: 1, d: 4, h: 32 });
+    props.push({ id: `hbr_fn_e_${bx0}`, kind: 'iron_fence', gx: bx0 + 7, gy: 228, w: 1, d: 4, h: 32 });
+    lights.push({ id: `hbr_l_n_${bx0}`, gx: bx0 + 0.4, gy: 215.4, radius: 175, color: '#e6b25b', intensity: 0.85, flicker: true });
+    lights.push({ id: `hbr_l_s_${bx0}`, gx: bx0 + 7.4, gy: 236.4, radius: 175, color: '#5fa091', intensity: 0.82, flicker: true });
+  }
+  // Canal embankment bollards & mooring lamps
+  for (let cx = 308; cx <= 328; cx += 10) {
+    props.push({ id: `cnl_bol_${cx}`, kind: 'bollard', gx: cx, gy: 235, h: 30 });
+    props.push({ id: `cnl_bol_n_${cx}`, kind: 'bollard', gx: cx, gy: 216, h: 30 });
+  }
+
+  // Localized entrance lantern pairs framing the 3 real building/facility locks
+  const entranceProps: IsoProp[] = [
+    { id: 'ent_lamp_yw_1', kind: 'gaslamp', gx: 213, gy: 223, h: 66, lampVariant: 'double' },
+    { id: 'ent_lamp_cel_n1', kind: 'gaslamp', gx: 221, gy: 259, h: 64, lampVariant: 'single' },
+    { id: 'ent_lamp_cel_n2', kind: 'gaslamp', gx: 225, gy: 259, h: 64, lampVariant: 'single' },
+    { id: 'ent_barrel_cel_n', kind: 'barrel_cluster', gx: 219, gy: 258, h: 24 },
+    { id: 'ent_lamp_cel_e1', kind: 'gaslamp', gx: 236, gy: 266, h: 64, lampVariant: 'single' },
+    { id: 'ent_lamp_cel_e2', kind: 'gaslamp', gx: 236, gy: 270, h: 66, lampVariant: 'double' },
+    { id: 'ent_lamp_harb_g1', kind: 'gaslamp', gx: 273, gy: 223, h: 64, lampVariant: 'single' },
+    { id: 'ent_lamp_harb_g2', kind: 'gaslamp', gx: 273, gy: 227, h: 66, lampVariant: 'double' },
+    { id: 'ent_bol_harb_g', kind: 'bollard', gx: 273, gy: 228, h: 32 },
+    { id: 'ent_pud_harb_g', kind: 'puddle', gx: 272, gy: 225 },
   ];
-  props.push(...corridorProps);
+  props.push(...entranceProps);
 
   lights.push(
-    { id: 'cor_l_yw_1', gx: 213.5, gy: 223.5, radius: 185, color: '#e6b25b', intensity: 0.92, flicker: true },
-    { id: 'cor_l_yc_1', gx: 221.5, gy: 242.5, radius: 170, color: '#e6a84c', intensity: 0.9, flicker: true },
-    { id: 'cor_l_yc_2', gx: 225.5, gy: 250.5, radius: 170, color: '#dfa148', intensity: 0.85, flicker: true },
-    { id: 'cor_l_cp_1', gx: 245.5, gy: 266.5, radius: 175, color: '#e3a54c', intensity: 0.88, flicker: true },
-    { id: 'cor_l_cp_2', gx: 253.5, gy: 270.5, radius: 175, color: '#d89b45', intensity: 0.85, flicker: true },
-    { id: 'cor_l_ph_1', gx: 265.5, gy: 242.5, radius: 175, color: '#589c8a', intensity: 0.88, flicker: true },
-    { id: 'cor_l_ph_2', gx: 269.5, gy: 250.5, radius: 175, color: '#e6a84c', intensity: 0.88, flicker: true }
+    { id: 'ent_l_yw_1', gx: 213.5, gy: 223.5, radius: 185, color: '#e6b25b', intensity: 0.92, flicker: true },
+    { id: 'ent_l_cel_n1', gx: 221.5, gy: 259.5, radius: 165, color: '#e6a84c', intensity: 0.88, flicker: true },
+    { id: 'ent_l_cel_n2', gx: 225.5, gy: 259.5, radius: 165, color: '#dfa148', intensity: 0.84, flicker: true },
+    { id: 'ent_l_cel_e1', gx: 236.5, gy: 266.5, radius: 165, color: '#e3a54c', intensity: 0.86, flicker: true },
+    { id: 'ent_l_cel_e2', gx: 236.5, gy: 270.5, radius: 165, color: '#d89b45', intensity: 0.82, flicker: true },
+    { id: 'ent_l_harb_g1', gx: 273.5, gy: 223.5, radius: 170, color: '#589c8a', intensity: 0.88, flicker: true },
+    { id: 'ent_l_harb_g2', gx: 273.5, gy: 227.5, radius: 170, color: '#e6a84c', intensity: 0.86, flicker: true }
   );
 
-  // 6. Derive compact 500x500 base walkability byte buffer (250KB)
+  // 4. Derive compact 500x500 base walkability byte buffer (250KB)
   const baseWalkableBits = new Uint8Array(size * size);
   const wallCode = TILE_TO_CODE.wall;
   const waterCode = TILE_TO_CODE.water;
@@ -879,10 +935,17 @@ function buildUnifiedWorldBlueprint(): UnifiedWorldBlueprint {
     }
   }
 
-  // Ensure signposts occupy 1 tile only (players walk right up next to them)
+  // Ensure signposts & tram stop posts occupy 1 tile only (players walk right up next to them)
   for (const sp of signposts) {
     const sx = Math.floor(sp.gx);
     const sy = Math.floor(sp.gy);
+    if (sy >= 0 && sy < size && sx >= 0 && sx < size) {
+      baseWalkableBits[sy * size + sx] = 0;
+    }
+  }
+  for (const ts of tramStations) {
+    const sx = Math.floor(ts.gx);
+    const sy = Math.floor(ts.gy);
     if (sy >= 0 && sy < size && sx >= 0 && sx < size) {
       baseWalkableBits[sy * size + sx] = 0;
     }
@@ -906,32 +969,39 @@ function buildUnifiedWorldBlueprint(): UnifiedWorldBlueprint {
       baseWalkableBits[pt.y * size + pt.x] = 1;
     }
   });
+  // Guarantee every tram station disembark tile is open & walkable
+  for (const ts of tramStations) {
+    markWalkableRect(ts.dropOff.x, ts.dropOff.y, ts.dropOff.x, ts.dropOff.y);
+  }
 
-  // Guarantee open west archway & all 3 story corridor centerlines are walkable
+  // Guarantee open street thresholds, cellar doorways, harbor gangplank & canal footbridges are walkable
   markWalkableRect(204, 224, 218, 226);
-  markWalkableRect(222, 233, 224, 261);
-  markWalkableRect(233, 267, 266, 269);
-  markWalkableRect(266, 233, 268, 261);
+  markWalkableRect(222, 256, 224, 262); // Cellar north entrance doorway
+  markWalkableRect(232, 267, 238, 269); // Cellar east side doorway
+  markWalkableRect(272, 224, 277, 226); // Harbor freighter boarding gangplank
+  markWalkableRect(294, 216, 299, 235); // Old Town east canal bridge
+  markWalkableRect(337, 216, 342, 235); // Harbor Quay canal bridge
   // Guarantee outer gate passages stay clear
   markWalkableRect(245, 30, 254, 38);
   markWalkableRect(245, 462, 254, 469);
   markWalkableRect(30, 245, 38, 254);
 
+  // Localized Building & Facility Entrance Locks (surrounding city streets stay 100% open!)
   const gates: CorridorGate[] = [
     {
       id: 'gate_yard_cellar',
-      name: '雾钟南街 · 地库铁门',
+      name: '无名者地库 · 铁铸正门',
       fromMap: 'yard',
       toMap: 'cellar',
       orientation: 'horizontal',
-      center: { x: 223, y: 246 },
+      center: { x: 223, y: 260 },
       barrierTiles: [
-        { x: 222, y: 246 },
-        { x: 223, y: 246 },
-        { x: 224, y: 246 },
+        { x: 222, y: 260 },
+        { x: 223, y: 260 },
+        { x: 224, y: 260 },
       ],
-      lockedHint: '未解锁：请先检查旧院路沿的「损毁的脚踏车」触发第一份真相。',
-      openSubtitle: '旧院北巷 ⇄ 无名者地库（步行直通）',
+      lockedHint: '门锁紧闭：请先检查旧院路沿的「损毁的脚踏车」触发第一份真相。',
+      openSubtitle: '外街 ⇄ 无名者地库室内（已开启）',
       isUnlocked: (unlockedMaps, unlockedTruths) =>
         unlockedMaps.has('cellar') || unlockedTruths.has('TRUTH_0'),
     },
@@ -941,37 +1011,37 @@ function buildUnifiedWorldBlueprint(): UnifiedWorldBlueprint {
       fromMap: 'cellar',
       toMap: 'park',
       orientation: 'vertical',
-      center: { x: 249, y: 268 },
+      center: { x: 235, y: 268 },
       barrierTiles: [
-        { x: 249, y: 267 },
-        { x: 249, y: 268 },
-        { x: 249, y: 269 },
+        { x: 235, y: 267 },
+        { x: 235, y: 268 },
+        { x: 235, y: 269 },
       ],
-      lockedHint: '未解锁：请先在地库与成员交谈或查看黑白电视机，触发「案卷 02」。',
-      openSubtitle: '无名者地库 ⇄ 钟楼公园（步行直通）',
+      lockedHint: '铁栅反锁：请先在地库与成员交谈或查看黑白电视机，触发「案卷 02」。',
+      openSubtitle: '无名者地库 ⇄ 钟楼大道与公园（已开启）',
       isUnlocked: (unlockedMaps, unlockedTruths) =>
         unlockedMaps.has('park') || unlockedTruths.has('TRUTH_1'),
     },
     {
       id: 'gate_park_harbor',
-      name: '钟楼北渠 · 雾海检修闸',
+      name: '雾海码头 · 走私栈桥检修闸',
       fromMap: 'park',
       toMap: 'harbor',
-      orientation: 'horizontal',
-      center: { x: 267, y: 246 },
+      orientation: 'vertical',
+      center: { x: 274, y: 225 },
       barrierTiles: [
-        { x: 266, y: 246 },
-        { x: 267, y: 246 },
-        { x: 268, y: 246 },
+        { x: 274, y: 224 },
+        { x: 274, y: 225 },
+        { x: 274, y: 226 },
       ],
-      lockedHint: '暗渠封锁：请先破解钟楼公园东侧的「下水道检修闸」开启码头通道。',
-      openSubtitle: '钟楼公园 ⇄ 雾海码头（步行直通）',
+      lockedHint: '栈桥封锁：请先破解钟楼公园东侧的「下水道检修闸」以放行登船通道。',
+      openSubtitle: '公共石堤 ⇄ 走私货船甲板（已开启）',
       isUnlocked: (unlockedMaps) => unlockedMaps.has('harbor'),
     },
   ];
 
-  // 7. Build spatial chunks for O(screen) rendering
-  const spatialIndex = buildSpatialIndex(props, lights, signposts);
+  // 5. Build spatial chunks for O(screen) rendering
+  const spatialIndex = buildSpatialIndex(props, lights, signposts, tramStations);
 
   const getTile = (gx: number, gy: number): TileType => {
     if (gx < 0 || gy < 0 || gx >= size || gy >= size) return 'void';
@@ -1010,6 +1080,7 @@ function buildUnifiedWorldBlueprint(): UnifiedWorldBlueprint {
     props,
     lights,
     signposts,
+    tramStations,
     quarters: CITY_QUARTERS,
     benches,
     entityPositions,

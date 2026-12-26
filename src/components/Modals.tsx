@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { WoodcutItemArt } from './WoodcutItemArt';
 import {
   AlertTriangle,
   BadgeCheck,
@@ -1324,7 +1325,7 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
                     playClick(520);
                     setSelectedRef({ source: 'slot', slotId });
                   }}
-                  className={`text-left px-2.5 py-2 border transition-colors cursor-pointer ${
+                  className={`text-left px-2.5 py-2 border transition-colors cursor-pointer flex items-center gap-2.5 ${
                     isSelected
                       ? 'bg-[#191612] border-[#191612] text-[#faf3e3]'
                       : eqItem
@@ -1332,16 +1333,28 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
                       : 'bg-transparent border-dashed border-[#191612]/22 text-[#7d7260] hover:border-[#191612]/45'
                   }`}
                 >
-                  <div
-                    className={`flex items-center gap-1 text-[10px] ${
-                      isSelected ? 'text-[#e5c176]' : 'text-[#6d6354]'
-                    }`}
-                  >
-                    {renderSlotIcon(slotId, 'w-3 h-3')}
-                    <span>{GEAR_SLOTS[slotId].label}</span>
-                  </div>
-                  <div className="text-xs font-bold truncate mt-0.5">
-                    {eqItem ? eqItem.name : '空置'}
+                  {eqItem ? (
+                    <WoodcutItemArt
+                      itemKey={eqItem.id}
+                      className="w-9 h-9"
+                      fallback={renderSlotIcon(slotId, 'w-4 h-4')}
+                    />
+                  ) : (
+                    <span className="w-9 h-9 border border-dashed border-[#191612]/22 flex items-center justify-center shrink-0 text-[#8f8470]">
+                      {renderSlotIcon(slotId, 'w-4 h-4')}
+                    </span>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div
+                      className={`text-[10px] ${
+                        isSelected ? 'text-[#e5c176]' : 'text-[#6d6354]'
+                      }`}
+                    >
+                      {GEAR_SLOTS[slotId].label}
+                    </div>
+                    <div className="text-xs font-bold truncate mt-0.5">
+                      {eqItem ? eqItem.name : '空置'}
+                    </div>
                   </div>
                 </button>
               );
@@ -1367,7 +1380,12 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
               </div>
 
               <span className="text-xs font-mono-num tabular-nums font-bold text-[#8c2e26] inline-flex items-center gap-1.5">
-                <CrpgCoinIcon className="w-3.5 h-3.5 text-[#9a6b1f]" />
+                <WoodcutItemArt
+                  itemKey="item_brass_coin"
+                  className="w-5 h-5"
+                  framed={false}
+                  fallback={<CrpgCoinIcon className="w-3.5 h-3.5 text-[#9a6b1f]" />}
+                />
                 <span>{coins} 金币</span>
               </span>
             </div>
@@ -1423,31 +1441,29 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
                         playClick(500);
                         setSelectedRef({ source: 'bag_gear', gearId: entry.gear.id });
                       }}
-                      className={`min-h-[78px] text-left p-2.5 border flex flex-col justify-between transition-colors cursor-pointer ${
+                      className={`min-h-[82px] text-left p-2.5 border flex items-center gap-2.5 transition-colors cursor-pointer ${
                         selected
                           ? 'bg-[#191612] border-[#191612] text-[#faf3e3]'
                           : 'bg-[#faf4e8] border-[#191612]/25 text-[#191612] hover:border-[#8c2e26]/70'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-1">
-                        <span
-                          className={`inline-flex items-center gap-1 text-[10px] ${
-                            selected ? 'text-[#e5c176]' : 'text-[#8c2e26]'
-                          }`}
-                        >
-                          {renderSlotIcon(entry.gear.slot, 'w-3.5 h-3.5')}
-                          <span>{MANNEQUIN_PIN_POS[entry.gear.slot].short}</span>
-                        </span>
-                        <span
-                          className={`text-[9.5px] ${
-                            selected ? 'text-[#c9bfa9]' : 'text-[#756956]'
-                          }`}
-                        >
-                          可装备
-                        </span>
-                      </div>
-                      <div className="text-xs font-bold leading-snug line-clamp-2">
-                        {entry.gear.name}
+                      <WoodcutItemArt
+                        itemKey={entry.gear.id}
+                        className="w-11 h-11"
+                        fallback={renderSlotIcon(entry.gear.slot, 'w-4 h-4')}
+                      />
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex items-center justify-between gap-1 text-[10px]">
+                          <span className={selected ? 'text-[#e5c176]' : 'text-[#8c2e26]'}>
+                            {MANNEQUIN_PIN_POS[entry.gear.slot].short}
+                          </span>
+                          <span className={selected ? 'text-[#c9bfa9]' : 'text-[#756956]'}>
+                            可装备
+                          </span>
+                        </div>
+                        <div className="text-xs font-bold leading-snug line-clamp-2">
+                          {entry.gear.name}
+                        </div>
                       </div>
                     </button>
                   );
@@ -1464,28 +1480,34 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
                       playClick(460);
                       setSelectedRef({ source: 'bag_item', itemName: entry.name });
                     }}
-                    className={`min-h-[78px] text-left p-2.5 border flex flex-col justify-between transition-colors cursor-pointer ${
+                    className={`min-h-[82px] text-left p-2.5 border flex items-center gap-2.5 transition-colors cursor-pointer ${
                       selected
                         ? 'bg-[#2a332d] border-[#2a332d] text-[#eef2ec]'
                         : 'bg-[#f0ebdf] border-[#191612]/20 text-[#2b2620] hover:border-[#234d37]/60'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-1">
-                      <span
-                        className={`inline-flex items-center gap-1 text-[10px] ${
+                    <WoodcutItemArt
+                      itemKey="item_dossier_wax"
+                      className="w-10 h-10"
+                      fallback={
+                        meta.isKey ? (
+                          <KeyRound className="w-4 h-4" />
+                        ) : (
+                          <BookOpen className="w-4 h-4" />
+                        )
+                      }
+                    />
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div
+                        className={`text-[10px] ${
                           selected ? 'text-[#9ad4b2]' : 'text-[#234d37]'
                         }`}
                       >
-                        {meta.isKey ? (
-                          <KeyRound className="w-3.5 h-3.5" />
-                        ) : (
-                          <BookOpen className="w-3.5 h-3.5" />
-                        )}
-                        <span>{meta.isKey ? '关键' : '信物'}</span>
-                      </span>
-                    </div>
-                    <div className="text-xs font-bold leading-snug line-clamp-2">
-                      {entry.name}
+                        {meta.isKey ? '关键' : '信物'}
+                      </div>
+                      <div className="text-xs font-bold leading-snug line-clamp-2">
+                        {entry.name}
+                      </div>
                     </div>
                   </button>
                 );
@@ -1510,14 +1532,20 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
               inspectedSlotGear ? (
                 <>
                   <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-dashed border-[#c5b9a2]">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2 text-[11px] font-bold text-[#8c2e26]">
-                        {renderSlotIcon(inspectedSlotGear.slot, 'w-3.5 h-3.5')}
-                        <span>已装备 · {GEAR_SLOTS[inspectedSlotGear.slot].label}</span>
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <WoodcutItemArt
+                        itemKey={inspectedSlotGear.id}
+                        className="w-16 h-16"
+                        fallback={renderSlotIcon(inspectedSlotGear.slot, 'w-5 h-5')}
+                      />
+                      <div className="space-y-1 min-w-0">
+                        <div className="text-[11px] font-bold text-[#8c2e26]">
+                          已装备 · {GEAR_SLOTS[inspectedSlotGear.slot].label}
+                        </div>
+                        <h4 className="font-display text-lg font-bold text-[#191612]">
+                          {inspectedSlotGear.name}
+                        </h4>
                       </div>
-                      <h4 className="font-display text-lg font-bold text-[#191612]">
-                        {inspectedSlotGear.name}
-                      </h4>
                     </div>
                     {inspectedSlotGear.tag && (
                       <span className="text-xs font-mono-num font-bold text-[#8c2e26]">
@@ -1555,14 +1583,20 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
             ) : inspectedBagGear && !isSelectedEquippedGear ? (
               <>
                 <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-dashed border-[#c5b9a2]">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2 text-[11px] font-bold text-[#6d6354]">
-                      {renderSlotIcon(inspectedBagGear.slot, 'w-3.5 h-3.5 text-[#8c2e26]')}
-                      <span>背包中 · {GEAR_SLOTS[inspectedBagGear.slot].label}</span>
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <WoodcutItemArt
+                      itemKey={inspectedBagGear.id}
+                      className="w-16 h-16"
+                      fallback={renderSlotIcon(inspectedBagGear.slot, 'w-5 h-5')}
+                    />
+                    <div className="space-y-1 min-w-0">
+                      <div className="text-[11px] font-bold text-[#6d6354]">
+                        背包中 · {GEAR_SLOTS[inspectedBagGear.slot].label}
+                      </div>
+                      <h4 className="font-display text-lg font-bold text-[#191612]">
+                        {inspectedBagGear.name}
+                      </h4>
                     </div>
-                    <h4 className="font-display text-lg font-bold text-[#191612]">
-                      {inspectedBagGear.name}
-                    </h4>
                   </div>
                   {inspectedBagGear.tag && (
                     <span className="text-xs font-mono-num font-bold text-[#8c2e26]">
@@ -1747,19 +1781,22 @@ export const ClueShopModal: React.FC<ClueShopModalProps> = ({
                     <span>{item.price} 金币</span>
                   </div>
 
-                  <div className="space-y-1.5">
-                    <div className="text-[10px] font-mono-num tracking-widest text-[#d9b66c] uppercase">
-                      {GEAR_SLOTS[item.slot].label}
-                    </div>
-                    <h4 className="font-display text-lg font-bold text-[#f5eedc]">
-                      {item.name}
-                    </h4>
-                    {item.tag && (
-                      <div className="text-xs font-mono-num font-bold text-[#98d6b3]">
-                        标签「{item.tag}」
+                  <div className="flex items-start gap-3.5">
+                    <WoodcutItemArt itemKey={item.id} className="w-16 h-16 mt-0.5" />
+                    <div className="space-y-1 min-w-0 flex-1">
+                      <div className="text-[10px] font-mono-num tracking-widest text-[#d9b66c]">
+                        {GEAR_SLOTS[item.slot].label}
                       </div>
-                    )}
-                    <p className="text-xs text-[#cfc8b8] leading-relaxed pt-1">{item.desc}</p>
+                      <h4 className="font-display text-lg font-bold text-[#f5eedc]">
+                        {item.name}
+                      </h4>
+                      {item.tag && (
+                        <div className="text-xs font-mono-num font-bold text-[#98d6b3]">
+                          标签「{item.tag}」
+                        </div>
+                      )}
+                      <p className="text-xs text-[#cfc8b8] leading-relaxed pt-1">{item.desc}</p>
+                    </div>
                   </div>
 
                   <div className="pt-2.5 border-t border-[#c59b45]/25 flex items-center justify-between gap-2">

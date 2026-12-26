@@ -7,6 +7,7 @@ import {
   Navigation,
   Plus,
   Sparkles,
+  TrainFront,
   X,
 } from 'lucide-react';
 import {
@@ -30,9 +31,12 @@ import {
 } from '../engine/clockSchedule';
 import {
   CITY_QUARTERS,
+  CITY_TRAM_STATIONS,
   UNIFIED_GRID_SIZE,
   UNIFIED_WORLD_BLUEPRINT,
+  computeTramTravelMinutes,
   type CityQuarterDef,
+  type CityTramStation,
 } from '../engine/districtMaps';
 import type { GridPoint } from '../engine/pathfinding';
 
@@ -50,6 +54,7 @@ interface WorldMapModalProps {
   verifiedTargetIds: Set<string>;
   completedBranchKeys: Set<string>;
   onTravelToMap: (mapId: MapId) => void;
+  onTramTravel?: (station: CityTramStation, travelMinutes: number) => void;
   onClose: () => void;
 }
 
@@ -86,9 +91,11 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
   verifiedTargetIds,
   completedBranchKeys,
   onTravelToMap,
+  onTramTravel,
   onClose,
 }) => {
   const [selectedQuarterId, setSelectedQuarterId] = useState<string>(`core_${currentMap}`);
+  const [selectedTramId, setSelectedTramId] = useState<string | null>(null);
   const [mapZoom, setMapZoom] = useState(1.25);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const dragRef = useRef<{ active: boolean; startX: number; startY: number; origX: number; origY: number }>({
@@ -108,6 +115,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
   useEffect(() => {
     if (!open) return;
     setSelectedQuarterId(`core_${currentMap}`);
+    setSelectedTramId(null);
     setMapZoom(1.35);
     setPan({ x: 0, y: 0 });
   }, [open, currentMap]);
@@ -189,6 +197,12 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
 
   const selectedQuarter: CityQuarterDef =
     visibleQuarters.find((q) => q.id === selectedQuarterId) ?? visibleQuarters[0];
+  const selectedTram: CityTramStation | null = selectedTramId
+    ? CITY_TRAM_STATIONS.find((s) => s.id === selectedTramId) ?? null
+    : null;
+  const selectedTramMinutes = selectedTram
+    ? computeTramTravelMinutes(livePlayerPos, selectedTram)
+    : 0;
   const selectedCoreMapId = selectedQuarter.coreMapId ?? null;
   const activeMapDef = selectedCoreMapId ? CRPG_MAPS[selectedCoreMapId] : null;
   const coreMeta = selectedCoreMapId ? CORE_DISTRICT_META[selectedCoreMapId] : null;
@@ -332,12 +346,33 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                     }}
                   />
 
-                  {/* Dashed red ink route connecting core story districts */}
+                  {/* Dashed brass tram line corridors + red ink core story route */}
                   <svg
                     viewBox="0 0 100 100"
                     preserveAspectRatio="none"
                     className="pointer-events-none absolute inset-0 w-full h-full"
                   >
+                    {/* N-S Grand Boulevard tram line */}
+                    <line x1="49.8" y1="24.4" x2="49.8" y2="74.8" stroke="#dfb868" strokeWidth="0.38" strokeDasharray="1.1 0.9" opacity="0.72" />
+                    {/* E-W Avenue tram line */}
+                    <line x1="30.4" y1="49" x2="74.8" y2="49" stroke="#dfb868" strokeWidth="0.38" strokeDasharray="1.1 0.9" opacity="0.72" />
+                    {/* Civic & Rail Yard branch connectors */}
+                    <polyline
+                      points="49.8,24.4 63.2,32.4 74.8,49"
+                      fill="none"
+                      stroke="#c59b45"
+                      strokeWidth="0.3"
+                      strokeDasharray="0.9 1.0"
+                      opacity="0.58"
+                    />
+                    <polyline
+                      points="30.4,49 24.8,72.8 49.8,74.8"
+                      fill="none"
+                      stroke="#c59b45"
+                      strokeWidth="0.3"
+                      strokeDasharray="0.9 1.0"
+                      opacity="0.58"
+                    />
                     <polyline
                       points={routePoints}
                       fill="none"
@@ -348,7 +383,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                     />
                   </svg>
 
-                  {/* Story Gate Status Markers */}
+                  {/* Story Entrance Lock Status Markers */}
                   {UNIFIED_WORLD_BLUEPRINT.gates.map((gate) => {
                     const isOpen = gate.isUnlocked(unlockedMaps, activeTruths);
                     return (
@@ -366,19 +401,48 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                     );
                   })}
 
+                  {/* Interactive Tram Station Fast-Travel Pins */}
+                  {CITY_TRAM_STATIONS.map((ts) => {
+                    const isSelTram = selectedTramId === ts.id;
+                    return (
+                      <button
+                        key={ts.id}
+                        type="button"
+                        title={`${ts.name}（点击查看乘车信息）`}
+                        onClick={() => setSelectedTramId(ts.id)}
+                        style={{
+                          left: `${toPct(ts.gx)}%`,
+                          top: `${toPct(ts.gy)}%`,
+                          transform: `translate(-50%, -50%) scale(${Math.max(0.62, 1 / Math.sqrt(mapZoom))})`,
+                        }}
+                        className={`absolute z-25 w-5 h-5 flex items-center justify-center border shadow-[1px_1px_0_rgba(14,12,10,0.9)] cursor-pointer transition-colors ${
+                          isSelTram
+                            ? 'bg-[#8c2e26] border-[#f6eedb] text-[#f6eedb]'
+                            : 'bg-[#191714] border-[#dfb868] text-[#dfb868] hover:bg-[#3a2f20]'
+                        }`}
+                        aria-label={ts.name}
+                      >
+                        <TrainFront className="w-3 h-3" />
+                      </button>
+                    );
+                  })}
+
                   {/* Quarter & Core District Interactive Pins */}
                   {visibleQuarters.map((q) => {
                     const isCore = Boolean(q.coreMapId);
                     const isUnlocked = q.coreMapId ? unlockedMaps.has(q.coreMapId) : true;
                     const isCurrent = q.coreMapId === currentMap;
-                    const isSelected = q.id === selectedQuarter.id;
+                    const isSelected = !selectedTram && q.id === selectedQuarter.id;
                     const qCount = q.coreMapId ? districtStats[q.coreMapId].activeQuests.length : 0;
 
                     return (
                       <button
                         key={q.id}
                         type="button"
-                        onClick={() => setSelectedQuarterId(q.id)}
+                        onClick={() => {
+                          setSelectedTramId(null);
+                          setSelectedQuarterId(q.id);
+                        }}
                         onDoubleClick={() => {
                           if (q.coreMapId) {
                             onTravelToMap(q.coreMapId);
@@ -514,7 +578,11 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                 </span>
                 <span aria-hidden="true">·</span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2 h-2 rotate-45 bg-[#d65c4a]" /> 封锁闸口
+                  <span className="w-2 h-2 rotate-45 bg-[#d65c4a]" /> 建筑入口锁
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-1">
+                  <TrainFront className="w-3 h-3 text-[#dfb868]" /> 电车站（快移）
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>滚轮缩放，拖拽平移</span>
@@ -528,6 +596,36 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
           {/* Right: Ruled Cartographer's Field Folio */}
           <div className="lg:col-span-4 p-4 sm:p-5 flex flex-col justify-between gap-4 overflow-y-auto notebook-ruled pl-10 sm:pl-11 text-[#191714]">
             <div className="space-y-4">
+              {selectedTram ? (
+                <>
+                  <div className="border-b-2 border-[#191714] pb-3">
+                    <div className="flex items-center justify-between text-[11px] font-mono-num text-[#8c2e26] font-bold">
+                      <span>城际电车停靠站</span>
+                      <span>预计耗时 {selectedTramMinutes} 分钟</span>
+                    </div>
+                    <div className="flex items-center gap-2.5 mt-1.5">
+                      <div className="w-8 h-8 shrink-0 bg-[#161310] border border-[#c59b45]/60 text-[#d9b66c] flex items-center justify-center">
+                        <TrainFront className="w-4 h-4" />
+                      </div>
+                      <h3 className="font-display italic text-2xl font-bold text-[#191714]">
+                        {selectedTram.name}
+                      </h3>
+                    </div>
+                    <p className="text-xs text-[#595043] mt-1 italic">
+                      {selectedTram.quarterLabel} · 坐标 ({selectedTram.gx}, {selectedTram.gy})
+                    </p>
+                  </div>
+                  <p className="text-xs leading-[26px] text-[#2d2720]">
+                    {selectedTram.description}
+                  </p>
+                  <div className="border-t border-dashed border-[#8c7d66] pt-3 space-y-2 text-xs text-[#4c4438]">
+                    <p className="leading-relaxed">
+                      电车停靠于公共主干道站台，乘车抵达后可继续步行探索周边街区与建筑入口。
+                    </p>
+                  </div>
+                </>
+              ) : (
+                <>
               {/* Quarter Masthead */}
               <div className="border-b-2 border-[#191714] pb-3">
                 <div className="flex items-center justify-between text-[11px] font-mono-num text-[#8c2e26] font-bold">
@@ -566,7 +664,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                 {activeMapDef ? activeMapDef.atmosphere : selectedQuarter.subtitle}
               </p>
 
-              {selectedCoreMapId && selectedStats ? (
+              {!selectedTram && selectedCoreMapId && selectedStats ? (
                 <>
                   <div className="flex items-center gap-3 text-xs text-[#4c4438] border-y border-dashed border-[#8c7d66] py-2">
                     <span className="inline-flex items-center gap-1.5 font-medium">
@@ -638,21 +736,34 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                     )}
                   </div>
                 </>
-              ) : (
+              ) : !selectedTram ? (
                 <div className="border-t border-dashed border-[#8c7d66] pt-3 space-y-2 text-xs text-[#4c4438]">
                   <p className="leading-relaxed">
-                    本城区由石质主干大道、广场与街区建筑骨架组成，可从老城旧院西拱门步行抵达，沿途设有木制铁件路牌指引方向。
+                    本城区由石质主干大道、广场与街区建筑骨架组成，全城街道已无缝贯通；可步行前往，或搭乘地图上的电车站点快捷直达。
                   </p>
                   <p className="text-[11px] font-mono-num text-[#6d6354]">
                     地标中心：({selectedQuarter.center.x}, {selectedQuarter.center.y})
                   </p>
                 </div>
+              ) : null}
+              </>
               )}
             </div>
 
             {/* Bottom Action Button */}
             <div className="pt-3 border-t border-[#191714]/25">
-              {selectedCoreMapId && activeMapDef && coreMeta ? (
+              {selectedTram ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onTramTravel?.(selectedTram, selectedTramMinutes);
+                    onClose();
+                  }}
+                  className="w-full py-2.5 text-xs font-bold vermilion-ribbon hover:brightness-110 transition-all cursor-pointer"
+                >
+                  乘车前往「{selectedTram.shortName}」（推进 {selectedTramMinutes} 分钟）
+                </button>
+              ) : selectedCoreMapId && activeMapDef && coreMeta ? (
                 isSelectedCurrent ? (
                   <button
                     type="button"

@@ -84,6 +84,7 @@ import {
   UNIFIED_GRID_SIZE,
   computeUnifiedWalkable,
   localToWorldGrid,
+  type CityTramStation,
   type CorridorGate,
 } from './engine/districtMaps';
 import {
@@ -932,9 +933,13 @@ export default function App() {
     [completedBranchKeys, verifiedTargetIds, grantClues, showNotice, appendChronicle]
   );
 
-  // Seamless on-foot crossing between districts on the unified 50x50 Fogbell Town map
+  // Seamless on-foot crossing into one of the 4 historic core areas (outer city never triggers this)
   const handleDistrictZoneChange = useCallback(
     (nextMap: MapId) => {
+      if (nextMap === 'harbor' && !unlockedMaps.has('harbor')) return;
+      if (nextMap === 'cellar' && !unlockedMaps.has('cellar') && !unlockedTruths.has('TRUTH_0')) return;
+      if (nextMap === 'park' && !unlockedMaps.has('park') && !unlockedTruths.has('TRUTH_1')) return;
+
       setCurrentMap(nextMap);
       setUnlockedMaps((prev) => (prev.has(nextMap) ? prev : new Set(prev).add(nextMap)));
       advanceTime(10);
@@ -952,7 +957,19 @@ export default function App() {
       if (nextMap === 'park') unlockTruth(2);
       if (nextMap === 'harbor') unlockTruth(3);
     },
-    [advanceTime, showNotice, appendChronicle, unlockTruth]
+    [advanceTime, showNotice, appendChronicle, unlockTruth, unlockedMaps, unlockedTruths]
+  );
+
+  const handleTramTravel = useCallback(
+    (station: CityTramStation, travelMinutes: number) => {
+      playFogbellChime();
+      advanceTime(travelMinutes);
+      setPlayerPos({ x: station.dropOff.x, y: station.dropOff.y });
+      setTeleportNonce((n) => n + 1);
+      closeDialogue();
+      showNotice(`已乘电车抵达 · ${station.name}（耗时 ${travelMinutes} 分钟）`);
+    },
+    [advanceTime, closeDialogue, showNotice]
   );
 
   const handleLockedGateInteract = useCallback(
@@ -2208,6 +2225,7 @@ export default function App() {
         onSyncPlayerPos={setPlayerPos}
         onDistrictZoneChange={handleDistrictZoneChange}
         onTravelToMap={travelToMap}
+        onTramTravel={handleTramTravel}
         onLockedGateInteract={handleLockedGateInteract}
         onInteractEntity={handleInteractEntity}
         onWaitNextPhase={handleWaitNextPhase}
@@ -2921,6 +2939,7 @@ export default function App() {
         verifiedTargetIds={verifiedTargetIds}
         completedBranchKeys={completedBranchKeys}
         onTravelToMap={travelToMap}
+        onTramTravel={handleTramTravel}
         onClose={() => setActiveWindow(null)}
       />
 

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { WoodcutItemArt } from './WoodcutItemArt';
 import {
   Check,
   ChevronDown,
@@ -502,19 +503,22 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
                         type="button"
                         onClick={() => toggleExpand(rowKey)}
                         title={item.desc}
-                        className="flex-1 min-w-0 text-left flex flex-wrap items-baseline gap-x-3.5 gap-y-1 cursor-pointer"
+                        className="flex-1 min-w-0 text-left flex items-center gap-3.5 cursor-pointer"
                       >
-                        <span className="text-[10px] font-mono-num text-[#dfb868] broadsheet-kicker w-11 shrink-0">
-                          {GEAR_SLOTS[item.slot].label}
-                        </span>
-                        <span className="font-display text-[15px] font-bold text-[#f6eedb] broadsheet-heading">
-                          {item.name}
-                        </span>
-                        {item.tag && (
-                          <span className="text-xs font-mono-num text-[#98d6b3] tracking-[0.045em]">
-                            「{item.tag}」
+                        <WoodcutItemArt itemKey={item.id} className="w-11 h-11" />
+                        <div className="min-w-0 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                          <span className="text-[10px] font-mono-num text-[#dfb868] broadsheet-kicker w-11 shrink-0">
+                            {GEAR_SLOTS[item.slot].label}
                           </span>
-                        )}
+                          <span className="font-display text-[15px] font-bold text-[#f6eedb] broadsheet-heading">
+                            {item.name}
+                          </span>
+                          {item.tag && (
+                            <span className="text-xs font-mono-num text-[#98d6b3] tracking-[0.045em]">
+                              「{item.tag}」
+                            </span>
+                          )}
+                        </div>
                       </button>
 
                       <div className="flex items-center gap-3 shrink-0">

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Clock, Compass, Crosshair, Eye, Lock, Map as MapIcon, MessageSquare, Minus, Plus, Search, Sparkles } from 'lucide-react';
+import { Clock, Compass, Crosshair, Eye, Lock, Map as MapIcon, MessageSquare, Minus, Plus, Search, Sparkles, TrainFront, X } from 'lucide-react';
 import { CrpgDistrictIcon, CrpgPhaseIcon } from './CrpgIcons';
 import {
   BRANCH_QUESTS,
@@ -25,14 +25,18 @@ import {
 } from '../engine/clockSchedule';
 import {
   CITY_QUARTERS,
+  CITY_TRAM_STATIONS,
   DISTRICT_BLUEPRINTS,
   UNIFIED_WORLD_BLUEPRINT,
+  computeTramTravelMinutes,
   computeUnifiedWalkable,
+  isInsideCellarInterior,
   localToWorldGrid,
   resolveCityQuarter,
-  worldGridToDistrict,
+  resolveCoreDistrictAt,
   type BenchSpot,
   type CitySignpost,
+  type CityTramStation,
   type CorridorGate,
   type IsoProp,
   type LightSource,
@@ -98,6 +102,7 @@ interface CanvasIsoWorldProps {
   onSyncPlayerPos: (pos: GridPoint) => void;
   onDistrictZoneChange: (nextMap: MapId) => void;
   onTravelToMap?: (mapId: MapId) => void;
+  onTramTravel?: (station: CityTramStation, travelMinutes: number) => void;
   onLockedGateInteract: (gate: CorridorGate) => void;
   onInteractEntity: (entity: MapEntityDef) => void;
   onWaitNextPhase: (sourceLabel?: string) => void;
@@ -407,7 +412,7 @@ function drawPropShadow(
   const w = prop.w ?? 1;
   const d = prop.d ?? 1;
   const h = prop.h ?? 40;
-  const inCellar = worldGridToDistrict(prop.gx, prop.gy) === 'cellar';
+  const inCellar = isInsideCellarInterior(prop.gx, prop.gy);
   const cellarLen = inCellar ? 0.56 : 1;
 
   const drawDualSpriteShadow = (
@@ -554,19 +559,46 @@ function drawPropShadow(
       warehouse: 'prop_warehouse',
       cellar_arch: 'prop_cellar_arch',
       freighter: 'prop_freighter',
+      cathedral: 'prop_cathedral',
+      civic_hall: 'prop_civic_hall',
+      lighthouse: 'prop_lighthouse',
+      rail_depot: 'prop_rail_depot',
+      harbor_crane: 'prop_harbor_crane',
+      cemetery_gate: 'prop_cemetery_gate',
+      canal_bridge: 'prop_canal_bridge',
+      sentry_booth: 'prop_sentry_booth',
     };
     const sprite = getIsoSprite(keyMap[variant]);
     if (sprite) {
       const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
       const maxCap =
-        variant === 'clocktower'
+        variant === 'cathedral'
+          ? 460
+          : variant === 'civic_hall'
+          ? 420
+          : variant === 'rail_depot'
+          ? 390
+          : variant === 'clocktower'
           ? 275
+          : variant === 'cemetery_gate'
+          ? 260
           : variant === 'freighter'
           ? 255
+          : variant === 'lighthouse'
+          ? 240
+          : variant === 'canal_bridge'
+          ? 230
+          : variant === 'harbor_crane'
+          ? 220
           : variant === 'cellar_arch'
           ? 215
+          : variant === 'sentry_booth'
+          ? 125
           : 235;
-      const targetW = Math.min(maxCap, anchor.footprintW * (variant === 'freighter' ? 1.12 : 0.94));
+      const targetW = Math.min(
+        maxCap,
+        anchor.footprintW * (variant === 'freighter' || variant === 'lighthouse' ? 1.12 : variant === 'sentry_booth' ? 1.05 : 0.94)
+      );
       const estH = (sprite.height / sprite.width) * targetW;
       const groundBy = anchor.by + (variant === 'freighter' ? 12 : 4);
 
@@ -574,18 +606,18 @@ function drawPropShadow(
         ctx,
         anchor.cx,
         anchor.by - 4,
-        Math.min(132, anchor.footprintW * 0.43),
-        Math.min(42, (w + d) * 4.2),
+        Math.min(185, anchor.footprintW * 0.44),
+        Math.min(48, (w + d) * 4.2),
         variant === 'freighter' ? 0.34 : 0.44
       );
       drawDualSpriteShadow(sprite, anchor.cx, groundBy, estH * 0.85, {
         targetW,
         lenScale:
-          variant === 'clocktower'
+          variant === 'clocktower' || variant === 'cathedral' || variant === 'lighthouse'
             ? 0.92
             : variant === 'freighter'
             ? 0.48
-            : variant === 'cellar_arch'
+            : variant === 'cellar_arch' || variant === 'canal_bridge'
             ? 0.46
             : 0.72,
         alphaScale: variant === 'freighter' ? 0.72 : 0.96,
@@ -1020,7 +1052,7 @@ function drawPlayerShadow(
   const rigKey: RiggedCharacterKey = isBackView ? 'char_protagonist_back' : 'char_protagonist';
   const rig = getRiggedCharacter(rigKey) ?? getRiggedCharacter('char_protagonist');
   const strideSpread = Math.abs(Math.sin(stridePhase)) * walkBlend;
-  const inCellar = worldGridToDistrict(gx, gy) === 'cellar';
+  const inCellar = isInsideCellarInterior(gx, gy);
 
   // Tight stride-responsive contact AO directly underfoot
   drawContactAo(ctx, p.x, p.y + 2, 13.5 + strideSpread * 2.1, 5.8 - strideSpread * 0.4, 0.52);
@@ -1068,7 +1100,7 @@ function drawWorldEntityShadow(
   const liveGx = motion ? motion.gx : ent.gx;
   const liveGy = motion ? motion.gy : ent.gy;
   const p = gridToIso(liveGx + 0.5, liveGy + 0.5);
-  const inCellar = worldGridToDistrict(liveGx, liveGy) === 'cellar';
+  const inCellar = isInsideCellarInterior(liveGx, liveGy);
   const lenScale = inCellar ? 0.72 : 1.0;
 
   // Phone booth entity
@@ -1419,25 +1451,52 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
       warehouse: 'prop_warehouse',
       cellar_arch: 'prop_cellar_arch',
       freighter: 'prop_freighter',
+      cathedral: 'prop_cathedral',
+      civic_hall: 'prop_civic_hall',
+      lighthouse: 'prop_lighthouse',
+      rail_depot: 'prop_rail_depot',
+      harbor_crane: 'prop_harbor_crane',
+      cemetery_gate: 'prop_cemetery_gate',
+      canal_bridge: 'prop_canal_bridge',
+      sentry_booth: 'prop_sentry_booth',
     };
     const sprite = getIsoSprite(keyMap[variant]);
 
     if (sprite) {
       const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
       const maxCap =
-        variant === 'clocktower'
+        variant === 'cathedral'
+          ? 460
+          : variant === 'civic_hall'
+          ? 420
+          : variant === 'rail_depot'
+          ? 390
+          : variant === 'clocktower'
           ? 275
+          : variant === 'cemetery_gate'
+          ? 260
           : variant === 'freighter'
           ? 255
+          : variant === 'lighthouse'
+          ? 240
+          : variant === 'canal_bridge'
+          ? 230
+          : variant === 'harbor_crane'
+          ? 220
           : variant === 'cellar_arch'
           ? 215
+          : variant === 'sentry_booth'
+          ? 125
           : 235;
-      const targetW = Math.min(maxCap, anchor.footprintW * (variant === 'freighter' ? 1.12 : 0.94));
+      const targetW = Math.min(
+        maxCap,
+        anchor.footprintW * (variant === 'freighter' || variant === 'lighthouse' ? 1.12 : variant === 'sentry_booth' ? 1.05 : 0.94)
+      );
       drawHarmonizedSprite(
         ctx,
         sprite,
         anchor.cx,
-        anchor.by + (variant === 'freighter' ? 24 : 10),
+        anchor.by + (variant === 'freighter' ? 24 : variant === 'canal_bridge' ? 14 : 10),
         { targetW },
         SPRITE_PRINT_FILTERS.printBase
       );
@@ -1456,16 +1515,31 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
         ctx.fill();
       }
 
+      // Rotating coastal beacon pulse atop the Fogbell Lighthouse
+      if (variant === 'lighthouse') {
+        const estH = (sprite.height / sprite.width) * targetW;
+        const pulse = 0.78 + Math.sin(now * 0.0032) * 0.22;
+        const lx = anchor.cx;
+        const ly = anchor.by - estH * 0.74;
+        const lg = ctx.createRadialGradient(lx, ly, 3, lx, ly, 96 * pulse);
+        lg.addColorStop(0, `rgba(255, 236, 170, ${(0.68 * Math.max(0.45, lampGlow)).toFixed(2)})`);
+        lg.addColorStop(1, 'rgba(235, 192, 96, 0)');
+        ctx.fillStyle = lg;
+        ctx.beginPath();
+        ctx.arc(lx, ly, 96 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
       // Subtle warm nocturnal pulse over clocktower clock face / lit windows
-      if (prop.litWindows && lampGlow > 0.2) {
+      if (prop.litWindows && lampGlow > 0.2 && variant !== 'lighthouse') {
         const pulse = 0.78 + Math.sin(now * 0.002 + prop.gx) * 0.12;
-        const glowY = anchor.by - targetW * 0.56;
-        const grad = ctx.createRadialGradient(anchor.cx, glowY, 4, anchor.cx, glowY, targetW * 0.36);
-        grad.addColorStop(0, `rgba(244, 188, 96, ${(0.2 * lampGlow * pulse).toFixed(3)})`);
+        const glowY = anchor.by - targetW * 0.42;
+        const grad = ctx.createRadialGradient(anchor.cx, glowY, 4, anchor.cx, glowY, targetW * 0.34);
+        grad.addColorStop(0, `rgba(244, 188, 96, ${(0.18 * lampGlow * pulse).toFixed(3)})`);
         grad.addColorStop(1, 'rgba(244, 188, 96, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.arc(anchor.cx, glowY, targetW * 0.36, 0, Math.PI * 2);
+        ctx.arc(anchor.cx, glowY, targetW * 0.34, 0, Math.PI * 2);
         ctx.fill();
       }
       return;
@@ -1924,13 +1998,13 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     }
   }
 
-  // --- PARKED VINTAGE BICYCLE (REUSES EXISTING ATLAS SPRITE) ---
+  // --- PARKED VINTAGE BICYCLE RACK (1940s WOODCUT SPRITE) ---
   if (prop.kind === 'bike_rack') {
-    const sprite = getIsoSprite('prop_bike');
+    const sprite = getIsoSprite('prop_bike_rack') ?? getIsoSprite('prop_bike');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
     if (sprite) {
-      drawAnchoredSprite(ctx, sprite, p.x, p.y + 7, {
-        targetH: 42,
+      drawAnchoredSprite(ctx, sprite, p.x, p.y + 8, {
+        targetH: 48,
         flipX: (Math.round(prop.gx) % 2) === 1,
       });
       return;
@@ -1941,6 +2015,27 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
   if (prop.kind === 'tram_car') {
     const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
     const dirAlongX = w >= d;
+    const tramSprite = getIsoSprite('prop_tram_car');
+    if (tramSprite) {
+      drawHarmonizedSprite(
+        ctx,
+        tramSprite,
+        anchor.cx,
+        anchor.by + 10,
+        { targetW: Math.min(220, Math.max(150, anchor.footprintW * 0.96)), flipX: dirAlongX },
+        SPRITE_PRINT_FILTERS.printBase
+      );
+      if (lampGlow > 0.15) {
+        const tg = ctx.createRadialGradient(anchor.cx, anchor.by - 40, 4, anchor.cx, anchor.by - 40, 62);
+        tg.addColorStop(0, `rgba(255, 206, 120, ${(0.24 * lampGlow).toFixed(2)})`);
+        tg.addColorStop(1, 'rgba(240, 174, 72, 0)');
+        ctx.fillStyle = tg;
+        ctx.beginPath();
+        ctx.arc(anchor.cx, anchor.by - 40, 62, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return;
+    }
     const p0 = gridToIso(prop.gx + (dirAlongX ? 0.15 : 0.5), prop.gy + (dirAlongX ? 0.5 : 0.15));
     const p1 = gridToIso(prop.gx + (dirAlongX ? w - 0.15 : 0.5), prop.gy + (dirAlongX ? 0.5 : d - 0.15));
     const side = dirAlongX ? { x: -12, y: 6 } : { x: 12, y: 6 };
@@ -2079,6 +2174,14 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
   // --- CARVED STONE STREET PLANTER TROUGH WITH DAMP FERNS ---
   if (prop.kind === 'planter_box') {
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    const planterSprite = getIsoSprite('prop_planter_box');
+    if (planterSprite) {
+      drawAnchoredSprite(ctx, planterSprite, p.x, p.y + 8, {
+        targetH: 38,
+        flipX: (Math.round(prop.gx + prop.gy) % 2) === 1,
+      });
+      return;
+    }
     ctx.save();
     // Carved limestone planter box (left & right faces)
     ctx.fillStyle = '#5e5a50';
@@ -2147,6 +2250,14 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
   // --- TWO-WHEELED WOODEN CARGO HANDCART WITH BURLAP SACKS ---
   if (prop.kind === 'handcart') {
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    const cartSprite = getIsoSprite('prop_handcart');
+    if (cartSprite) {
+      drawAnchoredSprite(ctx, cartSprite, p.x, p.y + 10, {
+        targetH: 48,
+        flipX: (Math.round(prop.gx) % 2) === 1,
+      });
+      return;
+    }
     ctx.save();
     // Wooden handles extending to the left
     ctx.strokeStyle = '#3b2d20';
@@ -2207,6 +2318,11 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
   // --- CAST-IRON CRIMSON FIRE HYDRANT ---
   if (prop.kind === 'hydrant') {
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    const hydSprite = getIsoSprite('prop_hydrant');
+    if (hydSprite) {
+      drawAnchoredSprite(ctx, hydSprite, p.x, p.y + 6, { targetH: 32 });
+      return;
+    }
     ctx.save();
     ctx.fillStyle = '#201e1d';
     ctx.beginPath();
@@ -2241,6 +2357,27 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
   if (prop.kind === 'brazier') {
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
     const flick = 0.86 + Math.sin(now * 0.011 + prop.gx * 2.1) * 0.14;
+    const brazierSprite = getIsoSprite('prop_brazier');
+    if (brazierSprite) {
+      if (lampGlow > 0.08) {
+        const bg = ctx.createRadialGradient(p.x, p.y - 4, 2, p.x, p.y - 4, 42 * flick);
+        bg.addColorStop(0, `rgba(255, 148, 56, ${(0.36 * flick * Math.max(0.45, lampGlow)).toFixed(2)})`);
+        bg.addColorStop(1, 'rgba(200, 82, 24, 0)');
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.ellipse(p.x, p.y - 2, 42 * flick, 20 * flick, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      drawAnchoredSprite(ctx, brazierSprite, p.x, p.y + 6, { targetH: 40 });
+      const fg = ctx.createRadialGradient(p.x, p.y - 22, 1, p.x, p.y - 22, 18 * flick);
+      fg.addColorStop(0, `rgba(255, 214, 112, ${(0.58 * flick).toFixed(2)})`);
+      fg.addColorStop(1, 'rgba(240, 128, 36, 0)');
+      ctx.fillStyle = fg;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y - 22, 18 * flick, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
     ctx.save();
     // Warm ember bounce light pool on wet cobble
     if (lampGlow > 0.08) {
@@ -2308,6 +2445,14 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
   // --- WEATHERED GOTHIC LIMESTONE GRAVESTONE / CROSS SLAB ---
   if (prop.kind === 'gravestone') {
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    const graveSprite = getIsoSprite('prop_gravestone');
+    if (graveSprite) {
+      drawAnchoredSprite(ctx, graveSprite, p.x, p.y + 8, {
+        targetH: 44,
+        flipX: (Math.abs(Math.floor(prop.gx * 7 + prop.gy * 13)) % 2) === 1,
+      });
+      return;
+    }
     const variant = Math.abs(Math.floor(prop.gx * 7 + prop.gy * 13)) % 3;
     ctx.save();
     // Mossy stone plinth
@@ -2997,11 +3142,123 @@ function drawCitySignpost(
   ctx.restore();
 }
 
+function drawCityTramStation(
+  ctx: CanvasRenderingContext2D,
+  ts: CityTramStation,
+  isHovered: boolean,
+  nowMs: number
+) {
+  const p = gridToIso(ts.gx + 0.5, ts.gy + 0.5);
+  const pulse = 0.5 + 0.5 * Math.sin(nowMs * 0.005);
+  ctx.save();
+
+  // Contact AO & stone plinth
+  ctx.fillStyle = 'rgba(8, 10, 14, 0.52)';
+  ctx.beginPath();
+  ctx.ellipse(p.x, p.y + 4, isHovered ? 38 : 34, 14, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const shelterSprite = getIsoSprite('prop_tram_shelter');
+  if (shelterSprite) {
+    drawAnchoredSprite(ctx, shelterSprite, p.x, p.y + 10, { targetH: 86 });
+    const glowR = isHovered ? 28 + pulse * 6 : 20 + pulse * 4;
+    const lg = ctx.createRadialGradient(p.x - 16, p.y - 44, 1, p.x - 16, p.y - 44, glowR);
+    lg.addColorStop(0, `rgba(255, 224, 138, ${(0.56 + pulse * 0.22).toFixed(2)})`);
+    lg.addColorStop(1, 'rgba(235, 174, 72, 0)');
+    ctx.fillStyle = lg;
+    ctx.beginPath();
+    ctx.arc(p.x - 16, p.y - 44, glowR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = isHovered ? '#a6382f' : '#8c2e26';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y - 84, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = isHovered ? '#f7dfa0' : '#f2e4c6';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = '#faf2df';
+    ctx.font = 'bold 9.5px "Noto Serif SC", serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('电', p.x, p.y - 83.5);
+    ctx.restore();
+    return;
+  }
+
+  ctx.fillStyle = '#312c25';
+  drawIsoDiamond(ctx, p.x, p.y + 1, 28, 13);
+  ctx.fill();
+  ctx.strokeStyle = isHovered ? '#ebd08b' : 'rgba(197, 155, 69, 0.45)';
+  ctx.lineWidth = 1.1;
+  ctx.stroke();
+
+  // Cast-iron shelter post + timetable box
+  ctx.fillStyle = isHovered ? '#383028' : '#201c17';
+  ctx.fillRect(p.x - 3.2, p.y - 62, 6.4, 62);
+  ctx.strokeStyle = isHovered ? '#f0cf82' : '#8f7240';
+  ctx.lineWidth = 1.1;
+  ctx.strokeRect(p.x - 3.2, p.y - 62, 6.4, 62);
+
+  // Timetable plaque mounted mid-post
+  ctx.fillStyle = '#ede1c8';
+  ctx.fillRect(p.x - 10, p.y - 36, 20, 16);
+  ctx.strokeStyle = '#3b2b1d';
+  ctx.lineWidth = 1.2;
+  ctx.strokeRect(p.x - 10, p.y - 36, 20, 16);
+  ctx.fillStyle = '#8c2e26';
+  ctx.fillRect(p.x - 8, p.y - 34, 16, 3.2);
+  ctx.fillStyle = '#2d261f';
+  ctx.fillRect(p.x - 7, p.y - 28.5, 11, 1.4);
+  ctx.fillRect(p.x - 7, p.y - 25.5, 13, 1.4);
+
+  // Verdigris & brass mini canopy overhang
+  ctx.fillStyle = isHovered ? '#3a574d' : '#283c35';
+  ctx.beginPath();
+  ctx.moveTo(p.x - 20, p.y - 54);
+  ctx.lineTo(p.x, p.y - 65);
+  ctx.lineTo(p.x + 20, p.y - 54);
+  ctx.lineTo(p.x + 17, p.y - 50);
+  ctx.lineTo(p.x - 17, p.y - 50);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = isHovered ? '#f2d389' : '#b89448';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  // Top amber route lantern beacon + circular brass "T" tram disc
+  const glowR = isHovered ? 24 + pulse * 6 : 18 + pulse * 4;
+  const lg = ctx.createRadialGradient(p.x, p.y - 68, 1, p.x, p.y - 68, glowR);
+  lg.addColorStop(0, `rgba(255, 224, 138, ${(0.58 + pulse * 0.22).toFixed(2)})`);
+  lg.addColorStop(1, 'rgba(235, 174, 72, 0)');
+  ctx.fillStyle = lg;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y - 68, glowR, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = isHovered ? '#a6382f' : '#8c2e26';
+  ctx.beginPath();
+  ctx.arc(p.x, p.y - 68, 8.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#f2e4c6';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+
+  ctx.fillStyle = '#faf2df';
+  ctx.font = 'bold 9px "Noto Serif SC", serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('电', p.x, p.y - 67.5);
+  ctx.restore();
+}
+
 type PendingInteraction =
   | { type: 'entity'; entity: ResolvedEntity }
   | { type: 'bench'; bench: BenchSpot & { mapId: MapId } }
   | { type: 'gate'; gate: CorridorGate }
-  | { type: 'signpost'; signpost: CitySignpost };
+  | { type: 'signpost'; signpost: CitySignpost }
+  | { type: 'tram'; station: CityTramStation };
 
 export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
   mapId,
@@ -3013,6 +3270,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
   onSyncPlayerPos,
   onDistrictZoneChange,
   onTravelToMap,
+  onTramTravel,
   onLockedGateInteract,
   onInteractEntity,
   onWaitNextPhase,
@@ -3046,6 +3304,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     title: string;
     directions: string[];
   } | null>(null);
+  const [tramPanelStation, setTramPanelStation] = useState<CityTramStation | null>(null);
   const [hoveredTarget, setHoveredTarget] = useState<{
     id: string;
     name: string;
@@ -3054,6 +3313,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     isBench?: boolean;
     isGate?: boolean;
     isSignpost?: boolean;
+    isTram?: boolean;
   } | null>(null);
   const [nearbyPrompt, setNearbyPrompt] = useState<string | null>(null);
 
@@ -3187,14 +3447,32 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     hoverBenchId: null as string | null,
     hoverGateId: null as string | null,
     hoverSignpostId: null as string | null,
+    hoverTramId: null as string | null,
     ripples: [] as ClickRipple[],
     stepRipples: [] as StepRipple[],
     keysDown: new Set<string>(),
     lastSyncAt: 0,
-    activeZone: mapId as MapId,
+    activeZone: mapId as MapId | null,
     activeQuarterId: 'core_yard',
     prevBackdropZone: mapId as MapId,
     backdropFade: 1,
+  });
+
+  // Reusable per-frame scratch buffers to eliminate GC churn inside the 60fps RAF loop
+  const scratchRef = useRef({
+    activeNpcIds: new Set<string>(),
+    seenPuddles: new Set<string>(),
+    seenProps: new Set<string>(),
+    seenSignposts: new Set<string>(),
+    seenTrams: new Set<string>(),
+    seenLights: new Set<LightSource>(),
+    renderQueue: [] as RenderItem[],
+    visibleProps: [] as IsoProp[],
+    visibleGates: [] as Array<{ gate: CorridorGate; isOpen: boolean }>,
+    visibleEntities: [] as Array<{ ent: ResolvedEntity; motion: NpcMotionState | null }>,
+    visibleSignposts: [] as CitySignpost[],
+    visibleTrams: [] as CityTramStation[],
+    visibleLights: [] as LightSource[],
   });
 
   // Persistent per-NPC patrol, turn, and distance-locked stride state (prevents teleporting on dialogue)
@@ -3259,9 +3537,9 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     const iso = gridToIso(pos.x + 0.5, pos.y + 0.5);
     sim.camX = iso.x;
     sim.camY = iso.y;
-    const zone = worldGridToDistrict(pos.x, pos.y);
+    const zone = resolveCoreDistrictAt(pos.x, pos.y);
     sim.activeZone = zone;
-    sim.prevBackdropZone = zone;
+    if (zone) sim.prevBackdropZone = zone;
     sim.backdropFade = 1;
     if (pos.x !== rawPos.x || pos.y !== rawPos.y) {
       latestRef.current.onSyncPlayerPos({ x: pos.x, y: pos.y });
@@ -3287,6 +3565,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     onWaitNextPhase,
     onOpenWorldMap,
     showSignpostCard,
+    openTramPanel: (station: CityTramStation) => setTramPanelStation(station),
     resolvedPoliceIds,
     combatState: combatState ?? null,
     onEncounterPolice,
@@ -3311,6 +3590,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     onWaitNextPhase,
     onOpenWorldMap,
     showSignpostCard,
+    openTramPanel: (station: CityTramStation) => setTramPanelStation(station),
     resolvedPoliceIds,
     combatState: combatState ?? null,
     onEncounterPolice,
@@ -3411,6 +3691,13 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           return { type: 'signpost', signpost: sp };
         }
       }
+      // Check interactive brass tram station kiosks
+      for (const ts of wb.tramStations) {
+        const tsp = gridToIso(ts.gx + 0.5, ts.gy + 0.5);
+        if (Math.hypot(wx - tsp.x, wy - (tsp.y - 34)) <= 36) {
+          return { type: 'tram', station: ts };
+        }
+      }
       return null;
     },
     [getNpcPos]
@@ -3428,12 +3715,21 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           ? { gx: target.bench.gx, gy: target.bench.gy }
           : target.type === 'signpost'
           ? { gx: target.signpost.gx, gy: target.signpost.gy }
+          : target.type === 'tram'
+          ? { gx: target.station.gx, gy: target.station.gy }
           : { gx: target.gate.center.x, gy: target.gate.center.y };
       const tx = livePos.gx;
       const ty = livePos.gy;
       const dist = Math.hypot(sim.px - tx, sim.py - ty);
 
-      if (dist <= (target.type === 'gate' ? 2.6 : target.type === 'signpost' ? 3.2 : 2.15)) {
+      if (
+        dist <=
+        (target.type === 'gate'
+          ? 2.6
+          : target.type === 'signpost' || target.type === 'tram'
+          ? 3.6
+          : 2.15)
+      ) {
         sim.path = [];
         sim.pendingInteract = null;
         if (target.type === 'entity') {
@@ -3442,6 +3738,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           latestRef.current.onWaitNextPhase(target.bench.name);
         } else if (target.type === 'signpost') {
           latestRef.current.showSignpostCard(target.signpost);
+        } else if (target.type === 'tram') {
+          latestRef.current.openTramPanel(target.station);
         } else {
           latestRef.current.onLockedGateInteract(target.gate);
         }
@@ -3454,6 +3752,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           latestRef.current.onLockedGateInteract(target.gate);
         } else if (target.type === 'signpost') {
           latestRef.current.showSignpostCard(target.signpost);
+        } else if (target.type === 'tram') {
+          latestRef.current.openTramPanel(target.station);
         }
         return;
       }
@@ -3464,6 +3764,10 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       }
       if (path.length === 0 && target.type === 'signpost') {
         latestRef.current.showSignpostCard(target.signpost);
+        return;
+      }
+      if (path.length === 0 && target.type === 'tram') {
+        latestRef.current.openTramPanel(target.station);
         return;
       }
       sim.path = path;
@@ -3532,6 +3836,13 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           if (spDist < Math.min(bestDist, 2.9)) {
             bestDist = spDist;
             bestTarget = { type: 'signpost', signpost: sp };
+          }
+        }
+        for (const ts of wb.tramStations) {
+          const tsDist = Math.hypot(sim.px - ts.gx, sim.py - ts.gy);
+          if (tsDist < Math.min(bestDist, 3.4)) {
+            bestDist = tsDist;
+            bestTarget = { type: 'tram', station: ts };
           }
         }
         if (bestTarget) commandInteract(bestTarget);
@@ -3702,6 +4013,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
                 latestRef.current.onWaitNextPhase(pending.bench.name);
               } else if (pending.type === 'signpost') {
                 latestRef.current.showSignpostCard(pending.signpost);
+              } else if (pending.type === 'tram') {
+                latestRef.current.openTramPanel(pending.station);
               } else {
                 latestRef.current.onLockedGateInteract(pending.gate);
               }
@@ -3808,13 +4121,14 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       }
 
       if (!disabled) {
-        // Seamless live district zone boundary crossing detection (no teleport, smooth backdrop crossfade!)
-        const nextZone = worldGridToDistrict(sim.px, sim.py);
-        if (nextZone !== sim.activeZone) {
-          sim.prevBackdropZone = sim.activeZone;
-          sim.activeZone = nextZone;
+        // Only trigger core district transitions when actually inside a historic core area
+        // (outer-city roaming updates activeQuarterLabel silently without deducting time or unlocking truths)
+        const nextCoreZone = resolveCoreDistrictAt(sim.px, sim.py);
+        if (nextCoreZone && nextCoreZone !== sim.activeZone) {
+          if (sim.activeZone) sim.prevBackdropZone = sim.activeZone;
+          sim.activeZone = nextCoreZone;
           sim.backdropFade = 0;
-          latestRef.current.onDistrictZoneChange(nextZone);
+          latestRef.current.onDistrictZoneChange(nextCoreZone);
         }
 
         // Throttled position sync to App state for localStorage persistence
@@ -3829,7 +4143,9 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
 
       // 1B. Persistent 60fps NPC patrol, stride-sync & gaze-turn simulation
       const npcMap = npcMotionRef.current;
-      const activeNpcIds = new Set<string>();
+      const scratch = scratchRef.current;
+      const activeNpcIds = scratch.activeNpcIds;
+      activeNpcIds.clear();
       for (const ent of ents) {
         if (ent.def.kind !== 'npc') continue;
         activeNpcIds.add(ent.def.id);
@@ -3955,6 +4271,13 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           if (spD < bestD + 0.5) {
             bestD = spD;
             closestName = sp.name;
+          }
+        }
+        for (const ts of wb.tramStations) {
+          const tsD = Math.hypot(sim.px - ts.gx, sim.py - ts.gy);
+          if (tsD < bestD + 0.8) {
+            bestD = tsD;
+            closestName = `${ts.name}（乘车）`;
           }
         }
         setNearbyPrompt((prev) => (prev === closestName ? prev : closestName));
@@ -4245,7 +4568,150 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             ctx.fill();
           }
 
-          // Seamless cross-terrain transition edges (muddy park lawns, storm-drain grates & slate curbs)
+          // 1940s European street readability: clear wet-slate road vs pale-limestone sidewalk contrast,
+          // raised curbs, dashed center lane markings, intersection zebra crosswalks & steel tram rails.
+          if (tile === 'cobble') {
+            drawIsoDiamond(ctx, p.x, p.y);
+            ctx.fillStyle = 'rgba(14, 22, 36, 0.16)';
+            ctx.fill();
+
+            const hw = ISO_TILE_W * 0.5;
+            const hh = ISO_TILE_H * 0.5;
+            // Isometric unit axis steps across one tile
+            // +X goes (p.x+hw*0.5, p.y+hh*0.5), +Y goes (p.x-hw*0.5, p.y+hh*0.5)
+            const inCoreNS = gy >= 209 && gy <= 286;
+            const inCoreEW = gx >= 209 && gx <= 290;
+
+            const isCrossY =
+              gy === 106 || gy === 117 || gy === 172 || gy === 181 || gy === 197 || gy === 208 ||
+              gy === 286 || gy === 297 || gy === 318 || gy === 327 || gy === 382 || gy === 393;
+            const isCrossX =
+              gx === 106 || gx === 117 || gx === 197 || gx === 208 ||
+              gx === 291 || gx === 302 || gx === 378 || gx === 389;
+
+            // Zebra crosswalk stripes at major intersections
+            if (
+              (isCrossY && gx >= 246 && gx <= 253) ||
+              (isCrossX && gy >= 246 && gy <= 253)
+            ) {
+              ctx.strokeStyle = 'rgba(218, 210, 188, 0.30)';
+              ctx.lineWidth = 4.2;
+              ctx.beginPath();
+              if (isCrossY && gx >= 246 && gx <= 253) {
+                ctx.moveTo(p.x + hw * 0.18, p.y - hh * 0.18);
+                ctx.lineTo(p.x - hw * 0.18, p.y + hh * 0.18);
+              } else {
+                ctx.moveTo(p.x - hw * 0.18, p.y - hh * 0.18);
+                ctx.lineTo(p.x + hw * 0.18, p.y + hh * 0.18);
+              }
+              ctx.stroke();
+            } else {
+              // Dashed ivory center lane markings along primary boulevards & ring roads
+              const onNSLine =
+                ((gx === 249 && !inCoreNS && gy > 36 && gy < 463 && gy % 2 === 0) ||
+                 (gx === 111 && gy > 116 && gy < 383 && gy % 3 === 0) ||
+                 (gx === 383 && gy > 116 && gy < 194 && gy % 3 === 0) ||
+                 ((gx === 202 || gx === 296) && gy > 208 && gy < 286 && gy % 3 === 0));
+              const onEWLine =
+                ((gy === 249 && !inCoreEW && gx > 36 && gx < 378 && gx % 2 === 0) ||
+                 (gy === 111 && gx > 116 && gx < 348 && gx % 3 === 0) ||
+                 (gy === 387 && gx > 116 && gx < 348 && gx % 3 === 0) ||
+                 ((gy === 202 || gy === 291) && gx > 208 && gx < 290 && gx % 3 === 0));
+
+              if (onNSLine) {
+                ctx.strokeStyle = 'rgba(222, 212, 186, 0.28)';
+                ctx.lineWidth = 2.0;
+                ctx.beginPath();
+                ctx.moveTo(p.x + hw * 0.22, p.y - hh * 0.22);
+                ctx.lineTo(p.x - hw * 0.22, p.y + hh * 0.22);
+                ctx.stroke();
+              } else if (onEWLine) {
+                ctx.strokeStyle = 'rgba(222, 212, 186, 0.28)';
+                ctx.lineWidth = 2.0;
+                ctx.beginPath();
+                ctx.moveTo(p.x - hw * 0.22, p.y - hh * 0.22);
+                ctx.lineTo(p.x + hw * 0.22, p.y + hh * 0.22);
+                ctx.stroke();
+              }
+            }
+          }
+
+          // Continuous gleaming steel tram rails & timber crossties on 'grate' track tiles
+          if (tile === 'grate') {
+            const nG = gy > 0 && wb.getTile(gx, gy - 1) === 'grate';
+            const sG = gy + 1 < wb.size && wb.getTile(gx, gy + 1) === 'grate';
+            const eG = gx + 1 < wb.size && wb.getTile(gx + 1, gy) === 'grate';
+            const wG = gx > 0 && wb.getTile(gx - 1, gy) === 'grate';
+            const nsTrack = (nG || sG) && !(eG || wG);
+            const hw = ISO_TILE_W * 0.5;
+            const hh = ISO_TILE_H * 0.5;
+
+            // Subtle dark ballast bed
+            drawIsoDiamond(ctx, p.x, p.y);
+            ctx.fillStyle = 'rgba(12, 16, 22, 0.34)';
+            ctx.fill();
+
+            if (nsTrack) {
+              // Wooden crossties perpendicular to N-S track (+Y axis runs from top-right to bottom-left)
+              ctx.strokeStyle = 'rgba(54, 40, 28, 0.72)';
+              ctx.lineWidth = 2.6;
+              for (const t of [-0.28, 0, 0.28]) {
+                const cx = p.x - t * hw;
+                const cy = p.y + t * hh;
+                ctx.beginPath();
+                ctx.moveTo(cx - hw * 0.3, cy - hh * 0.3);
+                ctx.lineTo(cx + hw * 0.3, cy + hh * 0.3);
+                ctx.stroke();
+              }
+              // Twin steel railheads
+              for (const off of [-0.2, 0.2]) {
+                const ox = off * hw;
+                const oy = off * hh;
+                ctx.strokeStyle = 'rgba(8, 10, 14, 0.8)';
+                ctx.lineWidth = 2.8;
+                ctx.beginPath();
+                ctx.moveTo(p.x + hw * 0.5 + ox, p.y - hh * 0.5 + oy + 1);
+                ctx.lineTo(p.x - hw * 0.5 + ox, p.y + hh * 0.5 + oy + 1);
+                ctx.stroke();
+                ctx.strokeStyle = 'rgba(182, 198, 212, 0.56)';
+                ctx.lineWidth = 1.4;
+                ctx.beginPath();
+                ctx.moveTo(p.x + hw * 0.5 + ox, p.y - hh * 0.5 + oy);
+                ctx.lineTo(p.x - hw * 0.5 + ox, p.y + hh * 0.5 + oy);
+                ctx.stroke();
+              }
+            } else {
+              // E-W track (+X axis runs from top-left to bottom-right)
+              ctx.strokeStyle = 'rgba(54, 40, 28, 0.72)';
+              ctx.lineWidth = 2.6;
+              for (const t of [-0.28, 0, 0.28]) {
+                const cx = p.x + t * hw;
+                const cy = p.y + t * hh;
+                ctx.beginPath();
+                ctx.moveTo(cx + hw * 0.3, cy - hh * 0.3);
+                ctx.lineTo(cx - hw * 0.3, cy + hh * 0.3);
+                ctx.stroke();
+              }
+              for (const off of [-0.2, 0.2]) {
+                const ox = -off * hw;
+                const oy = off * hh;
+                ctx.strokeStyle = 'rgba(8, 10, 14, 0.8)';
+                ctx.lineWidth = 2.8;
+                ctx.beginPath();
+                ctx.moveTo(p.x - hw * 0.5 + ox, p.y - hh * 0.5 + oy + 1);
+                ctx.lineTo(p.x + hw * 0.5 + ox, p.y + hh * 0.5 + oy + 1);
+                ctx.stroke();
+                ctx.strokeStyle = 'rgba(182, 198, 212, 0.56)';
+                ctx.lineWidth = 1.4;
+                ctx.beginPath();
+                ctx.moveTo(p.x - hw * 0.5 + ox, p.y - hh * 0.5 + oy);
+                ctx.lineTo(p.x + hw * 0.5 + ox, p.y + hh * 0.5 + oy);
+                ctx.stroke();
+              }
+            }
+          }
+
+          // Seamless cross-terrain transition edges (muddy park lawns, storm-drain grates & 3D raised limestone curbs)
           if (tile === 'stone' || tile === 'cobble') {
             const nTile = gy > 0 ? wb.getTile(gx, gy - 1) : 'void';
             const eTile = gx + 1 < wb.size ? wb.getTile(gx + 1, gy) : 'void';
@@ -4263,17 +4729,21 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
               ctx.lineWidth = width;
               ctx.beginPath();
               if (edge === 'n') {
-                ctx.moveTo(p.x - hw, p.y);
-                ctx.lineTo(p.x, p.y - hh);
-              } else if (edge === 'e') {
+                // gy - 1 (NE edge)
                 ctx.moveTo(p.x, p.y - hh);
                 ctx.lineTo(p.x + hw, p.y);
-              } else if (edge === 's') {
+              } else if (edge === 'e') {
+                // gx + 1 (SE edge)
                 ctx.moveTo(p.x + hw, p.y);
                 ctx.lineTo(p.x, p.y + hh);
-              } else {
+              } else if (edge === 's') {
+                // gy + 1 (SW edge)
                 ctx.moveTo(p.x, p.y + hh);
                 ctx.lineTo(p.x - hw, p.y);
+              } else {
+                // gx - 1 (NW edge)
+                ctx.moveTo(p.x - hw, p.y);
+                ctx.lineTo(p.x, p.y - hh);
               }
               ctx.stroke();
             };
@@ -4284,6 +4754,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
               [sTile, 's'],
               [wTile, 'w'],
             ];
+            let bordersCobble = false;
             for (const [nb, edge] of neighbors) {
               if (!nb || nb === tile || nb === 'void' || nb === 'water' || nb === 'wall') continue;
               if (nb === 'mud') {
@@ -4292,8 +4763,16 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
                 drawSeam(edge, 'rgba(12, 18, 26, 0.65)', 2.4);
                 drawSeam(edge, 'rgba(104, 128, 144, 0.2)', 0.9);
               } else if (tile === 'stone' && nb === 'cobble') {
-                drawSeam(edge, 'rgba(14, 20, 28, 0.28)', 1.6);
+                bordersCobble = true;
+                // Raised 3D limestone sidewalk curb lip + dark wet asphalt gutter shadow
+                drawSeam(edge, 'rgba(8, 12, 18, 0.66)', 3.6);
+                drawSeam(edge, 'rgba(218, 210, 190, 0.44)', 1.8);
               }
+            }
+            if (tile === 'stone' && bordersCobble) {
+              drawIsoDiamond(ctx, p.x, p.y);
+              ctx.fillStyle = 'rgba(218, 208, 184, 0.09)';
+              ctx.fill();
             }
           }
 
@@ -4443,7 +4922,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       // 3B. Ground puddles reflecting warm nocturnal gaslamps & shifting ripples (chunk-culled)
       {
         const pRange = queryChunkRange(2);
-        const seenPuddles = new Set<string>();
+        const seenPuddles = scratch.seenPuddles;
+        seenPuddles.clear();
         for (let cy = pRange.cy0; cy <= pRange.cy1; cy++) {
           for (let cx = pRange.cx0; cx <= pRange.cx1; cx++) {
             const bucket = spIdx.puddleChunks[cy * cpr + cx];
@@ -4678,7 +5158,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         !sim.hoverEntityId &&
         !sim.hoverBenchId &&
         !sim.hoverGateId &&
-        !sim.hoverSignpostId
+        !sim.hoverSignpostId &&
+        !sim.hoverTramId
       ) {
         const hx = Math.round(sim.hoverTile.x);
         const hy = Math.round(sim.hoverTile.y);
@@ -4744,13 +5225,24 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       }
 
       // 3E. Two-Pass Ground-Plane Cast Shadows + Y-Sort Upright Depth Occlusion Pass
-      const renderQueue: RenderItem[] = [];
-      const visibleProps: IsoProp[] = [];
-      const visibleGates: Array<{ gate: CorridorGate; isOpen: boolean }> = [];
-      const visibleEntities: Array<{ ent: ResolvedEntity; motion: NpcMotionState | null }> = [];
+      const renderQueue = scratch.renderQueue;
+      const visibleProps = scratch.visibleProps;
+      const visibleGates = scratch.visibleGates;
+      const visibleEntities = scratch.visibleEntities;
+      const visibleSignposts = scratch.visibleSignposts;
+      const visibleTrams = scratch.visibleTrams;
+      const visibleLights = scratch.visibleLights;
+      renderQueue.length = 0;
+      visibleProps.length = 0;
+      visibleGates.length = 0;
+      visibleEntities.length = 0;
+      visibleSignposts.length = 0;
+      visibleTrams.length = 0;
+      visibleLights.length = 0;
 
       const propRange = queryChunkRange(8);
-      const seenProps = new Set<string>();
+      const seenProps = scratch.seenProps;
+      seenProps.clear();
       for (let cy = propRange.cy0; cy <= propRange.cy1; cy++) {
         for (let cx = propRange.cx0; cx <= propRange.cx1; cx++) {
           const bucket = spIdx.propChunks[cy * cpr + cx];
@@ -4775,9 +5267,9 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       }
 
       // Chunk-culled directional city signposts
-      const visibleSignposts: CitySignpost[] = [];
       const spRange = queryChunkRange(4);
-      const seenSignposts = new Set<string>();
+      const seenSignposts = scratch.seenSignposts;
+      seenSignposts.clear();
       for (let cy = spRange.cy0; cy <= spRange.cy1; cy++) {
         for (let cx = spRange.cx0; cx <= spRange.cx1; cx++) {
           const bucket = spIdx.signpostChunks[cy * cpr + cx];
@@ -4797,17 +5289,39 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         }
       }
 
+      // Chunk-culled interactive brass tram stations
+      const tramRange = queryChunkRange(4);
+      const seenTrams = scratch.seenTrams;
+      seenTrams.clear();
+      for (let cy = tramRange.cy0; cy <= tramRange.cy1; cy++) {
+        for (let cx = tramRange.cx0; cx <= tramRange.cx1; cx++) {
+          const bucket = spIdx.tramChunks[cy * cpr + cx];
+          for (const ts of bucket) {
+            if (seenTrams.has(ts.id)) continue;
+            seenTrams.add(ts.id);
+            const tsIso = gridToIso(ts.gx + 0.5, ts.gy + 0.5);
+            const sx = (tsIso.x - camCenterX) * z + viewW * 0.5;
+            const sy = (tsIso.y - camCenterY) * z + viewH * 0.5;
+            if (sx < -160 || sx > viewW + 160 || sy < -180 || sy > viewH + 160) continue;
+            visibleTrams.push(ts);
+            renderQueue.push({
+              depth: ts.gx + ts.gy + 0.88,
+              draw: (c, t) => drawCityTramStation(c, ts, sim.hoverTramId === ts.id, t),
+            });
+          }
+        }
+      }
+
       // Chunk-culled visible lights shared by shadow projection & nocturnal light mask
-      const visibleLights: LightSource[] = [];
       const lightRange = queryChunkRange(10);
-      const seenLights = new Set<string>();
+      const seenLights = scratch.seenLights;
+      seenLights.clear();
       for (let cy = lightRange.cy0; cy <= lightRange.cy1; cy++) {
         for (let cx = lightRange.cx0; cx <= lightRange.cx1; cx++) {
           const bucket = spIdx.lightChunks[cy * cpr + cx];
           for (const light of bucket) {
-            const lk = `${light.gx},${light.gy},${light.color}`;
-            if (seenLights.has(lk)) continue;
-            seenLights.add(lk);
+            if (seenLights.has(light)) continue;
+            seenLights.add(light);
             visibleLights.push(light);
           }
         }
@@ -5444,6 +5958,23 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         }
       }
 
+      // Tram station world-space labels
+      for (const ts of visibleTrams) {
+        const tsDist = Math.hypot(sim.px - ts.gx, sim.py - ts.gy);
+        const isHovTs = sim.hoverTramId === ts.id;
+        if (showAllLabels || isHovTs || tsDist < 8.5) {
+          drawTag(
+            ts.gx,
+            ts.gy,
+            78,
+            ts.name,
+            '点击或按 E 乘坐电车快速移动',
+            '#dfb868',
+            isHovTs || tsDist < 4.5
+          );
+        }
+      }
+
       // Corridor gate labels (show locked seal notice or open cross-district passage signpost)
       for (const gate of wb.gates) {
         const gateDist = Math.hypot(sim.px - gate.center.x, sim.py - gate.center.y);
@@ -5601,6 +6132,18 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             mCtx.stroke();
           }
 
+          // Tram station square brass markers
+          for (const ts of wb.tramStations) {
+            const tx = ((ts.gx - sx) / windowTiles) * mw;
+            const ty = ((ts.gy - sy) / windowTiles) * mh;
+            if (tx < -2 || tx > mw + 2 || ty < -2 || ty > mh + 2) continue;
+            mCtx.fillStyle = '#dfb868';
+            mCtx.strokeStyle = '#141210';
+            mCtx.lineWidth = 1;
+            mCtx.fillRect(tx - 2.6, ty - 2.6, 5.2, 5.2);
+            mCtx.strokeRect(tx - 2.6, ty - 2.6, 5.2, 5.2);
+          }
+
           // Player marker
           const pxm = ((sim.px - sx) / windowTiles) * mw;
           const pym = ((sim.py - sy) / windowTiles) * mh;
@@ -5734,6 +6277,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       sim.hoverBenchId = null;
       sim.hoverGateId = null;
       sim.hoverSignpostId = null;
+      sim.hoverTramId = null;
       setHoveredTarget((prev) =>
         prev?.id === hit.entity.def.id && prev.attitude?.label === hit.entity.attitude?.label
           ? prev
@@ -5749,6 +6293,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       sim.hoverBenchId = hit.bench.id;
       sim.hoverGateId = null;
       sim.hoverSignpostId = null;
+      sim.hoverTramId = null;
       setHoveredTarget((prev) =>
         prev?.id === hit.bench.id
           ? prev
@@ -5764,6 +6309,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       sim.hoverBenchId = null;
       sim.hoverGateId = hit.gate.id;
       sim.hoverSignpostId = null;
+      sim.hoverTramId = null;
       setHoveredTarget((prev) =>
         prev?.id === hit.gate.id
           ? prev
@@ -5779,6 +6325,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       sim.hoverBenchId = null;
       sim.hoverGateId = null;
       sim.hoverSignpostId = hit.signpost.id;
+      sim.hoverTramId = null;
       setHoveredTarget((prev) =>
         prev?.id === hit.signpost.id
           ? prev
@@ -5789,11 +6336,28 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
               isSignpost: true,
             }
       );
+    } else if (hit?.type === 'tram') {
+      sim.hoverEntityId = null;
+      sim.hoverBenchId = null;
+      sim.hoverGateId = null;
+      sim.hoverSignpostId = null;
+      sim.hoverTramId = hit.station.id;
+      setHoveredTarget((prev) =>
+        prev?.id === hit.station.id
+          ? prev
+          : {
+              id: hit.station.id,
+              name: hit.station.name,
+              subtitle: `${hit.station.quarterLabel} · 点击查看电车时刻与路线`,
+              isTram: true,
+            }
+      );
     } else {
       sim.hoverEntityId = null;
       sim.hoverBenchId = null;
       sim.hoverGateId = null;
       sim.hoverSignpostId = null;
+      sim.hoverTramId = null;
       setHoveredTarget((prev) => (prev === null ? prev : null));
     }
   };
@@ -6088,6 +6652,91 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
               <span>按 E 或点击交互：{nearbyPrompt}</span>
             </div>
           )}
+        </div>
+      )}
+      {/* 1940s Tram Station Timetable & Fast-Travel Board */}
+      {!combatState && tramPanelStation && (
+        <div
+          className="fixed inset-0 z-40 bg-[#100e0b]/70 backdrop-blur-[1.5px] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${tramPanelStation.name} 时刻与路线板`}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setTramPanelStation(null);
+          }}
+        >
+          <div className="w-full max-w-md broadsheet-surface overflow-hidden animate-fade-slide text-[#191714]">
+            <div className="broadsheet-masthead px-4 py-3 text-[#f6eedb] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 shrink-0 bg-[#251f19] border border-[#c59b45]/50 flex items-center justify-center text-[#dfb868]">
+                  <TrainFront className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="font-display text-base font-bold truncate">
+                    {tramPanelStation.name}
+                  </h3>
+                  <p className="text-[11px] text-[#c4b89f] truncate">
+                    {tramPanelStation.quarterLabel} · 城际电车线
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTramPanelStation(null)}
+                className="px-2.5 py-1 text-xs font-semibold bg-[#231d17] border border-[#c59b45]/35 text-[#e6dac3] hover:bg-[#8c2e26] transition-colors inline-flex items-center gap-1 cursor-pointer shrink-0"
+              >
+                <span>关闭</span>
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3 notebook-ruled pl-8 max-h-[68vh] overflow-y-auto">
+              <p className="text-xs text-[#4b4337] leading-relaxed">
+                {tramPanelStation.description}
+              </p>
+              <div className="divide-y divide-dashed divide-[#9c8c72] border-y border-dashed border-[#9c8c72]">
+                {CITY_TRAM_STATIONS.map((dest) => {
+                  const isCurrent = dest.id === tramPanelStation.id;
+                  const travelMins = isCurrent
+                    ? 0
+                    : computeTramTravelMinutes(tramPanelStation, dest);
+                  return (
+                    <div
+                      key={dest.id}
+                      className="py-2.5 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[#191714] truncate">
+                          {dest.name}
+                        </div>
+                        <div className="text-[11px] font-mono-num text-[#635847] mt-0.5 truncate">
+                          {dest.quarterLabel}
+                          <span aria-hidden="true"> · </span>
+                          {isCurrent ? '当前停靠站' : `预计 ${travelMins} 分钟`}
+                        </div>
+                      </div>
+                      {isCurrent ? (
+                        <span className="text-[11px] font-semibold text-[#8c2e26] shrink-0 whitespace-nowrap">
+                          在此站台
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTramPanelStation(null);
+                            onTramTravel?.(dest, travelMins);
+                          }}
+                          className="px-3 py-1.5 text-[11px] font-bold vermilion-ribbon hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          前往
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

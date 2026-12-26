@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { WoodcutItemArt } from './WoodcutItemArt';
 import {
   Check,
   Compass,
@@ -272,6 +273,7 @@ export const BondPrivilegesModal: React.FC<BondPrivilegesModalProps> = ({
                 ) : (
                   <div className="space-y-2.5">
                     <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <WoodcutItemArt itemKey={effectiveModGearId} className="w-11 h-11" />
                       <span className="font-bold text-[#3f362a]">选择待改造装备：</span>
                       <select
                         value={effectiveModGearId}
