@@ -2428,4 +2428,111 @@ export function playCombatVictoryStinger(persuaded = false): void {
   playCelestaNote(ctx, ctx.destination, notes[3] + 12, now + 0.28, 1.4, 0.09 * gain);
 }
 
+/** Subtle brass caliper tick as the QTE needle crosses a graduation band */
+export function playQteTick(): void {
+  if (settings.muted || settings.uiClicks <= 0.001) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const gain = Math.min(1, settings.uiClicks);
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  osc.type = 'square';
+  osc.frequency.setValueAtTime(980, now);
+  osc.frequency.exponentialRampToValueAtTime(420, now + 0.024);
+  g.gain.setValueAtTime(0.018 * gain, now);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.028);
+  osc.connect(g);
+  g.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.032);
+}
+
+/** Result chime when the sliding-needle QTE stops */
+export function playQteHit(tier: 'perfect' | 'good' | 'miss'): void {
+  if (settings.muted || settings.uiClicks <= 0.001) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const gain = Math.min(1, settings.uiClicks);
+  const freqs =
+    tier === 'perfect' ? [523.25, 659.25, 783.99] : tier === 'good' ? [392, 466.16] : [185, 146.83];
+  freqs.forEach((f, idx) => {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = tier === 'miss' ? 'sawtooth' : 'triangle';
+    osc.frequency.setValueAtTime(f, now + idx * 0.05);
+    g.gain.setValueAtTime(0.001, now + idx * 0.05);
+    g.gain.exponentialRampToValueAtTime((tier === 'miss' ? 0.06 : 0.08) * gain, now + idx * 0.05 + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.05 + 0.28);
+    osc.connect(g);
+    g.connect(ctx.destination);
+    osc.start(now + idx * 0.05);
+    osc.stop(now + idx * 0.05 + 0.3);
+  });
+}
+
+/** Dramatic stamp/shatter sound when a power command-chain node collapses */
+export function playCommandBreak(): void {
+  if (settings.muted || settings.uiClicks <= 0.001) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const gain = Math.min(1, settings.uiClicks);
+  playTimpaniThump(ctx, ctx.destination, 33, now, 0.34 * gain, 0.42);
+  playCelestaNote(ctx, ctx.destination, 69, now + 0.06, 0.9, 0.1 * gain);
+  playCelestaNote(ctx, ctx.destination, 74, now + 0.13, 1.1, 0.08 * gain);
+}
+
+/** Rising muffled crowd ripple when social conflict escalates */
+export function playCrowdMurmur(): void {
+  if (settings.muted || settings.uiClicks <= 0.001) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const gain = Math.min(1, settings.uiClicks);
+  const bufSize = Math.floor(ctx.sampleRate * 0.4);
+  const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < bufSize; i++) {
+    data[i] = (Math.random() * 2 - 1) * (0.4 + 0.6 * Math.sin((i / bufSize) * Math.PI));
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.setValueAtTime(420, now);
+  filter.frequency.exponentialRampToValueAtTime(760, now + 0.24);
+  filter.Q.value = 1.6;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.001, now);
+  g.gain.exponentialRampToValueAtTime(0.075 * gain, now + 0.12);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.4);
+  src.connect(filter);
+  filter.connect(g);
+  g.connect(ctx.destination);
+  src.start(now);
+}
+
+/** Broken airy puff when an elite's piercing whistle is disabled by Power/Floor Chaos */
+export function playMutedWhistle(): void {
+  if (settings.muted || settings.uiClicks <= 0.001) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const gain = Math.min(1, settings.uiClicks);
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(640, now);
+  osc.frequency.exponentialRampToValueAtTime(210, now + 0.18);
+  g.gain.setValueAtTime(0.04 * gain, now);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
+  osc.connect(g);
+  g.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.22);
+}
+
+
 

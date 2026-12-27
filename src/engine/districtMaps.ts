@@ -77,6 +77,9 @@ export type PropKind =
   | 'hydrant'
   | 'brazier'
   | 'gravestone'
+  | 'hanging_sign'
+  | 'poster_kiosk'
+  | 'street_clock'
   | 'puddle';
 
 export interface IsoProp {
@@ -110,11 +113,15 @@ export interface IsoProp {
     | 'harbor_crane'
     | 'cemetery_gate'
     | 'canal_bridge'
-    | 'sentry_booth';
+    | 'sentry_booth'
+    | 'apothecary_shop'
+    | 'bakery_cafe'
+    | 'bookshop_facade'
+    | 'tobacco_corner';
   /** Optional tree silhouette variant */
   treeVariant?: 'birch' | 'chestnut';
   /** Optional gaslamp fixture variant */
-  lampVariant?: 'single' | 'double';
+  lampVariant?: 'single' | 'double' | 'triple';
   /** Label shown if interactive (e.g. bench) */
   label?: string;
 }
@@ -668,12 +675,11 @@ export const DISTRICT_BLUEPRINTS: Record<MapId, DistrictGridBlueprint> = {
 
 // =====================================================================
 // 5. UNIFIED 500x500 SEAMLESS FOGBELL METROPOLIS BLUEPRINT
-//    Core 4 historic story districts sit inside the walled Old Town center:
-//      yard   (214, 214)  |  harbor (262, 214)
-//      -------------------+-------------------
-//      cellar (214, 256)  |  park   (262, 256)
-//    Surrounded by 10 urban quarters, arterial avenues, canal bridges,
-//    deepwater harbor piers, breakwaters, curtain walls & outskirts.
+//    Core 4 historic story districts sit in genuinely separated quarters:
+//      yard   (202, 126)  — NW Old Town (beside Cathedral Plaza)
+//      cellar ( 64, 274)  — SW Industrial Printshop (near West Gate & Rail Yard)
+//      park   (268, 268)  — Central-SE Park (north of Silent Cemetery)
+//      harbor (374, 256)  — Far-East Deepwater Seafront Pier
 // =====================================================================
 
 export const UNIFIED_GRID_SIZE = CITY_GRID_SIZE;
@@ -687,7 +693,8 @@ export function localToWorldGrid(mapId: MapId, pt: GridPoint): GridPoint {
 
 /** Exact interior bounds for the vaulted underground printshop cellar */
 export function isInsideCellarInterior(gx: number, gy: number): boolean {
-  return gx >= 217 && gx <= 234 && gy >= 260 && gy <= 275;
+  const o = DISTRICT_ORIGINS.cellar;
+  return gx >= o.x + 3 && gx <= o.x + 20 && gy >= o.y + 4 && gy <= o.y + 19;
 }
 
 /**
@@ -696,22 +703,32 @@ export function isInsideCellarInterior(gx: number, gy: number): boolean {
  * else in the 500x500 metropolis so outer-city roaming never falsely triggers plot events.
  */
 export function resolveCoreDistrictAt(gx: number, gy: number): MapId | null {
-  if (gx >= 214 && gx <= 237 && gy >= 214 && gy <= 237) return 'yard';
+  const y = DISTRICT_ORIGINS.yard;
+  if (gx >= y.x && gx <= y.x + 23 && gy >= y.y && gy <= y.y + 23) return 'yard';
   if (isInsideCellarInterior(gx, gy)) return 'cellar';
-  if (gx >= 262 && gx <= 285 && gy >= 256 && gy <= 279) return 'park';
+  const p = DISTRICT_ORIGINS.park;
+  if (gx >= p.x && gx <= p.x + 23 && gy >= p.y && gy <= p.y + 23) return 'park';
   // Trigger harbor core zone on the boarding deck / pier interior behind the boarding gate
-  if (gx >= 275 && gx <= 285 && gy >= 219 && gy <= 234) return 'harbor';
+  const h = DISTRICT_ORIGINS.harbor;
+  if (gx >= h.x + 13 && gx <= h.x + 23 && gy >= h.y + 5 && gy <= h.y + 20) return 'harbor';
   return null;
 }
 
 export function worldGridToDistrict(gx: number, gy: number): MapId {
   const exact = resolveCoreDistrictAt(gx, gy);
   if (exact) return exact;
-  // Smooth quadrant fallback only for callers requiring a non-null MapId
-  if (gx < 250) {
-    return gy < 250 ? 'yard' : 'cellar';
+  // Nearest-district fallback for callers requiring a non-null MapId
+  let best: MapId = 'yard';
+  let bestDist = Infinity;
+  for (const id of ['yard', 'cellar', 'park', 'harbor'] as MapId[]) {
+    const o = DISTRICT_ORIGINS[id];
+    const d = Math.hypot(gx - (o.x + 11.5), gy - (o.y + 11.5));
+    if (d < bestDist) {
+      bestDist = d;
+      best = id;
+    }
   }
-  return gy >= 250 ? 'park' : 'harbor';
+  return best;
 }
 
 export interface CorridorGate {
@@ -771,8 +788,7 @@ function buildUnifiedWorldBlueprint(): UnifiedWorldBlueprint {
   // 1. Procedurally lay down the entire 500x500 outer Fogbell Metropolis
   generateOuterMetropolis(tileCodes, props, lights, signposts);
 
-  // 2. Stamp the 4 core 24x24 story districts directly into the open Old Town fabric
-  //    (no outer fortress retaining walls!)
+  // 2. Stamp the 4 core 24x24 story districts into their own distinct city quarters
   (Object.keys(DISTRICT_BLUEPRINTS) as MapId[]).forEach((mapId) => {
     const bp = DISTRICT_BLUEPRINTS[mapId];
     const origin = DISTRICT_ORIGINS[mapId];
@@ -812,99 +828,79 @@ function buildUnifiedWorldBlueprint(): UnifiedWorldBlueprint {
     });
   });
 
-  // 3. Dissolve every district's rigid outer box edges so all 4 flow seamlessly into 500x500 streets
+  const yO = DISTRICT_ORIGINS.yard;
+  const cO = DISTRICT_ORIGINS.cellar;
+  const pO = DISTRICT_ORIGINS.park;
+  const hO = DISTRICT_ORIGINS.harbor;
 
-  // (A) YARD (214..237, 214..237): Open west, south, east edges + flanking north alleys
-  setTileRect(tileCodes, 212, 214, 217, 237, 'cobble'); // wide west approach
-  setTileRect(tileCodes, 214, 214, 216, 217, 'cobble'); // NW corner alley to north loop
-  setTileRect(tileCodes, 235, 214, 238, 217, 'cobble'); // NE corner alley to north loop
-  setTileRect(tileCodes, 235, 218, 239, 238, 'cobble'); // east sidewalk merging to Clocktower Ave
-  setTileRect(tileCodes, 219, 235, 238, 239, 'cobble'); // south edge opening onto E-W street
-  // Keep north building facades grounded visually while removing dead outer corner strips
-  setTileRect(tileCodes, 206, 223, 218, 227, 'cobble');
-  setTileRect(tileCodes, 199, 223, 213, 227, 'cobble');
+  // 3. Dissolve every district's rigid outer box edges so all 4 blend seamlessly into their own quarter
 
-  // (B) CELLAR (214..237, 256..279): Open public sidewalks wrap around a distinct stone-walled printshop
-  setTileRect(tileCodes, 212, 254, 239, 259, 'cobble'); // open north street
-  setTileRect(tileCodes, 212, 276, 239, 281, 'cobble'); // open south street
-  setTileRect(tileCodes, 212, 254, 216, 281, 'cobble'); // open west sidewalk
-  setTileRect(tileCodes, 235, 254, 239, 281, 'cobble'); // open east sidewalk
-  // Thin 1-tile stone building walls framing the vaulted cellar interior (217..234, 260..275)
-  setTileRect(tileCodes, 217, 260, 234, 260, 'wall');
-  setTileRect(tileCodes, 217, 275, 234, 275, 'wall');
-  setTileRect(tileCodes, 217, 260, 217, 275, 'wall');
-  setTileRect(tileCodes, 234, 260, 234, 275, 'wall');
-  // Localized Building Doorway 1: North Iron Doorway (x=222..224, y=258..261)
-  setTileRect(tileCodes, 222, 258, 224, 261, 'stone');
-  setTileRect(tileCodes, 222, 259, 224, 260, 'cobble');
-  // Localized Building Doorway 2: East Alley Iron Grate (x=233..236, y=267..269)
-  setTileRect(tileCodes, 233, 267, 236, 269, 'cobble');
-  setTileRect(tileCodes, 234, 267, 235, 269, 'grate');
+  // (A) YARD (NW Old Town next to Cathedral Plaza & Clocktower North Ave)
+  setTileRect(tileCodes, yO.x - 2, yO.y, yO.x + 3, yO.y + 23, 'cobble'); // wide west approach to Cathedral
+  setTileRect(tileCodes, yO.x, yO.y, yO.x + 2, yO.y + 3, 'cobble'); // NW corner alley
+  setTileRect(tileCodes, yO.x + 21, yO.y, yO.x + 24, yO.y + 3, 'cobble'); // NE corner alley
+  setTileRect(tileCodes, yO.x + 21, yO.y + 4, yO.x + 25, yO.y + 24, 'cobble'); // east sidewalk toward Clocktower Ave
+  setTileRect(tileCodes, yO.x + 5, yO.y + 21, yO.x + 24, yO.y + 25, 'cobble'); // south edge opening onto cross lane
+  setTileRect(tileCodes, yO.x - 8, yO.y + 9, yO.x + 4, yO.y + 13, 'cobble'); // direct street to Cathedral Plaza
 
-  // (C) PARK (262..285, 256..279): Remove all outer walls so lawns & promenades spill into city avenues
-  setTileRect(tileCodes, 260, 254, 287, 259, 'mud');
-  setTileRect(tileCodes, 270, 254, 277, 259, 'cobble'); // north promenade meeting E-W avenue
-  setTileRect(tileCodes, 260, 276, 287, 282, 'mud');
-  setTileRect(tileCodes, 270, 276, 277, 288, 'cobble'); // south promenade spilling toward Cemetery
-  setTileRect(tileCodes, 260, 254, 264, 282, 'mud');
-  setTileRect(tileCodes, 260, 266, 264, 270, 'cobble'); // west promenade meeting Clocktower Ave
-  setTileRect(tileCodes, 283, 254, 288, 282, 'stone');
-  setTileRect(tileCodes, 283, 265, 293, 271, 'cobble'); // east walkway meeting Old Town Loop & Quay
+  // (B) CELLAR (SW Industrial Printshop near West Gate & Rail Yard)
+  setTileRect(tileCodes, cO.x - 2, cO.y - 2, cO.x + 25, cO.y + 3, 'cobble'); // open north street
+  setTileRect(tileCodes, cO.x - 2, cO.y + 20, cO.x + 25, cO.y + 25, 'cobble'); // open south street
+  setTileRect(tileCodes, cO.x - 2, cO.y - 2, cO.x + 2, cO.y + 25, 'cobble'); // open west sidewalk
+  setTileRect(tileCodes, cO.x + 21, cO.y - 2, cO.x + 25, cO.y + 25, 'cobble'); // open east sidewalk
+  // Thin 1-tile stone building walls framing the vaulted printshop interior
+  setTileRect(tileCodes, cO.x + 3, cO.y + 4, cO.x + 20, cO.y + 4, 'wall');
+  setTileRect(tileCodes, cO.x + 3, cO.y + 19, cO.x + 20, cO.y + 19, 'wall');
+  setTileRect(tileCodes, cO.x + 3, cO.y + 4, cO.x + 3, cO.y + 19, 'wall');
+  setTileRect(tileCodes, cO.x + 20, cO.y + 4, cO.x + 20, cO.y + 19, 'wall');
+  // Localized Building Doorway 1: North Iron Front Door
+  setTileRect(tileCodes, cO.x + 8, cO.y + 2, cO.x + 10, cO.y + 5, 'stone');
+  setTileRect(tileCodes, cO.x + 8, cO.y + 3, cO.x + 10, cO.y + 4, 'cobble');
+  // Localized Building Doorway 2: East Alley Iron Grate
+  setTileRect(tileCodes, cO.x + 19, cO.y + 11, cO.x + 22, cO.y + 13, 'cobble');
+  setTileRect(tileCodes, cO.x + 20, cO.y + 11, cO.x + 21, cO.y + 13, 'grate');
 
-  // (D) HARBOR (262..285, 214..237): Open public seawall + widened canal merging into East Harbor Bay!
-  setTileRect(tileCodes, 260, 214, 264, 238, 'cobble'); // west seawall open onto Clocktower Ave
-  setTileRect(tileCodes, 260, 235, 285, 239, 'cobble'); // south quay open onto E-W avenue
-  setTileRect(tileCodes, 264, 214, 274, 216, 'stone');  // north stone quay rim
-  // Widened Fogbell Harbor Canal tying smuggler basin directly to Fogbell River & East Harbor Bay
-  setTileRect(tileCodes, 283, 217, 355, 234, 'water');
-  // North & south stone quay promenades flanking the canal all the way to the East Quay
-  setTileRect(tileCodes, 282, 213, 354, 216, 'stone');
-  setTileRect(tileCodes, 282, 235, 354, 238, 'stone');
-  setTileRect(tileCodes, 284, 236, 352, 237, 'cobble');
-  // Keep wooden gangplank & boarding deck crystal clear
-  setTileRect(tileCodes, 274, 224, 276, 226, 'wood');
+  // (C) PARK (Central-SE civic lawns spilling seamlessly into Clocktower Ave, Harbor Ave & Cemetery)
+  setTileRect(tileCodes, pO.x - 2, pO.y - 2, pO.x + 25, pO.y + 3, 'mud');
+  setTileRect(tileCodes, pO.x + 8, pO.y - 2, pO.x + 15, pO.y + 3, 'cobble'); // north promenade
+  setTileRect(tileCodes, pO.x - 2, pO.y + 20, pO.x + 25, pO.y + 26, 'mud');
+  setTileRect(tileCodes, pO.x + 8, pO.y + 20, pO.x + 15, pO.y + 32, 'cobble'); // south promenade to Cemetery
+  setTileRect(tileCodes, pO.x - 2, pO.y - 2, pO.x + 2, pO.y + 26, 'mud');
+  setTileRect(tileCodes, pO.x - 2, pO.y + 10, pO.x + 2, pO.y + 14, 'cobble'); // west promenade to Clocktower Ave
+  setTileRect(tileCodes, pO.x + 21, pO.y - 2, pO.x + 26, pO.y + 26, 'stone');
+  setTileRect(tileCodes, pO.x + 21, pO.y + 9, pO.x + 31, pO.y + 15, 'cobble'); // east walkway toward Quay
 
-  // Two charming wood-and-iron canal footbridges keeping N-S pedestrian loops unbroken!
-  for (const bx0 of [293, 336]) {
-    setTileRect(tileCodes, bx0, 216, bx0 + 7, 235, 'wood');
-    setTileRect(tileCodes, bx0, 216, bx0 + 7, 216, 'stone');
-    setTileRect(tileCodes, bx0, 235, bx0 + 7, 235, 'stone');
-    props.push({ id: `hbr_lamp_n_${bx0}`, kind: 'gaslamp', gx: bx0, gy: 215, h: 64, lampVariant: 'double' });
-    props.push({ id: `hbr_lamp_s_${bx0}`, kind: 'gaslamp', gx: bx0 + 7, gy: 236, h: 64, lampVariant: 'double' });
-    props.push({ id: `hbr_fn_w_${bx0}`, kind: 'iron_fence', gx: bx0, gy: 220, w: 1, d: 4, h: 32 });
-    props.push({ id: `hbr_fn_e_${bx0}`, kind: 'iron_fence', gx: bx0 + 7, gy: 228, w: 1, d: 4, h: 32 });
-    lights.push({ id: `hbr_l_n_${bx0}`, gx: bx0 + 0.4, gy: 215.4, radius: 175, color: '#e6b25b', intensity: 0.85, flicker: true });
-    lights.push({ id: `hbr_l_s_${bx0}`, gx: bx0 + 7.4, gy: 236.4, radius: 175, color: '#5fa091', intensity: 0.82, flicker: true });
-  }
-  // Canal embankment bollards & mooring lamps
-  for (let cx = 308; cx <= 328; cx += 10) {
-    props.push({ id: `cnl_bol_${cx}`, kind: 'bollard', gx: cx, gy: 235, h: 30 });
-    props.push({ id: `cnl_bol_n_${cx}`, kind: 'bollard', gx: cx, gy: 216, h: 30 });
-  }
+  // (D) HARBOR (Far-East true deepwater seafront pier between Pier 242 & Pier 290!)
+  // Clear the blueprint's west strip wall so the customs quay flows directly onto the Harbor Quay Promenade
+  setTileRect(tileCodes, hO.x - 2, hO.y, hO.x + 2, hO.y + 23, 'cobble');
+  setTileRect(tileCodes, hO.x - 2, hO.y + 21, hO.x + 8, hO.y + 24, 'stone'); // south quay rim
+  setTileRect(tileCodes, hO.x - 2, hO.y - 1, hO.x + 8, hO.y + 3, 'stone'); // north quay rim
+  // Keep wooden gangplank & pier approach crisp & unmistakably open
+  setTileRect(tileCodes, hO.x + 11, hO.y + 11, hO.x + 14, hO.y + 13, 'wood');
 
   // Localized entrance lantern pairs framing the 3 real building/facility locks
   const entranceProps: IsoProp[] = [
-    { id: 'ent_lamp_yw_1', kind: 'gaslamp', gx: 213, gy: 223, h: 66, lampVariant: 'double' },
-    { id: 'ent_lamp_cel_n1', kind: 'gaslamp', gx: 221, gy: 259, h: 64, lampVariant: 'single' },
-    { id: 'ent_lamp_cel_n2', kind: 'gaslamp', gx: 225, gy: 259, h: 64, lampVariant: 'single' },
-    { id: 'ent_barrel_cel_n', kind: 'barrel_cluster', gx: 219, gy: 258, h: 24 },
-    { id: 'ent_lamp_cel_e1', kind: 'gaslamp', gx: 236, gy: 266, h: 64, lampVariant: 'single' },
-    { id: 'ent_lamp_cel_e2', kind: 'gaslamp', gx: 236, gy: 270, h: 66, lampVariant: 'double' },
-    { id: 'ent_lamp_harb_g1', kind: 'gaslamp', gx: 273, gy: 223, h: 64, lampVariant: 'single' },
-    { id: 'ent_lamp_harb_g2', kind: 'gaslamp', gx: 273, gy: 227, h: 66, lampVariant: 'double' },
-    { id: 'ent_bol_harb_g', kind: 'bollard', gx: 273, gy: 228, h: 32 },
-    { id: 'ent_pud_harb_g', kind: 'puddle', gx: 272, gy: 225 },
+    { id: 'ent_lamp_yw_1', kind: 'gaslamp', gx: yO.x - 1, gy: yO.y + 9, h: 66, lampVariant: 'double' },
+    { id: 'ent_lamp_cel_n1', kind: 'gaslamp', gx: cO.x + 7, gy: cO.y + 3, h: 64, lampVariant: 'single' },
+    { id: 'ent_lamp_cel_n2', kind: 'gaslamp', gx: cO.x + 11, gy: cO.y + 3, h: 64, lampVariant: 'single' },
+    { id: 'ent_barrel_cel_n', kind: 'barrel_cluster', gx: cO.x + 5, gy: cO.y + 2, h: 24 },
+    { id: 'ent_lamp_cel_e1', kind: 'gaslamp', gx: cO.x + 22, gy: cO.y + 10, h: 64, lampVariant: 'single' },
+    { id: 'ent_lamp_cel_e2', kind: 'gaslamp', gx: cO.x + 22, gy: cO.y + 14, h: 66, lampVariant: 'double' },
+    { id: 'ent_lamp_harb_g1', kind: 'gaslamp', gx: hO.x + 11, gy: hO.y + 10, h: 64, lampVariant: 'single' },
+    { id: 'ent_lamp_harb_g2', kind: 'gaslamp', gx: hO.x + 11, gy: hO.y + 14, h: 66, lampVariant: 'double' },
+    { id: 'ent_bol_harb_g', kind: 'bollard', gx: hO.x + 11, gy: hO.y + 15, h: 32 },
+    { id: 'ent_pud_harb_g', kind: 'puddle', gx: hO.x + 10, gy: hO.y + 12 },
   ];
   props.push(...entranceProps);
 
   lights.push(
-    { id: 'ent_l_yw_1', gx: 213.5, gy: 223.5, radius: 185, color: '#e6b25b', intensity: 0.92, flicker: true },
-    { id: 'ent_l_cel_n1', gx: 221.5, gy: 259.5, radius: 165, color: '#e6a84c', intensity: 0.88, flicker: true },
-    { id: 'ent_l_cel_n2', gx: 225.5, gy: 259.5, radius: 165, color: '#dfa148', intensity: 0.84, flicker: true },
-    { id: 'ent_l_cel_e1', gx: 236.5, gy: 266.5, radius: 165, color: '#e3a54c', intensity: 0.86, flicker: true },
-    { id: 'ent_l_cel_e2', gx: 236.5, gy: 270.5, radius: 165, color: '#d89b45', intensity: 0.82, flicker: true },
-    { id: 'ent_l_harb_g1', gx: 273.5, gy: 223.5, radius: 170, color: '#589c8a', intensity: 0.88, flicker: true },
-    { id: 'ent_l_harb_g2', gx: 273.5, gy: 227.5, radius: 170, color: '#e6a84c', intensity: 0.86, flicker: true }
+    { id: 'ent_l_yw_1', gx: yO.x - 0.5, gy: yO.y + 9.5, radius: 185, color: '#e6b25b', intensity: 0.92, flicker: true },
+    { id: 'ent_l_cel_n1', gx: cO.x + 7.5, gy: cO.y + 3.5, radius: 165, color: '#e6a84c', intensity: 0.88, flicker: true },
+    { id: 'ent_l_cel_n2', gx: cO.x + 11.5, gy: cO.y + 3.5, radius: 165, color: '#dfa148', intensity: 0.84, flicker: true },
+    { id: 'ent_l_cel_e1', gx: cO.x + 22.5, gy: cO.y + 10.5, radius: 165, color: '#e3a54c', intensity: 0.86, flicker: true },
+    { id: 'ent_l_cel_e2', gx: cO.x + 22.5, gy: cO.y + 14.5, radius: 165, color: '#d89b45', intensity: 0.82, flicker: true },
+    { id: 'ent_l_harb_g1', gx: hO.x + 11.5, gy: hO.y + 10.5, radius: 170, color: '#589c8a', intensity: 0.88, flicker: true },
+    { id: 'ent_l_harb_g2', gx: hO.x + 11.5, gy: hO.y + 14.5, radius: 170, color: '#e6a84c', intensity: 0.86, flicker: true }
   );
 
   // 4. Derive compact 500x500 base walkability byte buffer (250KB)
@@ -974,13 +970,11 @@ function buildUnifiedWorldBlueprint(): UnifiedWorldBlueprint {
     markWalkableRect(ts.dropOff.x, ts.dropOff.y, ts.dropOff.x, ts.dropOff.y);
   }
 
-  // Guarantee open street thresholds, cellar doorways, harbor gangplank & canal footbridges are walkable
-  markWalkableRect(204, 224, 218, 226);
-  markWalkableRect(222, 256, 224, 262); // Cellar north entrance doorway
-  markWalkableRect(232, 267, 238, 269); // Cellar east side doorway
-  markWalkableRect(272, 224, 277, 226); // Harbor freighter boarding gangplank
-  markWalkableRect(294, 216, 299, 235); // Old Town east canal bridge
-  markWalkableRect(337, 216, 342, 235); // Harbor Quay canal bridge
+  // Guarantee open street thresholds, cellar doorways & harbor boarding gangplank are walkable
+  markWalkableRect(yO.x - 6, yO.y + 10, yO.x + 4, yO.y + 12); // Yard west approach
+  markWalkableRect(cO.x + 8, cO.y, cO.x + 10, cO.y + 6); // Cellar north entrance doorway
+  markWalkableRect(cO.x + 18, cO.y + 11, cO.x + 24, cO.y + 13); // Cellar east side doorway
+  markWalkableRect(hO.x - 2, hO.y + 11, hO.x + 15, hO.y + 13); // Harbor quay to boarding gangplank
   // Guarantee outer gate passages stay clear
   markWalkableRect(245, 30, 254, 38);
   markWalkableRect(245, 462, 254, 469);
@@ -994,14 +988,14 @@ function buildUnifiedWorldBlueprint(): UnifiedWorldBlueprint {
       fromMap: 'yard',
       toMap: 'cellar',
       orientation: 'horizontal',
-      center: { x: 223, y: 260 },
+      center: { x: cO.x + 9, y: cO.y + 4 },
       barrierTiles: [
-        { x: 222, y: 260 },
-        { x: 223, y: 260 },
-        { x: 224, y: 260 },
+        { x: cO.x + 8, y: cO.y + 4 },
+        { x: cO.x + 9, y: cO.y + 4 },
+        { x: cO.x + 10, y: cO.y + 4 },
       ],
-      lockedHint: '门锁紧闭：请先检查旧院路沿的「损毁的脚踏车」触发第一份真相。',
-      openSubtitle: '外街 ⇄ 无名者地库室内（已开启）',
+      lockedHint: '门锁紧闭：请先检查旧院北巷路沿的「损毁的脚踏车」触发第一份真相。',
+      openSubtitle: '西城工坊街 ⇄ 无名者地库室内（已开启）',
       isUnlocked: (unlockedMaps, unlockedTruths) =>
         unlockedMaps.has('cellar') || unlockedTruths.has('TRUTH_0'),
     },
@@ -1011,14 +1005,14 @@ function buildUnifiedWorldBlueprint(): UnifiedWorldBlueprint {
       fromMap: 'cellar',
       toMap: 'park',
       orientation: 'vertical',
-      center: { x: 235, y: 268 },
+      center: { x: cO.x + 21, y: cO.y + 12 },
       barrierTiles: [
-        { x: 235, y: 267 },
-        { x: 235, y: 268 },
-        { x: 235, y: 269 },
+        { x: cO.x + 21, y: cO.y + 11 },
+        { x: cO.x + 21, y: cO.y + 12 },
+        { x: cO.x + 21, y: cO.y + 13 },
       ],
       lockedHint: '铁栅反锁：请先在地库与成员交谈或查看黑白电视机，触发「案卷 02」。',
-      openSubtitle: '无名者地库 ⇄ 钟楼大道与公园（已开启）',
+      openSubtitle: '无名者地库 ⇄ 西环内环道（已开启）',
       isUnlocked: (unlockedMaps, unlockedTruths) =>
         unlockedMaps.has('park') || unlockedTruths.has('TRUTH_1'),
     },
@@ -1028,14 +1022,14 @@ function buildUnifiedWorldBlueprint(): UnifiedWorldBlueprint {
       fromMap: 'park',
       toMap: 'harbor',
       orientation: 'vertical',
-      center: { x: 274, y: 225 },
+      center: { x: hO.x + 12, y: hO.y + 12 },
       barrierTiles: [
-        { x: 274, y: 224 },
-        { x: 274, y: 225 },
-        { x: 274, y: 226 },
+        { x: hO.x + 12, y: hO.y + 11 },
+        { x: hO.x + 12, y: hO.y + 12 },
+        { x: hO.x + 12, y: hO.y + 13 },
       ],
       lockedHint: '栈桥封锁：请先破解钟楼公园东侧的「下水道检修闸」以放行登船通道。',
-      openSubtitle: '公共石堤 ⇄ 走私货船甲板（已开启）',
+      openSubtitle: '深水港石堤 ⇄ 走私货船甲板（已开启）',
       isUnlocked: (unlockedMaps) => unlockedMaps.has('harbor'),
     },
   ];

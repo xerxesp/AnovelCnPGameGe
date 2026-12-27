@@ -84,25 +84,25 @@ export interface CityTramStation {
 export const CITY_TRAM_STATIONS: CityTramStation[] = [
   {
     id: 'tram_old_town',
-    name: '旧城中心电车站',
-    shortName: '旧城中心站',
+    name: '中央钟楼十字站',
+    shortName: '中央十字站',
     line: 'ring',
-    quarterLabel: '老城环道 · 西拱门外',
-    description: '紧邻旧院北巷与老城内环道的枢纽站台，四通八达。',
-    gx: 202,
-    gy: 245,
-    dropOff: { x: 204, y: 247 },
+    quarterLabel: '钟楼大道 × 港湾大街枢纽',
+    description: '雾钟市正中央的换乘总站，向东南步行即达钟楼公园，北上直通大教堂与旧院北巷。',
+    gx: 242,
+    gy: 242,
+    dropOff: { x: 244, y: 246 },
   },
   {
     id: 'tram_cathedral',
-    name: '大教堂北站',
+    name: '旧院北巷·大教堂站',
     shortName: '大教堂站',
     line: 'north_south',
-    quarterLabel: '钟楼北大道 · 学区',
-    description: '双塔雾钟大教堂广场东侧的石柱站亭，直通北城门。',
-    gx: 245,
-    gy: 122,
-    dropOff: { x: 247, y: 124 },
+    quarterLabel: '北内环道 · 大教堂学区',
+    description: '双塔雾钟大教堂广场东侧的石柱站亭，南下短巷直抵旧院北巷与起步院落。',
+    gx: 204,
+    gy: 106,
+    dropOff: { x: 213, y: 112 },
   },
   {
     id: 'tram_civic',
@@ -127,6 +127,17 @@ export const CITY_TRAM_STATIONS: CityTramStation[] = [
     dropOff: { x: 152, y: 247 },
   },
   {
+    id: 'tram_cellar',
+    name: '西环印书坊站',
+    shortName: '印书坊站',
+    line: 'east_west',
+    quarterLabel: '港湾西大街 · 西城工坊',
+    description: '西城门内侧的铸铁站亭，南下短街直抵旧印书坊与无名者地库正门。',
+    gx: 74,
+    gy: 243,
+    dropOff: { x: 73, y: 247 },
+  },
+  {
     id: 'tram_railyard',
     name: '铁路货运站',
     shortName: '铁路货运站',
@@ -143,7 +154,7 @@ export const CITY_TRAM_STATIONS: CityTramStation[] = [
     shortName: '静默墓园站',
     line: 'north_south',
     quarterLabel: '钟楼南大道 · 墓园口',
-    description: '柏树石碑大道与铁栅纪念园的交汇站台，邻近南城门。',
+    description: '柏树石碑大道与铁栅纪念园的交汇站台，北上可达钟楼公园，南通南城门。',
     gx: 245,
     gy: 374,
     dropOff: { x: 247, y: 374 },
@@ -154,9 +165,9 @@ export const CITY_TRAM_STATIONS: CityTramStation[] = [
     shortName: '深水港站',
     line: 'east_west',
     quarterLabel: '港湾东大街 · 滨海栈道',
-    description: '东岸木栈桥与海关大道尽头的终点站，可步行前往灯塔海角。',
-    gx: 374,
-    gy: 245,
+    description: '东岸木栈桥与海关大道尽头的终点站，南步数格即抵雾海码头与走私货轮泊位。',
+    gx: 372,
+    gy: 243,
     dropOff: { x: 372, y: 247 },
   },
 ];
@@ -185,14 +196,18 @@ export interface CitySpatialIndex {
 }
 
 /**
- * Core 4 historic story districts sit harmoniously inside the walled Old Town center
- * so main-story walking stays brisk while surrounded by a massive 500x500 metropolis.
+ * Core 4 historic story districts are distributed across distinct, geographically
+ * sensible quarters of the 500x500 Fogbell Metropolis:
+ *   yard   (202, 126)  — NW Old Town residential alley next to Cathedral Plaza
+ *   cellar ( 64, 274)  — SW Industrial printshop near West Gate & Rail Yard
+ *   park   (268, 268)  — Central-SE civic park north of Silent Cemetery
+ *   harbor (374, 256)  — Far-East deepwater seafront pier between Pier 242 & Pier 290
  */
 export const CITY_CORE_ORIGINS: Record<MapId, GridPoint> = {
-  yard: { x: 214, y: 214 }, // 214..237, 214..237
-  cellar: { x: 214, y: 256 }, // 214..237, 256..279
-  park: { x: 262, y: 256 }, // 262..285, 256..279
-  harbor: { x: 262, y: 214 }, // 262..285, 214..237
+  yard: { x: 202, y: 126 },   // 202..225, 126..149
+  cellar: { x: 64, y: 274 },  //  64.. 87, 274..297
+  park: { x: 268, y: 268 },   // 268..291, 268..291
+  harbor: { x: 374, y: 256 }, // 374..397, 256..279
 };
 
 export const CITY_QUARTERS: CityQuarterDef[] = [
@@ -200,52 +215,52 @@ export const CITY_QUARTERS: CityQuarterDef[] = [
     id: 'core_yard',
     name: '旧院与雾钟街角',
     shortName: '旧院北巷',
-    subtitle: '主角起步院落与暗巷情报摊，西拱门直通全城大道。',
+    subtitle: '毗邻大教堂广场与钟楼北大道的起步院落与暗巷情报摊。',
     coreMapId: 'yard',
-    x0: 214,
-    y0: 214,
-    x1: 237,
-    y1: 237,
-    center: { x: 225, y: 225 },
+    x0: 202,
+    y0: 126,
+    x1: 225,
+    y1: 149,
+    center: { x: 213, y: 137 },
     accent: '#c59b45',
   },
   {
     id: 'core_cellar',
     name: '无名者地库',
     shortName: '无名者地库',
-    subtitle: '藏于石阶铁门之下的旧印书坊集会密室。',
+    subtitle: '藏于西城工坊区旧印书坊铁门之下的秘密集会密室。',
     coreMapId: 'cellar',
-    x0: 214,
-    y0: 256,
-    x1: 237,
-    y1: 279,
-    center: { x: 225, y: 267 },
+    x0: 64,
+    y0: 274,
+    x1: 87,
+    y1: 297,
+    center: { x: 75, y: 285 },
     accent: '#b85a4f',
   },
   {
     id: 'core_park',
     name: '钟楼公园与下水道口',
     shortName: '钟楼公园',
-    subtitle: '中央雾钟广场南侧的古树林荫公园与暗渠检修闸。',
+    subtitle: '中央十字大道东南侧、静默墓园北端的古树公园与暗渠闸口。',
     coreMapId: 'park',
-    x0: 262,
-    y0: 256,
-    x1: 285,
-    y1: 279,
-    center: { x: 273, y: 267 },
+    x0: 268,
+    y0: 268,
+    x1: 291,
+    y1: 291,
+    center: { x: 279, y: 279 },
     accent: '#5ca385',
   },
   {
     id: 'core_harbor',
     name: '雾海码头与走私货船',
     shortName: '雾海码头',
-    subtitle: '东侧核心港池与停泊的黑色走私货轮。',
+    subtitle: '东岸深水港主栈桥旁直面外海的泊位与黑色走私货轮。',
     coreMapId: 'harbor',
-    x0: 262,
-    y0: 214,
-    x1: 285,
-    y1: 237,
-    center: { x: 273, y: 225 },
+    x0: 374,
+    y0: 256,
+    x1: 397,
+    y1: 279,
+    center: { x: 385, y: 267 },
     accent: '#5f9cb8',
   },
   {
@@ -459,25 +474,44 @@ export function generateOuterMetropolis(
   const nextPropId = (prefix: string) => `${prefix}_${propSeq++}`;
   const nextLightId = () => `ml_${lightSeq++}`;
 
-  const addLamp = (gx: number, gy: number, color = '#e3a54c', radius = 185, dbl = false) => {
+  const addLamp = (
+    gx: number,
+    gy: number,
+    color = '#e3a54c',
+    radius = 185,
+    variant: boolean | 'single' | 'double' | 'triple' = false
+  ) => {
+    const lampVariant: 'single' | 'double' | 'triple' =
+      typeof variant === 'boolean' ? (variant ? 'double' : 'single') : variant;
     props.push({
       id: nextPropId('m_lamp'),
       kind: 'gaslamp',
       gx,
       gy,
-      h: dbl ? 68 : 64,
-      lampVariant: dbl ? 'double' : 'single',
+      h: lampVariant === 'triple' ? 76 : lampVariant === 'double' ? 68 : 64,
+      lampVariant,
     });
     lights.push({
       id: nextLightId(),
       gx: gx + 0.3,
       gy: gy + 0.3,
-      radius,
+      radius: lampVariant === 'triple' ? Math.max(radius, 235) : radius,
       color,
-      intensity: 0.85,
+      intensity: lampVariant === 'triple' ? 0.96 : 0.85,
       flicker: true,
     });
   };
+
+  const SHOP_FACADES: Array<NonNullable<IsoProp['spriteVariant']>> = [
+    'apothecary_shop',
+    'bakery_cafe',
+    'bookshop_facade',
+    'tobacco_corner',
+    'gabled_shop',
+    'townhouse',
+  ];
+  const pickShopFacade = (seed: number): NonNullable<IsoProp['spriteVariant']> =>
+    SHOP_FACADES[Math.abs(Math.floor(seed)) % SHOP_FACADES.length];
 
   const addTree = (gx: number, gy: number, seed = 1) => {
     props.push({
@@ -568,57 +602,59 @@ export function generateOuterMetropolis(
     props.push({ id: nextPropId('cw_w'), kind: 'pillar', gx: 32, gy: i, w: 2, d: 2, h: 92 });
   }
 
-  // 4. Primary Arterial Boulevards & Old Town Inner Ring Road
-  // Grand North-South Axis (钟楼大道): x=246..253
-  setTileRect(tileCodes, 246, 0, 253, 199, 'cobble');
-  setTileRect(tileCodes, 246, 296, 253, S - 1, 'cobble');
-  // Grand East-West Avenue (港湾大街): y=246..253 (west & east of historic core)
-  setTileRect(tileCodes, 0, 246, 199, 253, 'cobble');
-  setTileRect(tileCodes, 300, 246, 388, 253, 'cobble');
+  // 4. Primary Arterial Boulevards & Continuous Central Crossroads (no bundled core hole!)
+  // Grand North-South Axis (钟楼大道): x=246..253 unbroken from north wall to south wall
+  setTileRect(tileCodes, 246, 0, 253, S - 1, 'cobble');
+  // Grand East-West Avenue (港湾大街): y=246..253 unbroken from west wall to east quay
+  setTileRect(tileCodes, 0, 246, 388, 253, 'cobble');
   // Outer Inner-Ring Boulevard (环城内环路): enclosing historic wards
   setTileRect(tileCodes, 108, 108, 115, 392, 'cobble');
   setTileRect(tileCodes, 380, 108, 387, 198, 'cobble');
   setTileRect(tileCodes, 108, 108, 387, 115, 'cobble');
   setTileRect(tileCodes, 108, 384, 354, 391, 'cobble');
 
-  // Old Town Inner Loop framing the 4 central story districts cleanly
-  setTileRect(tileCodes, 199, 199, 300, 206, 'cobble');
-  setTileRect(tileCodes, 199, 288, 300, 295, 'cobble');
-  setTileRect(tileCodes, 199, 199, 206, 295, 'cobble');
-  setTileRect(tileCodes, 293, 199, 300, 295, 'cobble');
+  // Grand Central Crossroads Square framing the (249,249) intersection cleanly
+  setTileRect(tileCodes, 236, 236, 263, 263, 'stone');
+  setTileRect(tileCodes, 246, 236, 253, 263, 'cobble');
+  setTileRect(tileCodes, 236, 246, 263, 253, 'cobble');
 
   // Harbor Quay Promenade running along eastern waterfront
   setTileRect(tileCodes, 336, 185, 386, 428, 'cobble');
   setTileRect(tileCodes, 376, 185, 387, 428, 'wood');
 
-  // Secondary cross avenues
-  setTileRect(tileCodes, 116, 174, 198, 179, 'cobble');
-  setTileRect(tileCodes, 116, 320, 198, 325, 'cobble');
-  setTileRect(tileCodes, 301, 174, 352, 179, 'cobble');
-  setTileRect(tileCodes, 301, 320, 386, 325, 'cobble');
+  // Secondary cross avenues connecting all separated wards seamlessly
+  setTileRect(tileCodes, 116, 174, 245, 179, 'cobble');
+  setTileRect(tileCodes, 116, 320, 245, 325, 'cobble');
+  setTileRect(tileCodes, 254, 174, 352, 179, 'cobble');
+  setTileRect(tileCodes, 254, 320, 386, 325, 'cobble');
 
-  // Grand Boulevard Twin Tram Rail Tracks (aligned cleanly with parked tram_cars at 247/251)
-  // North-South axis (钟楼大道) outside the historic core
-  setTileRect(tileCodes, 247, 36, 247, 198, 'grate');
-  setTileRect(tileCodes, 251, 36, 251, 198, 'grate');
-  setTileRect(tileCodes, 247, 296, 247, 463, 'grate');
-  setTileRect(tileCodes, 251, 296, 251, 463, 'grate');
-  // East-West avenue (港湾大街) west & east of historic core
-  setTileRect(tileCodes, 36, 247, 198, 247, 'grate');
-  setTileRect(tileCodes, 36, 251, 198, 251, 'grate');
-  setTileRect(tileCodes, 301, 247, 380, 247, 'grate');
-  setTileRect(tileCodes, 301, 251, 380, 251, 'grate');
-  // Dressed stone sidewalk curbs framing outer grand boulevards
-  setTileRect(tileCodes, 244, 36, 245, 198, 'stone');
-  setTileRect(tileCodes, 254, 36, 255, 198, 'stone');
-  setTileRect(tileCodes, 244, 296, 245, 463, 'stone');
-  setTileRect(tileCodes, 254, 296, 255, 463, 'stone');
-  setTileRect(tileCodes, 36, 244, 198, 245, 'stone');
-  setTileRect(tileCodes, 36, 254, 198, 255, 'stone');
-  setTileRect(tileCodes, 301, 244, 380, 245, 'stone');
-  setTileRect(tileCodes, 301, 254, 380, 255, 'stone');
+  // Dedicated feeder streets linking each of the 4 relocated core districts to the main grid
+  // (A) yard (202..225, 126..149) -> Cathedral Plaza, Clocktower Ave, North Ring & Cross Ave
+  setTileRect(tileCodes, 185, 135, 245, 140, 'cobble');
+  setTileRect(tileCodes, 211, 115, 216, 174, 'cobble');
+  // (B) cellar (64..87, 274..297) -> Harbor West Ave, West Inner-Ring & Rail Yard
+  setTileRect(tileCodes, 71, 254, 76, 336, 'cobble');
+  setTileRect(tileCodes, 42, 284, 108, 288, 'cobble');
+  // (C) park (268..291, 268..291) -> Harbor East Ave, Clocktower Ave, Cemetery & East Quay
+  setTileRect(tileCodes, 254, 278, 340, 282, 'cobble');
+  setTileRect(tileCodes, 276, 254, 282, 320, 'cobble');
+  // (D) harbor (374..397, 256..279) -> Harbor East Ave & Quay Promenade
+  setTileRect(tileCodes, 366, 254, 376, 282, 'cobble');
 
-  // Ensure Inner-Ring & Old Town Loop roadways cut cleanly through any plaza edges with clear stone shoulders
+  // Grand Boulevard Twin Tram Rail Tracks (continuous right across the city!)
+  setTileRect(tileCodes, 247, 36, 247, 463, 'grate');
+  setTileRect(tileCodes, 251, 36, 251, 463, 'grate');
+  setTileRect(tileCodes, 36, 247, 380, 247, 'grate');
+  setTileRect(tileCodes, 36, 251, 380, 251, 'grate');
+  // Dressed stone sidewalk curbs framing grand boulevards
+  setTileRect(tileCodes, 244, 36, 245, 463, 'stone');
+  setTileRect(tileCodes, 254, 36, 255, 463, 'stone');
+  setTileRect(tileCodes, 36, 244, 380, 245, 'stone');
+  setTileRect(tileCodes, 36, 254, 380, 255, 'stone');
+  // Keep central crossing clear of grates where rails intersect
+  setTileRect(tileCodes, 246, 246, 253, 253, 'cobble');
+
+  // Ensure Inner-Ring roadways cut cleanly through any plaza edges
   paintCobbleSafe(108, 108, 115, 392);
   paintCobbleSafe(108, 108, 351, 115);
   paintCobbleSafe(108, 384, 351, 391);
@@ -628,12 +664,6 @@ export function generateOuterMetropolis(
   paintCobbleSafe(36, 36, 351, 42);
   paintCobbleSafe(36, 456, 351, 463);
   paintCobbleSafe(36, 36, 42, 463);
-
-  // Subtle cobbled strips framing the core historic district buffers (never cuts story walls)
-  paintCobbleSafe(245, 207, 254, 287);
-  paintCobbleSafe(207, 238, 213, 255);
-  paintCobbleSafe(286, 238, 292, 255);
-  paintCobbleSafe(238, 238, 261, 255);
 
   // Open Arched City Gate Towers through the curtain wall
   // North Gate
@@ -761,7 +791,7 @@ export function generateOuterMetropolis(
     spriteVariant: 'sentry_booth',
   });
   props.push({ id: nextPropId('quay_ph'), kind: 'phone_booth', gx: 378, gy: 244, h: 68 });
-  props.push({ id: nextPropId('quay_nt'), kind: 'notice_board', gx: 378, gy: 262, h: 52 });
+  props.push({ id: nextPropId('quay_nt'), kind: 'notice_board', gx: 375, gy: 284, h: 52 });
   props.push({ id: nextPropId('quay_news'), kind: 'newsstand', gx: 378, gy: 298, h: 68 });
   props.push({ id: nextPropId('quay_mail'), kind: 'mail_pillar', gx: 378, gy: 326, h: 48 });
   props.push({ id: nextPropId('quay_hyd'), kind: 'hydrant', gx: 378, gy: 356, h: 24 });
@@ -820,9 +850,13 @@ export function generateOuterMetropolis(
   addLamp(172, 128, '#e8b65c', 200, true);
   addLamp(148, 150, '#e8b65c', 200, true);
   addLamp(172, 150, '#e8b65c', 200, true);
-  // Cathedral side cloister buildings & iron fence framing
-  addBuilding(130, 88, 7, 5, 'townhouse', 108, true);
-  addBuilding(181, 88, 7, 5, 'townhouse', 108, true);
+  // Cathedral side cloister buildings, bookshop storefronts & iron fence framing
+  addBuilding(130, 88, 7, 5, 'bookshop_facade', 112, true);
+  addBuilding(181, 88, 7, 5, 'apothecary_shop', 110, true);
+  props.push({ id: nextPropId('cat_hsign1'), kind: 'hanging_sign', gx: 144, gy: 126, h: 68 });
+  props.push({ id: nextPropId('cat_hsign2'), kind: 'hanging_sign', gx: 174, gy: 153, h: 68 });
+  props.push({ id: nextPropId('cat_pkiosk'), kind: 'poster_kiosk', gx: 140, gy: 144, h: 66 });
+  props.push({ id: nextPropId('cat_clock'), kind: 'street_clock', gx: 178, gy: 130, h: 72 });
   props.push({ id: nextPropId('cat_fn_w'), kind: 'iron_fence', gx: 136, gy: 124, w: 4, d: 1, h: 36 });
   props.push({ id: nextPropId('cat_fn_e'), kind: 'iron_fence', gx: 178, gy: 124, w: 4, d: 1, h: 36 });
   props.push({ id: nextPropId('cat_fs_w'), kind: 'iron_fence', gx: 136, gy: 158, w: 4, d: 1, h: 36 });
@@ -859,8 +893,11 @@ export function generateOuterMetropolis(
   addLamp(330, 130, '#e8c06e', 195, true);
   addLamp(308, 152, '#e8c06e', 195, true);
   addLamp(330, 152, '#e8c06e', 195, true);
-  // Civic Plaza east bank facade & perimeter rail
-  addBuilding(340, 128, 6, 8, 'townhouse', 112, true);
+  // Civic Plaza east bank facade, corner cafes & perimeter rail
+  addBuilding(340, 128, 6, 8, 'bakery_cafe', 114, true);
+  props.push({ id: nextPropId('civ_clock'), kind: 'street_clock', gx: 304, gy: 128, h: 72 });
+  props.push({ id: nextPropId('civ_pkiosk'), kind: 'poster_kiosk', gx: 334, gy: 152, h: 66 });
+  props.push({ id: nextPropId('civ_hsign'), kind: 'hanging_sign', gx: 300, gy: 140, h: 68 });
   props.push({ id: nextPropId('civ_fn_w'), kind: 'iron_fence', gx: 300, gy: 122, w: 4, d: 1, h: 34 });
   props.push({ id: nextPropId('civ_fn_e'), kind: 'iron_fence', gx: 332, gy: 122, w: 4, d: 1, h: 34 });
   props.push({ id: nextPropId('civ_fs_w'), kind: 'iron_fence', gx: 300, gy: 160, w: 4, d: 1, h: 34 });
@@ -873,8 +910,12 @@ export function generateOuterMetropolis(
 
   // --- (C) Old Stone Market & Guild Ward (West) ---
   setTileRect(tileCodes, 122, 218, 186, 286, 'cobble');
-  addBuilding(128, 200, 10, 5, 'gabled_shop', 102, true);
-  addBuilding(152, 200, 10, 5, 'townhouse', 98, true);
+  addBuilding(128, 200, 10, 5, 'bakery_cafe', 106, true);
+  addBuilding(152, 200, 10, 5, 'apothecary_shop', 104, true);
+  props.push({ id: nextPropId('mkt_hs1'), kind: 'hanging_sign', gx: 132, gy: 218, h: 68 });
+  props.push({ id: nextPropId('mkt_hs2'), kind: 'hanging_sign', gx: 166, gy: 218, h: 68 });
+  props.push({ id: nextPropId('mkt_pk1'), kind: 'poster_kiosk', gx: 124, gy: 236, h: 66 });
+  props.push({ id: nextPropId('mkt_clk'), kind: 'street_clock', gx: 182, gy: 238, h: 72 });
   // Merchant stall rows across Market Square + bustling cargo clutter
   for (let mx = 132; mx <= 176; mx += 14) {
     props.push({ id: nextPropId('mkt_st1'), kind: 'merchant_stall', gx: mx, gy: 230, h: 62, label: '市集货摊' });
@@ -976,51 +1017,47 @@ export function generateOuterMetropolis(
   addLamp(244, 410, '#8ba89c', 165, false);
   addLamp(255, 410, '#8ba89c', 165, false);
 
-  // --- (F) Old Town Inner Loop & West Courtyard Archway Entrance Showcase ---
-  // Immediately greets players walking out of the starting yard!
-  props.push({ id: nextPropId('ot_news'), kind: 'newsstand', gx: 208, gy: 221, h: 68 });
-  props.push({ id: nextPropId('ot_ph'), kind: 'phone_booth', gx: 208, gy: 230, h: 68 });
-  props.push({ id: nextPropId('ot_mail'), kind: 'mail_pillar', gx: 211, gy: 229, h: 48 });
-  props.push({ id: nextPropId('ot_brz1'), kind: 'brazier', gx: 211, gy: 222, h: 32 });
-  props.push({ id: nextPropId('ot_pl1'), kind: 'planter_box', gx: 200, gy: 221, h: 22 });
-  props.push({ id: nextPropId('ot_pl2'), kind: 'planter_box', gx: 200, gy: 230, h: 22 });
-  props.push({ id: nextPropId('ot_bn1'), kind: 'bench', gx: 199, gy: 225, h: 14 });
-  props.push({ id: nextPropId('ot_hyd'), kind: 'hydrant', gx: 198, gy: 242, h: 24 });
-  props.push({ id: nextPropId('ot_bike'), kind: 'bike_rack', gx: 200, gy: 212, h: 34 });
-  props.push({ id: nextPropId('ot_nt'), kind: 'notice_board', gx: 204, gy: 208, h: 52 });
-  props.push({ id: nextPropId('ot_tram_w'), kind: 'tram_car', gx: 190, gy: 247, w: 5, d: 1, h: 62 });
-  props.push({ id: nextPropId('ot_tram_e'), kind: 'tram_car', gx: 306, gy: 251, w: 5, d: 1, h: 62 });
-  props.push({ id: nextPropId('ot_tram_n'), kind: 'tram_car', gx: 247, gy: 184, w: 1, d: 5, h: 62 });
+  // --- (F) Grand Central Crossroads Plaza (Clocktower Ave × Harbor Ave at 249,249) ---
+  props.push({ id: nextPropId('cc_fnt_nw'), kind: 'fountain', gx: 239, gy: 239, w: 2, d: 2, h: 48 });
+  props.push({ id: nextPropId('cc_stat_ne'), kind: 'statue', gx: 258, gy: 239, h: 68 });
+  props.push({ id: nextPropId('cc_news_sw'), kind: 'newsstand', gx: 239, gy: 258, h: 68 });
+  props.push({ id: nextPropId('cc_ph_sw'), kind: 'phone_booth', gx: 242, gy: 259, h: 68 });
+  props.push({ id: nextPropId('cc_mail_se'), kind: 'mail_pillar', gx: 257, gy: 258, h: 48 });
+  props.push({ id: nextPropId('cc_nt_se'), kind: 'notice_board', gx: 260, gy: 258, h: 52 });
+  props.push({ id: nextPropId('cc_pl1'), kind: 'planter_box', gx: 243, gy: 238, h: 22 });
+  props.push({ id: nextPropId('cc_pl2'), kind: 'planter_box', gx: 255, gy: 238, h: 22 });
+  props.push({ id: nextPropId('cc_pl3'), kind: 'planter_box', gx: 238, gy: 243, h: 22 });
+  props.push({ id: nextPropId('cc_pl4'), kind: 'planter_box', gx: 260, gy: 243, h: 22 });
+  props.push({ id: nextPropId('cc_bn1'), kind: 'bench', gx: 241, gy: 243, h: 14 });
+  props.push({ id: nextPropId('cc_bn2'), kind: 'bench', gx: 256, gy: 242, h: 14 });
+  props.push({ id: nextPropId('cc_brz1'), kind: 'brazier', gx: 238, gy: 255, h: 32 });
+  props.push({ id: nextPropId('cc_brz2'), kind: 'brazier', gx: 260, gy: 255, h: 32 });
+  props.push({ id: nextPropId('cc_bike'), kind: 'bike_rack', gx: 257, gy: 261, h: 34 });
+  props.push({ id: nextPropId('cc_hyd'), kind: 'hydrant', gx: 243, gy: 255, h: 24 });
+  props.push({ id: nextPropId('cc_clk_nw'), kind: 'street_clock', gx: 241, gy: 237, h: 74 });
+  props.push({ id: nextPropId('cc_clk_se'), kind: 'street_clock', gx: 259, gy: 262, h: 74 });
+  props.push({ id: nextPropId('cc_pk_ne'), kind: 'poster_kiosk', gx: 262, gy: 240, h: 66 });
+  props.push({ id: nextPropId('cc_pk_sw'), kind: 'poster_kiosk', gx: 237, gy: 260, h: 66 });
+  props.push({ id: nextPropId('cc_hs_n'), kind: 'hanging_sign', gx: 243, gy: 236, h: 68 });
+  props.push({ id: nextPropId('cc_hs_s'), kind: 'hanging_sign', gx: 256, gy: 263, h: 68 });
+  props.push({ id: nextPropId('cc_hs_w'), kind: 'hanging_sign', gx: 236, gy: 243, h: 68 });
+  props.push({ id: nextPropId('cc_hs_e'), kind: 'hanging_sign', gx: 263, gy: 256, h: 68 });
+  props.push({ id: nextPropId('ot_tram_w'), kind: 'tram_car', gx: 196, gy: 247, w: 5, d: 1, h: 62 });
+  props.push({ id: nextPropId('ot_tram_e'), kind: 'tram_car', gx: 304, gy: 251, w: 5, d: 1, h: 62 });
+  props.push({ id: nextPropId('ot_tram_n'), kind: 'tram_car', gx: 247, gy: 188, w: 1, d: 5, h: 62 });
   props.push({ id: nextPropId('ot_tram_s'), kind: 'tram_car', gx: 251, gy: 302, w: 1, d: 5, h: 62 });
-  // Loop corner accent furnishings
-  props.push({ id: nextPropId('ot_c_nw'), kind: 'phone_booth', gx: 197, gy: 200, h: 68 });
-  props.push({ id: nextPropId('ot_c_ne'), kind: 'mail_pillar', gx: 301, gy: 200, h: 48 });
-  props.push({ id: nextPropId('ot_c_sw'), kind: 'newsstand', gx: 197, gy: 292, h: 68 });
-  props.push({ id: nextPropId('ot_c_se'), kind: 'handcart', gx: 301, gy: 292, h: 32 });
-  lights.push({ id: nextLightId(), gx: 211.5, gy: 222.5, radius: 135, color: '#f09446', intensity: 0.72, flicker: true });
-
-  // Core District Buffer Furnishings (strictly outside all 3 story gate corridors & West Archway)
-  for (const gy of [212, 224, 274, 282]) {
-    addLamp(242, gy, '#e4aa50', 155, false);
-    addLamp(257, gy, '#e4aa50', 155, false);
-    props.push({ id: nextPropId('cb_pl_w'), kind: 'planter_box', gx: 240, gy: gy + 2, h: 22 });
-    props.push({ id: nextPropId('cb_pl_e'), kind: 'planter_box', gx: 259, gy: gy + 2, h: 22 });
+  for (const [lx, ly] of [
+    [244, 243],
+    [255, 243],
+    [244, 255],
+    [255, 255],
+  ]) {
+    addLamp(lx, ly, '#f0ba60', 255, 'triple');
   }
-  props.push({ id: nextPropId('cb_bn_nw'), kind: 'bench', gx: 241, gy: 217, h: 14 });
-  props.push({ id: nextPropId('cb_bn_ne'), kind: 'bench', gx: 258, gy: 217, h: 14 });
-  props.push({ id: nextPropId('cb_mail_s'), kind: 'mail_pillar', gx: 242, gy: 279, h: 48 });
-  props.push({ id: nextPropId('cb_hyd_s'), kind: 'hydrant', gx: 258, gy: 279, h: 24 });
-  props.push({ id: nextPropId('cb_fn_n1'), kind: 'iron_fence', gx: 239, gy: 229, w: 4, d: 1, h: 32 });
-  props.push({ id: nextPropId('cb_fn_n2'), kind: 'iron_fence', gx: 256, gy: 229, w: 4, d: 1, h: 32 });
-  props.push({ id: nextPropId('cb_pud1'), kind: 'puddle', gx: 248, gy: 220 });
-  props.push({ id: nextPropId('cb_pud2'), kind: 'puddle', gx: 250, gy: 252 });
-  // E-W buffer flanks between yard/cellar (avoid x=221..226) and harbor/park (avoid x=265..270)
-  props.push({ id: nextPropId('cb_ew_pl1'), kind: 'planter_box', gx: 232, gy: 241, h: 22 });
-  props.push({ id: nextPropId('cb_ew_bn1'), kind: 'bench', gx: 232, gy: 252, h: 14 });
-  addLamp(236, 243, '#e4aa50', 155, false);
-  props.push({ id: nextPropId('cb_ew_pl2'), kind: 'planter_box', gx: 274, gy: 241, h: 22 });
-  props.push({ id: nextPropId('cb_ew_bn2'), kind: 'bench', gx: 276, gy: 252, h: 14 });
-  addLamp(279, 243, '#5f9e8e', 155, false);
+  lights.push(
+    { id: nextLightId(), gx: 238.5, gy: 255.5, radius: 135, color: '#f09446', intensity: 0.72, flicker: true },
+    { id: nextLightId(), gx: 260.5, gy: 255.5, radius: 135, color: '#f09446', intensity: 0.72, flicker: true }
+  );
 
   // --- (G) East Riverbank & NE Customs Ward (x=367..434, y=38..172) ---
   // Distinct cobbled customs avenues framed by pale dressed-stone loading yards
@@ -1075,18 +1112,28 @@ export function generateOuterMetropolis(
     addLamp(42, gy + 22, '#d99e4b', 165, false);
   }
 
-  // --- (I) Grand Boulevard Continuous Frontage Shops & Avenue Amenities (keeps x=244..255 & y=244..255 clear!) ---
+  // --- (I) Grand Boulevard Continuous 1940s Woodcut Storefront Facades, Signs & Avenue Amenities ---
   for (let gy = 52; gy <= 444; gy += 14) {
-    if (gy > 186 && gy < 306) continue;
+    if (gy > 230 && gy < 268) continue; // Central Crossroads Square
     if (Math.abs(gy + 2.5 - 111.5) < 12 || Math.abs(gy + 2.5 - 387.5) < 12) continue;
     if (Math.abs(gy + 2.5 - 176.5) < 8 || Math.abs(gy + 2.5 - 322.5) < 8) continue;
+    if (Math.abs(gy + 2.5 - 137.5) < 8) continue; // Yard east feeder street
+    if (Math.abs(gy + 2.5 - 280) < 8) continue; // Park west feeder street
     const inCemetery = gy > 312 && gy < 444;
     if (!inCemetery) {
-      addBuilding(236, gy, 6, 5, gy % 28 === 10 ? 'gabled_shop' : 'townhouse', 98 + (gy % 18), true);
-      addBuilding(257, gy, 6, 5, gy % 28 === 10 ? 'townhouse' : 'gabled_shop', 96 + ((gy + 6) % 20), true);
-      // Curbside iron bollards & alternating street amenities flanking the sidewalk
+      addBuilding(236, gy, 6, 5, pickShopFacade(gy / 14), 102 + (gy % 18), true);
+      addBuilding(257, gy, 6, 5, pickShopFacade(gy / 14 + 3), 100 + ((gy + 6) % 20), true);
+      // Curbside iron bollards, vintage hanging shop signs & alternating street amenities flanking the sidewalk
       props.push({ id: nextPropId('av_ns_bolw'), kind: 'bollard', gx: 244, gy: gy + 2, h: 28 });
       props.push({ id: nextPropId('av_ns_bole'), kind: 'bollard', gx: 255, gy: gy + 2, h: 28 });
+      if (gy % 28 === 10) {
+        props.push({ id: nextPropId('av_ns_hsw'), kind: 'hanging_sign', gx: 243, gy: gy + 3, h: 68 });
+        props.push({ id: nextPropId('av_ns_hse'), kind: 'hanging_sign', gx: 256, gy: gy + 3, h: 68 });
+      }
+      if (gy % 56 === 24) {
+        props.push({ id: nextPropId('av_ns_pk'), kind: 'poster_kiosk', gx: 243, gy: gy + 9, h: 66 });
+        props.push({ id: nextPropId('av_ns_clk'), kind: 'street_clock', gx: 255, gy: gy + 9, h: 72 });
+      }
     } else if (Math.abs(gy + 4 - 373) >= 9) {
       props.push({ id: nextPropId('cem_av_fn_w'), kind: 'iron_fence', gx: 242, gy: gy + 2, w: 1, d: 4, h: 36 });
       props.push({ id: nextPropId('cem_av_fn_e'), kind: 'iron_fence', gx: 256, gy: gy + 2, w: 1, d: 4, h: 36 });
@@ -1100,15 +1147,23 @@ export function generateOuterMetropolis(
     }
   }
   for (let gx = 52; gx <= 344; gx += 14) {
-    if (gx > 186 && gx < 306) continue;
+    if (gx > 230 && gx < 268) continue; // Central Crossroads Square
     if (Math.abs(gx + 2.5 - 111.5) < 12) continue;
     if (gx > 120 && gx < 188) continue; // Market square front
-    addBuilding(gx, 236, 5, 6, gx % 28 === 10 ? 'gabled_shop' : 'townhouse', 96 + (gx % 18), true);
-    addBuilding(gx, 257, 5, 6, gx % 28 === 10 ? 'townhouse' : 'gabled_shop', 94 + ((gx + 8) % 20), true);
+    if (Math.abs(gx + 2.5 - 73.5) < 8) continue; // Cellar north feeder street
+    if (Math.abs(gx + 2.5 - 279) < 8) continue; // Park north feeder street
+    addBuilding(gx, 236, 5, 6, pickShopFacade(gx / 14 + 1), 100 + (gx % 18), true);
+    addBuilding(gx, 257, 5, 6, pickShopFacade(gx / 14 + 4), 98 + ((gx + 8) % 20), true);
     props.push({ id: nextPropId('av_ew_boln'), kind: 'bollard', gx: gx + 2, gy: 244, h: 28 });
     props.push({ id: nextPropId('av_ew_bols'), kind: 'bollard', gx: gx + 2, gy: 255, h: 28 });
     if (gx % 28 === 10) {
+      props.push({ id: nextPropId('av_ew_hsn'), kind: 'hanging_sign', gx: gx + 3, gy: 243, h: 68 });
+      props.push({ id: nextPropId('av_ew_hss'), kind: 'hanging_sign', gx: gx + 3, gy: 256, h: 68 });
       props.push({ id: nextPropId('av_ew_pud'), kind: 'puddle', gx: gx + 8, gy: 249 });
+    }
+    if (gx % 56 === 24) {
+      props.push({ id: nextPropId('av_ew_pk'), kind: 'poster_kiosk', gx: gx + 8, gy: 243, h: 66 });
+      props.push({ id: nextPropId('av_ew_clk'), kind: 'street_clock', gx: gx + 8, gy: 255, h: 72 });
     }
     if (gx % 42 === 10) {
       props.push({ id: nextPropId('av_ew_bn'), kind: 'bench', gx: gx + 7, gy: 243, h: 14 });
@@ -1119,13 +1174,25 @@ export function generateOuterMetropolis(
   // 8. Procedural Urban Townhouse Blocks filling remaining city grid cleanly
   // Courtyards stay in paler dressed 'stone' so dark wet 'cobble' streets pop dramatically!
   const blockSize = 32;
+  const blockOverlapsCore = (bx0: number, by0: number, bx1: number, by1: number): boolean => {
+    for (const origin of Object.values(CITY_CORE_ORIGINS)) {
+      const ox0 = origin.x - 4;
+      const oy0 = origin.y - 4;
+      const ox1 = origin.x + 27;
+      const oy1 = origin.y + 27;
+      if (bx0 <= ox1 && bx1 >= ox0 && by0 <= oy1 && by1 >= oy0) return true;
+    }
+    return false;
+  };
   for (let by = 52; by <= 440; by += blockSize) {
     for (let bx = 52; bx <= 410; bx += blockSize) {
       const cx = bx + blockSize * 0.5;
       const cy = by + blockSize * 0.5;
 
-      // Skip Central Historic Core (4 story districts + inner loop)
-      if (cx > 190 && cx < 308 && cy > 190 && cy < 305) continue;
+      // Skip any of the 4 separated core story districts cleanly
+      if (blockOverlapsCore(bx, by, bx + blockSize - 1, by + blockSize - 1)) continue;
+      // Skip Central Crossroads Square
+      if (cx > 230 && cx < 270 && cy > 230 && cy < 270) continue;
       // Skip Fogbell River, East Riverbank Customs Ward & Harbor Bay
       if (cx > 346 && cy > 170) continue;
       if (cx > 342 && cx < 374) continue;
@@ -1153,22 +1220,36 @@ export function generateOuterMetropolis(
       const variant: IsoProp['spriteVariant'] =
         bx > 315
           ? 'warehouse'
-          : r > 0.62
-          ? 'gabled_shop'
-          : r > 0.22
-          ? 'townhouse'
+          : r > 0.2
+          ? pickShopFacade(bx * 3 + by * 7)
           : 'warehouse';
       const w = 6 + Math.floor(hash2(bx, by, 708) * 3);
       const d = 5 + Math.floor(hash2(bx, by, 709) * 2);
-      const h = 92 + Math.floor(hash2(bx, by, 710) * 34);
-      // Street-hugging rowhouses around all 4 inner edges of the courtyard
-      addBuilding(bx + 4, by + 4, w, d, variant, h, r > 0.28);
-      addBuilding(bx + 17, by + 4, 6, 5, variant === 'warehouse' ? 'warehouse' : 'gabled_shop', h - 6, r > 0.35);
-      if (hash2(bx, by, 711) > 0.16) {
-        addBuilding(bx + 16, by + 18, 6, 5, variant === 'warehouse' ? 'warehouse' : 'townhouse', h - 10, r > 0.42);
+      const h = 94 + Math.floor(hash2(bx, by, 710) * 32);
+      // Street-hugging 1940s woodcut rowhouses & storefronts around all 4 inner edges of the courtyard
+      addBuilding(bx + 4, by + 4, w, d, variant, h, r > 0.24);
+      addBuilding(
+        bx + 17,
+        by + 4,
+        6,
+        5,
+        variant === 'warehouse' ? 'warehouse' : pickShopFacade(bx + by + 2),
+        h - 4,
+        r > 0.3
+      );
+      if (hash2(bx, by, 711) > 0.14) {
+        addBuilding(
+          bx + 16,
+          by + 18,
+          6,
+          5,
+          variant === 'warehouse' ? 'warehouse' : pickShopFacade(bx * 5 + by + 1),
+          h - 8,
+          r > 0.35
+        );
       }
-      if (hash2(bx, by, 719) > 0.28) {
-        addBuilding(bx + 4, by + 18, 6, 5, 'gabled_shop', h - 12, r > 0.38);
+      if (hash2(bx, by, 719) > 0.24) {
+        addBuilding(bx + 4, by + 18, 6, 5, pickShopFacade(bx + by * 3 + 4), h - 10, r > 0.32);
       } else {
         props.push({ id: nextPropId('m_fn'), kind: 'iron_fence', gx: bx + 5, gy: by + 18, w: 5, d: 1, h: 34 });
         addTree(bx + 7, by + 21, bx + by + 5);
@@ -1176,9 +1257,12 @@ export function generateOuterMetropolis(
 
       // Lush central pocket-courtyard & street-corner furnishings
       addTree(bx + 25, by + 12, bx + by);
-      addLamp(bx + 3, by + 12, bx > 315 ? '#5f9e8e' : '#e3a54c', 165, false);
+      addLamp(bx + 3, by + 12, bx > 315 ? '#5f9e8e' : '#e3a54c', 180, variant !== 'warehouse' && r > 0.62 ? 'double' : 'single');
       props.push({ id: nextPropId('m_bol_nw'), kind: 'bollard', gx: bx + 3, gy: by + 3, h: 26 });
       props.push({ id: nextPropId('m_bol_se'), kind: 'bollard', gx: bx + 27, gy: by + 27, h: 26 });
+      if (variant !== 'warehouse') {
+        props.push({ id: nextPropId('m_hsign'), kind: 'hanging_sign', gx: bx + 11, gy: by + 3, h: 68 });
+      }
       if (hash2(bx, by, 714) > 0.4) {
         props.push({ id: nextPropId('m_pud'), kind: 'puddle', gx: bx + 13, gy: by + 14 });
       }
@@ -1195,11 +1279,13 @@ export function generateOuterMetropolis(
       } else {
         props.push({ id: nextPropId('m_pl'), kind: 'planter_box', gx: bx + 13, gy: by + 6, h: 22 });
         props.push({ id: nextPropId('m_bn'), kind: 'bench', gx: bx + 12, gy: by + 13, h: 14 });
-        if (fRoll > 0.72) {
+        if (fRoll > 0.78) {
+          props.push({ id: nextPropId('m_pk'), kind: 'poster_kiosk', gx: bx + 25, gy: by + 20, h: 66 });
+        } else if (fRoll > 0.62) {
           props.push({ id: nextPropId('m_news'), kind: 'newsstand', gx: bx + 25, gy: by + 20, h: 68 });
-        } else if (fRoll > 0.5) {
+        } else if (fRoll > 0.44) {
           props.push({ id: nextPropId('m_mail'), kind: 'mail_pillar', gx: bx + 26, gy: by + 19, h: 48 });
-        } else if (fRoll > 0.28) {
+        } else if (fRoll > 0.24) {
           props.push({ id: nextPropId('m_ph'), kind: 'phone_booth', gx: bx + 26, gy: by + 19, h: 68 });
         } else {
           props.push({ id: nextPropId('m_nt'), kind: 'notice_board', gx: bx + 25, gy: by + 19, h: 52 });
@@ -1212,57 +1298,65 @@ export function generateOuterMetropolis(
     }
   }
 
-  // 9. Boulevard Streetlamps, Curbside Furniture & Outskirts Woodland Groves
+  // 9. Boulevard Streetlamps (with triple-globe candelabra at key intervals), Curbside Furniture & Outskirts Woodland Groves
   for (let i = 48; i <= 452; i += 28) {
-    if (i < 194 || i > 304) {
-      addLamp(244, i, '#e6ae54', 180, true);
-      addLamp(254, i + 10, '#e6ae54', 180, false);
+    if (i < 234 || i > 264) {
+      addLamp(244, i, '#e6ae54', 210, i % 56 === 48 ? 'triple' : 'double');
+      addLamp(254, i + 10, '#e6ae54', 185, 'double');
       if (i % 56 === 48) {
         props.push({ id: nextPropId('bv_ns_pl'), kind: 'planter_box', gx: 244, gy: i + 6, h: 22 });
         props.push({ id: nextPropId('bv_ns_bn'), kind: 'bench', gx: 254, gy: i + 18, h: 14 });
         props.push({ id: nextPropId('bv_ns_hy'), kind: 'hydrant', gx: 244, gy: i + 16, h: 24 });
       }
     }
-    if (i < 194 || (i > 304 && i < 382)) {
-      addLamp(i, 244, '#e6ae54', 180, false);
-      addLamp(i + 12, 254, '#e6ae54', 180, true);
+    if (i < 234 || (i > 264 && i < 382)) {
+      addLamp(i, 244, '#e6ae54', 195, i % 56 === 48 ? 'triple' : 'single');
+      addLamp(i + 12, 254, '#e6ae54', 200, 'double');
       if (i % 56 === 48) {
         props.push({ id: nextPropId('bv_ew_pl'), kind: 'planter_box', gx: i + 6, gy: 244, h: 22 });
         props.push({ id: nextPropId('bv_ew_mail'), kind: 'mail_pillar', gx: i + 4, gy: 254, h: 48 });
       }
     }
   }
-  // Old Town Inner Loop Lamps & Curbside Accents
-  for (let i = 200; i <= 296; i += 14) {
-    addLamp(i, 198, '#e3a54c', 170, false);
-    addLamp(i, 296, '#e3a54c', 170, false);
-    addLamp(198, i, '#e3a54c', 170, false);
-    addLamp(301, i, '#e3a54c', 170, false);
-    if (i % 28 === 4) {
-      props.push({ id: nextPropId('lp_pl_n'), kind: 'planter_box', gx: i + 4, gy: 198, h: 22 });
-      props.push({ id: nextPropId('lp_pl_s'), kind: 'planter_box', gx: i + 4, gy: 296, h: 22 });
-      props.push({ id: nextPropId('lp_bol_w'), kind: 'bollard', gx: 198, gy: i + 5, h: 28 });
-      props.push({ id: nextPropId('lp_bol_e'), kind: 'bollard', gx: 301, gy: i + 5, h: 28 });
-    }
-  }
-  // Inner-Ring Boulevard (环城内环路) continuous streetlamps, bollards, planters & benches
+  // Inner-Ring Boulevard (环城内环路) continuous streetlamps, hanging signs, poster kiosks, bollards & benches
   for (let i = 108; i <= 384; i += 22) {
     if (Math.abs(i - 249.5) < 12) continue;
     // West ring (x=108..115) & North ring (y=108..115) & South ring (y=384..391)
-    addLamp(107, i, '#e3a54c', 170, false);
-    addLamp(i, 107, '#e3a54c', 170, false);
+    addLamp(107, i, '#e3a54c', 180, i % 66 === 42 ? 'triple' : 'single');
+    addLamp(i, 107, '#e3a54c', 180, i % 66 === 42 ? 'triple' : 'single');
     if (i <= 346) {
-      addLamp(i, 392, '#e3a54c', 170, false);
+      addLamp(i, 392, '#e3a54c', 180, i % 66 === 42 ? 'double' : 'single');
     }
     if (i % 44 === 20) {
       props.push({ id: nextPropId('ir_w_pl'), kind: 'planter_box', gx: 116, gy: i, h: 22 });
+      props.push({ id: nextPropId('ir_w_hs'), kind: 'hanging_sign', gx: 107, gy: i + 8, h: 68 });
       props.push({ id: nextPropId('ir_n_bn'), kind: 'bench', gx: i + 6, gy: 116, h: 14 });
+      props.push({ id: nextPropId('ir_n_pk'), kind: 'poster_kiosk', gx: i + 12, gy: 107, h: 66 });
       if (i <= 340) {
         props.push({ id: nextPropId('ir_s_bol'), kind: 'bollard', gx: i + 6, gy: 383, h: 28 });
         props.push({ id: nextPropId('ir_s_pl'), kind: 'planter_box', gx: i, gy: 392, h: 22 });
       }
     }
   }
+  // Dedicated 1940s street-side lamp, clock & signage accents flanking each of the 4 separated core district approaches
+  const yO = CITY_CORE_ORIGINS.yard;
+  const cO = CITY_CORE_ORIGINS.cellar;
+  const pO = CITY_CORE_ORIGINS.park;
+  const hO = CITY_CORE_ORIGINS.harbor;
+  props.push(
+    { id: nextPropId('ap_yard_hs'), kind: 'hanging_sign', gx: yO.x - 4, gy: yO.y + 8, h: 68 },
+    { id: nextPropId('ap_yard_pk'), kind: 'poster_kiosk', gx: yO.x + 15, gy: yO.y - 4, h: 66 },
+    { id: nextPropId('ap_cel_hs'), kind: 'hanging_sign', gx: cO.x + 6, gy: cO.y - 6, h: 68 },
+    { id: nextPropId('ap_cel_pk'), kind: 'poster_kiosk', gx: cO.x + 12, gy: cO.y - 4, h: 66 },
+    { id: nextPropId('ap_park_clk'), kind: 'street_clock', gx: pO.x + 7, gy: pO.y - 3, h: 74 },
+    { id: nextPropId('ap_park_hs'), kind: 'hanging_sign', gx: pO.x - 3, gy: pO.y + 9, h: 68 },
+    { id: nextPropId('ap_harb_hs'), kind: 'hanging_sign', gx: hO.x - 3, gy: hO.y + 9, h: 68 },
+    { id: nextPropId('ap_harb_pk'), kind: 'poster_kiosk', gx: hO.x - 4, gy: hO.y - 2, h: 66 }
+  );
+  addLamp(yO.x - 3, yO.y + 14, '#f0ba60', 225, 'triple');
+  addLamp(cO.x + 11, cO.y - 8, '#f0ba60', 225, 'triple');
+  addLamp(pO.x + 15, pO.y - 3, '#f0ba60', 235, 'triple');
+  addLamp(hO.x - 3, hO.y + 15, '#5fa091', 235, 'triple');
   for (let i = 112; i <= 194; i += 22) {
     addLamp(379, i, '#5f9e8e', 170, false);
     addLamp(388, i + 10, '#e3a54c', 170, false);
@@ -1314,50 +1408,55 @@ export function generateOuterMetropolis(
     }
   }
 
-  // 10. Directional Street Signposts at every key intersection, gatehouse, bridge & core exit
-  addSign('sp_yard_exit', '旧院西拱门路牌', 213, 224, [
-    '→ 东入：旧院北巷（初始调查区）',
-    '← 西行 65 格：旧石市集与纺织坊',
-    '↑ 北行 95 格：大教堂广场与北城门',
-    '↓ 南行 145 格：静默墓园与南城门',
+  // 10. Directional Street Signposts pointing accurately to all 4 separated core districts
+  addSign('sp_yard_exit', '旧院北巷街口路牌', 200, 137, [
+    '→ 东入：旧院北巷（起步院落）',
+    '← 西行 20 格：大教堂广场',
+    '→ 东行 46 格：钟楼北大道（可乘电车）',
+    '↓ 南行 112 格：中央十字广场',
   ]);
-  addSign('sp_old_nw', '旧城环道西北口', 201, 202, [
-    '↑ 北行 85 格：大教堂与老学区',
-    '← 西行 70 格：旧石市集与公会厅',
-    '→ 东行 135 格：市政官署与银行街',
+  addSign('sp_cellar_north', '旧印书坊巷口路牌', 70, 272, [
+    '↓ 南入：无名者地库（旧印书坊铁门）',
+    '↑ 北行 20 格：港湾西大街 · 印书坊电车站',
+    '→ 东行 38 格：西城内环道与旧石市集',
+    '↓ 南行 65 格：铁路货运站',
   ]);
-  addSign('sp_old_ne', '旧城环道东北口', 298, 202, [
-    '↑ 北行 80 格：市政官署与银行街',
-    '→ 东行 90 格：雾钟河石桥与深水外港',
-    '↓ 南行 55 格：旧钟楼公园外围',
+  addSign('sp_park_nw', '钟楼公园西北口路牌', 266, 268, [
+    '↘ 东南入：钟楼公园与下水道检修闸',
+    '← 西行 16 格：钟楼大道与中央十字广场',
+    '→ 东行 108 格：雾海码头深水港',
+    '↓ 南行 50 格：静默墓园',
   ]);
-  addSign('sp_old_sw', '旧城环道西南口', 201, 293, [
-    '← 西行 75 格：铁路货运站与工坊区',
-    '↓ 南行 80 格：静默墓园与南城门',
-    '↑ 北行 65 格：旧院西拱门入口',
+  addSign('sp_harbor_quay', '雾海深水港泊位路牌', 371, 256, [
+    '→ 东入：雾海码头与走私货轮栈桥',
+    '↑ 北行 10 格：深水港电车终点站',
+    '← 西行 95 格：钟楼公园与中央大道',
+    '↓ 南行 165 格：东南海角灯塔',
   ]);
-  addSign('sp_old_se', '旧城环道东南口', 298, 293, [
-    '→ 东行 95 格：深水防波堤与灯塔海角',
-    '↓ 南行 80 格：静默墓园与南城门',
-    '← 西行 165 格：铁路货运站',
+  addSign('sp_center_cross', '中央钟楼十字广场路牌', 243, 244, [
+    '↑ 北行 112 格：旧院北巷与大教堂广场',
+    '↓ 南行 125 格：静默墓园与南城门',
+    '← 西行 175 格：无名者地库与西城门',
+    '→ 东行 125 格：雾海深水港码头',
+    '↘ 东南 35 格：钟楼公园',
   ]);
   addSign('sp_axis_north', '钟楼北大道交叉口', 245, 114, [
     '↑ 北行 78 格：北城石门与环墙郊野',
-    '← 西行 90 格：大教堂广场',
+    '← 西行 35 格：旧院北巷 · 大教堂广场',
     '→ 东行 85 格：市政官署与喷泉花园',
-    '↓ 南行 90 格：中央旧城核心（旧院北巷）',
+    '↓ 南行 135 格：中央钟楼十字广场',
   ]);
   addSign('sp_axis_south', '钟楼南大道墓园口', 245, 372, [
     '↓ 南行 92 格：旧城南门与南郊林地',
     '← 西行 115 格：铁路货运与蒸汽工坊',
     '→ 东行 135 格：东南深水防波堤',
-    '↑ 北行 80 格：中央旧城核心',
+    '↑ 北行 95 格：钟楼公园与中央十字广场',
   ]);
   addSign('sp_market', '旧石市集中心路牌', 150, 244, [
-    '↑ 北行 120 格：大教堂与老学区',
+    '↑ 北行 110 格：大教堂与旧院北巷',
     '↓ 南行 140 格：铁路货运站',
-    '→ 东行 63 格：旧院西拱门',
-    '← 西行 116 格：西城门',
+    '→ 东行 95 格：中央十字广场',
+    '← 西行 78 格：印书坊电车站（南通无名者地库）',
   ]);
   addSign('sp_bridge_mid', '雾钟河中桥桥头', 350, 173, [
     '← 西行 35 格：市政官署与银行街',
@@ -1385,7 +1484,7 @@ export function generateOuterMetropolis(
     '← 西行 140 格：静默墓园',
   ]);
   addSign('sp_gate_north', '北城门楼路牌', 244, 42, [
-    '↓ 南入：钟楼北大道（直通旧城核心）',
+    '↓ 南入：钟楼北大道（经旧院北巷、中央十字广场）',
     '↑ 北出：林荫郊野',
   ]);
   addSign('sp_gate_south', '南城门楼路牌', 244, 456, [

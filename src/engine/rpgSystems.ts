@@ -196,6 +196,8 @@ export interface SavedCrpgSnapshot {
   resolvedPoliceIds?: string[];
   /** Solved clue puzzle IDs across all districts */
   solvedPuzzleIds?: string[];
+  /** Unified 3-pillar Chaos state (social conflicts, debuff floor tiles, command chains, buffs) */
+  chaosState?: import('./chaosSystem').ChaosWorldState;
 }
 
 export interface SaveSlotSummary {

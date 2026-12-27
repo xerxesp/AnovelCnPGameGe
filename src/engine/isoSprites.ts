@@ -11,6 +11,8 @@ import cityLandmarksAtlasUrl from '../assets/images/atlas_city_landmarks_1798302
 import cityTransitAtlasUrl from '../assets/images/atlas_city_transit_1798302820450.jpg';
 import cityStreetPropsAAtlasUrl from '../assets/images/atlas_city_street_props_a_1798302865503.jpg';
 import cityStreetPropsBAtlasUrl from '../assets/images/atlas_city_street_props_b_1798302824006.jpg';
+import cityStorefrontsAtlasUrl from '../assets/images/atlas_city_storefronts_1798341129834.jpg';
+import citySignsLampsAtlasUrl from '../assets/images/atlas_city_signs_lamps_1798341127646.jpg';
 import {
   buildRiggedCharacterSprite,
   type CharacterRigSpec,
@@ -94,7 +96,16 @@ export type IsoSpriteKey =
   | 'prop_planter_box'
   | 'prop_bike_rack'
   | 'prop_gravestone'
-  | 'prop_sentry_booth';
+  | 'prop_sentry_booth'
+  // 1940s Woodcut Storefront Facades, Vintage Signs & Boulevard Lamps (8)
+  | 'prop_apothecary_shop'
+  | 'prop_bakery_cafe'
+  | 'prop_bookshop_facade'
+  | 'prop_tobacco_corner'
+  | 'prop_hanging_sign'
+  | 'prop_poster_kiosk'
+  | 'prop_triple_lamp'
+  | 'prop_street_clock';
 
 export interface ProcessedSprite {
   canvas: HTMLCanvasElement;
@@ -389,6 +400,34 @@ const SHEET_SPECS: SheetSpec[] = [
       { key: 'prop_bike_rack', col: 1, row: 0, defaultFacing: 1, removeAllInteriorWhite: true },
       { key: 'prop_gravestone', col: 0, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 100 },
       { key: 'prop_sentry_booth', col: 1, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 90 },
+    ],
+  },
+  // atlas_city_storefronts_1798341129834.jpg (2x2 1940s woodcut shopfront facades, clean borderless sheet)
+  {
+    url: cityStorefrontsAtlasUrl,
+    rect: { x: 0, y: 0, w: 1, h: 1 },
+    cols: 2,
+    rows: 2,
+    padInset: 4,
+    cells: [
+      { key: 'prop_apothecary_shop', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 120 },
+      { key: 'prop_bakery_cafe', col: 1, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 120 },
+      { key: 'prop_bookshop_facade', col: 0, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 120 },
+      { key: 'prop_tobacco_corner', col: 1, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 120 },
+    ],
+  },
+  // atlas_city_signs_lamps_1798341127646.jpg (2x2 vintage street signage, poster kiosk, triple candelabra & clock post with hairline grid)
+  {
+    url: citySignsLampsAtlasUrl,
+    rect: { x: 0, y: 0, w: 1, h: 1 },
+    cols: 2,
+    rows: 2,
+    padInset: 14,
+    cells: [
+      { key: 'prop_hanging_sign', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: true },
+      { key: 'prop_poster_kiosk', col: 1, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 80 },
+      { key: 'prop_triple_lamp', col: 0, row: 1, defaultFacing: 1, removeAllInteriorWhite: true },
+      { key: 'prop_street_clock', col: 1, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 80 },
     ],
   },
 ];

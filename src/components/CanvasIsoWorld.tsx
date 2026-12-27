@@ -27,6 +27,7 @@ import {
   CITY_QUARTERS,
   CITY_TRAM_STATIONS,
   DISTRICT_BLUEPRINTS,
+  DISTRICT_ORIGINS,
   UNIFIED_WORLD_BLUEPRINT,
   computeTramTravelMinutes,
   computeUnifiedWalkable,
@@ -44,6 +45,7 @@ import {
   type UnifiedWorldBlueprint,
 } from '../engine/districtMaps';
 import type { NpcAttitudeResult } from '../engine/worldEchoEngine';
+import type { ChaosFloorTile, ChaosFloorKind } from '../engine/chaosSystem';
 import {
   ensureIsoSpritesLoaded,
   getIsoSprite,
@@ -118,6 +120,7 @@ interface CanvasIsoWorldProps {
   npcAttitudes?: Record<string, NpcAttitudeResult>;
   resolvedPoliceIds?: Set<string>;
   combatState?: CombatState | null;
+  chaosFloorTiles?: ChaosFloorTile[];
   onEncounterPolice?: (
     officer: PatrolOfficerDef,
     playerWorldPos: GridPoint,
@@ -255,6 +258,117 @@ function drawIsoDiamond(
   ctx.lineTo(cx, cy + h * 0.5);
   ctx.lineTo(cx - w * 0.5, cy);
   ctx.closePath();
+}
+
+/**
+ * Draw diegetic 1940s woodcut debuff floor decals directly on isometric cobblestones.
+ * Works identically during overworld exploration and in-place tactical combat.
+ */
+function drawChaosFloorTileOverlay(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  kind: ChaosFloorKind,
+  enhanced: boolean,
+  now: number
+): void {
+  ctx.save();
+  if (kind === 'oil_slick') {
+    const rad = enhanced ? 32 : 25;
+    const og = ctx.createRadialGradient(cx, cy, 3, cx, cy, rad);
+    og.addColorStop(0, 'rgba(18, 15, 12, 0.85)');
+    og.addColorStop(0.65, 'rgba(54, 42, 24, 0.62)');
+    og.addColorStop(1, 'rgba(24, 18, 10, 0)');
+    ctx.fillStyle = og;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rad, rad * 0.48, 0.08, 0, Math.PI * 2);
+    ctx.fill();
+    // Iridescent antique-brass oil sheen rim
+    const sheen = 0.45 + Math.sin(now * 0.0028) * 0.2;
+    ctx.strokeStyle = `rgba(212, 174, 88, ${sheen.toFixed(2)})`;
+    ctx.lineWidth = enhanced ? 1.8 : 1.2;
+    ctx.beginPath();
+    ctx.ellipse(cx - 2, cy - 1, rad * 0.62, rad * 0.27, -0.1, 0.2, Math.PI * 1.45);
+    ctx.stroke();
+  } else if (kind === 'broken_glass') {
+    const spread = enhanced ? 20 : 15;
+    // Soft rubble shadow base
+    ctx.fillStyle = 'rgba(26, 28, 30, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + 1, spread + 8, (spread + 6) * 0.45, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Jagged ink-outlined glass shards
+    const shards = [
+      { dx: -10, dy: -2, s: 7, a: 0.4 },
+      { dx: 6, dy: 2, s: 6.5, a: -0.7 },
+      { dx: -2, dy: 5, s: 5.5, a: 1.1 },
+      { dx: 11, dy: -4, s: 5, a: 0.15 },
+      { dx: -12, dy: 4, s: 4.5, a: -0.35 },
+      ...(enhanced ? [{ dx: 1, dy: -5, s: 6.5, a: 0.8 }, { dx: 15, dy: 3, s: 5, a: -1.1 }] : []),
+    ];
+    shards.forEach((sh, i) => {
+      const glint = 0.62 + Math.sin(now * 0.005 + i * 1.7) * 0.28;
+      ctx.save();
+      ctx.translate(cx + sh.dx, cy + sh.dy);
+      ctx.rotate(sh.a);
+      ctx.fillStyle = `rgba(218, 232, 238, ${glint.toFixed(2)})`;
+      ctx.strokeStyle = '#191714';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(0, -sh.s * 0.6);
+      ctx.lineTo(sh.s * 0.8, sh.s * 0.35);
+      ctx.lineTo(-sh.s * 0.45, sh.s * 0.45);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    });
+  } else if (kind === 'gloom_steam') {
+    const pulse = 0.9 + Math.sin(now * 0.0032) * 0.1;
+    const rad = (enhanced ? 42 : 34) * pulse;
+    const gg = ctx.createRadialGradient(cx, cy - 4, 4, cx, cy - 2, rad);
+    gg.addColorStop(0, 'rgba(30, 38, 46, 0.72)');
+    gg.addColorStop(0.55, 'rgba(84, 102, 118, 0.42)');
+    gg.addColorStop(1, 'rgba(28, 34, 40, 0)');
+    ctx.fillStyle = gg;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy - 3, rad, rad * 0.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    for (let i = 0; i < 3; i++) {
+      const ang = now * 0.0012 + i * 2.1;
+      const sx = cx + Math.cos(ang) * 14;
+      const sy = cy - 6 + Math.sin(ang) * 6;
+      ctx.fillStyle = 'rgba(182, 200, 212, 0.28)';
+      ctx.beginPath();
+      ctx.arc(sx, sy, enhanced ? 11 : 8.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (kind === 'acid_ink') {
+    const rad = enhanced ? 31 : 24;
+    const ag = ctx.createRadialGradient(cx, cy, 2, cx, cy, rad);
+    ag.addColorStop(0, 'rgba(136, 198, 72, 0.68)');
+    ag.addColorStop(0.55, 'rgba(42, 72, 36, 0.62)');
+    ag.addColorStop(1, 'rgba(18, 28, 16, 0)');
+    ctx.fillStyle = ag;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rad, rad * 0.48, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Bubbling ink-acid droplets
+    for (let i = 0; i < (enhanced ? 4 : 3); i++) {
+      const cyc = (now * 0.0018 + i * 0.29) % 1;
+      const bx = cx + Math.sin(i * 2.3 + 0.4) * 12;
+      const by = cy - cyc * 8 + Math.cos(i * 1.6) * 3;
+      ctx.globalAlpha = (1 - cyc) * 0.85;
+      ctx.fillStyle = '#c4f082';
+      ctx.strokeStyle = '#191714';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.arc(bx, by, 2 + cyc * 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
 }
 
 /**
@@ -567,6 +681,10 @@ function drawPropShadow(
       cemetery_gate: 'prop_cemetery_gate',
       canal_bridge: 'prop_canal_bridge',
       sentry_booth: 'prop_sentry_booth',
+      apothecary_shop: 'prop_apothecary_shop',
+      bakery_cafe: 'prop_bakery_cafe',
+      bookshop_facade: 'prop_bookshop_facade',
+      tobacco_corner: 'prop_tobacco_corner',
     };
     const sprite = getIsoSprite(keyMap[variant]);
     if (sprite) {
@@ -750,20 +868,68 @@ function drawPropShadow(
   }
 
   if (prop.kind === 'gaslamp') {
+    const isTriple = prop.lampVariant === 'triple';
     const isDouble = prop.lampVariant === 'double';
-    const sprite = getIsoSprite(isDouble ? 'prop_double_lamp' : 'prop_gaslamp') ?? getIsoSprite('prop_gaslamp');
+    const sprite =
+      getIsoSprite(isTriple ? 'prop_triple_lamp' : isDouble ? 'prop_double_lamp' : 'prop_gaslamp') ??
+      getIsoSprite('prop_gaslamp');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
-    drawContactAo(ctx, p.x, p.y + 2, 12, 5.5, 0.42);
+    drawContactAo(ctx, p.x, p.y + 2, isTriple ? 16 : 12, isTriple ? 7 : 5.5, isTriple ? 0.48 : 0.42);
     if (sprite) {
-      const lampH = Math.max(76, h * 1.38);
+      const lampH = isTriple ? Math.max(96, h * 1.48) : Math.max(76, h * 1.38);
       // Sky-only slender iron post shadow (ignores its own flame!)
       drawDualSpriteShadow(sprite, p.x + (isDouble ? 2 : 0), p.y + 3, lampH, {
         targetH: isDouble ? lampH * 0.85 : lampH,
         reactToLamps: false,
-        lenScale: 0.84,
+        lenScale: isTriple ? 0.88 : 0.84,
         alphaScale: 0.62,
       });
       return;
+    }
+    return;
+  }
+
+  if (prop.kind === 'hanging_sign') {
+    const sprite = getIsoSprite('prop_hanging_sign');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    drawContactAo(ctx, p.x - 4, p.y + 2, 10, 4.5, 0.38);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, p.x, p.y + 3, Math.max(82, h * 1.25), {
+        targetH: Math.max(82, h * 1.25),
+        flipX: (Math.round(prop.gx + prop.gy) & 1) === 1,
+        reactToLamps: true,
+        lenScale: 0.72,
+        alphaScale: 0.58,
+      });
+    }
+    return;
+  }
+
+  if (prop.kind === 'poster_kiosk') {
+    const sprite = getIsoSprite('prop_poster_kiosk');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    drawContactAo(ctx, p.x, p.y + 4, 18, 8, 0.46);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, Math.max(74, h * 1.15), {
+        targetH: Math.max(74, h * 1.15),
+        reactToLamps: true,
+        lenScale: 0.86,
+      });
+    }
+    return;
+  }
+
+  if (prop.kind === 'street_clock') {
+    const sprite = getIsoSprite('prop_street_clock');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    drawContactAo(ctx, p.x, p.y + 3, 13, 6, 0.44);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, Math.max(86, h * 1.2), {
+        targetH: Math.max(86, h * 1.2),
+        reactToLamps: false,
+        lenScale: 0.82,
+        alphaScale: 0.62,
+      });
     }
     return;
   }
@@ -1459,6 +1625,10 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
       cemetery_gate: 'prop_cemetery_gate',
       canal_bridge: 'prop_canal_bridge',
       sentry_booth: 'prop_sentry_booth',
+      apothecary_shop: 'prop_apothecary_shop',
+      bakery_cafe: 'prop_bakery_cafe',
+      bookshop_facade: 'prop_bookshop_facade',
+      tobacco_corner: 'prop_tobacco_corner',
     };
     const sprite = getIsoSprite(keyMap[variant]);
 
@@ -1512,6 +1682,24 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
         ctx.fillStyle = lg;
         ctx.beginPath();
         ctx.arc(lx, ly, 28, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (
+        (variant === 'apothecary_shop' ||
+          variant === 'bakery_cafe' ||
+          variant === 'bookshop_facade' ||
+          variant === 'tobacco_corner') &&
+        lampGlow > 0.14
+      ) {
+        const flick = 0.92 + Math.sin(now * 0.005 + prop.gx * 1.9 + prop.gy * 0.7) * 0.08;
+        const wx = anchor.cx - targetW * 0.14;
+        const wy = anchor.by - targetW * 0.22;
+        const wg = ctx.createRadialGradient(wx, wy, 4, wx, wy, Math.max(38, targetW * 0.34));
+        wg.addColorStop(0, `rgba(255, 208, 118, ${(0.28 * flick * lampGlow).toFixed(3)})`);
+        wg.addColorStop(0.55, `rgba(224, 158, 68, ${(0.1 * flick * lampGlow).toFixed(3)})`);
+        wg.addColorStop(1, 'rgba(224, 158, 68, 0)');
+        ctx.fillStyle = wg;
+        ctx.beginPath();
+        ctx.arc(wx, wy, Math.max(38, targetW * 0.34), 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -1761,20 +1949,23 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     return;
   }
 
-  // --- 1940s WROUGHT-IRON GASLAMP (Single Pole & Double-Arm Bracket Variant) ---
+  // --- 1940s WROUGHT-IRON GASLAMP (Single Pole, Double-Arm Bracket & Grand Triple Candelabra) ---
   if (prop.kind === 'gaslamp') {
+    const isTriple = prop.lampVariant === 'triple';
     const isDouble = prop.lampVariant === 'double';
-    const sprite = getIsoSprite(isDouble ? 'prop_double_lamp' : 'prop_gaslamp') ?? getIsoSprite('prop_gaslamp');
+    const sprite =
+      getIsoSprite(isTriple ? 'prop_triple_lamp' : isDouble ? 'prop_double_lamp' : 'prop_gaslamp') ??
+      getIsoSprite('prop_gaslamp');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
     const flicker = 0.9 + Math.sin(now * 0.008 + prop.gx * 3.1) * 0.1;
     if (sprite) {
-      const lampH = Math.max(76, h * 1.38);
+      const lampH = isTriple ? Math.max(96, h * 1.48) : Math.max(76, h * 1.38);
       // Warm isometric ground gaslight pool illuminating nearby cobbles & wet stones
-      const poolRx = isDouble ? 96 : 82;
-      const poolRy = isDouble ? 44 : 38;
+      const poolRx = isTriple ? 124 : isDouble ? 96 : 82;
+      const poolRy = isTriple ? 58 : isDouble ? 44 : 38;
       const poolGrad = ctx.createRadialGradient(p.x, p.y + 4, 4, p.x, p.y + 4, poolRx);
-      poolGrad.addColorStop(0, `rgba(246, 194, 100, ${(0.28 * flicker * lampGlow).toFixed(3)})`);
-      poolGrad.addColorStop(0.45, `rgba(226, 168, 78, ${(0.12 * flicker * lampGlow).toFixed(3)})`);
+      poolGrad.addColorStop(0, `rgba(248, 200, 108, ${((isTriple ? 0.34 : 0.28) * flicker * lampGlow).toFixed(3)})`);
+      poolGrad.addColorStop(0.45, `rgba(226, 168, 78, ${((isTriple ? 0.16 : 0.12) * flicker * lampGlow).toFixed(3)})`);
       poolGrad.addColorStop(1, 'rgba(226, 168, 78, 0)');
       ctx.save();
       ctx.translate(p.x, p.y + 4);
@@ -1786,12 +1977,12 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
       ctx.restore();
 
       // Wet cobblestone vertical reflection streak beneath gaslamp
-      const reflGrad = ctx.createLinearGradient(p.x, p.y + 2, p.x, p.y + 34);
-      reflGrad.addColorStop(0, `rgba(244, 186, 86, ${(0.26 * flicker * lampGlow).toFixed(3)})`);
+      const reflGrad = ctx.createLinearGradient(p.x, p.y + 2, p.x, p.y + (isTriple ? 44 : 34));
+      reflGrad.addColorStop(0, `rgba(246, 192, 92, ${((isTriple ? 0.32 : 0.26) * flicker * lampGlow).toFixed(3)})`);
       reflGrad.addColorStop(1, 'rgba(244, 186, 86, 0)');
       ctx.fillStyle = reflGrad;
       ctx.beginPath();
-      ctx.ellipse(p.x, p.y + 15, 11, 14, 0, 0, Math.PI * 2);
+      ctx.ellipse(p.x, p.y + (isTriple ? 18 : 15), isTriple ? 15 : 11, isTriple ? 18 : 14, 0, 0, Math.PI * 2);
       ctx.fill();
 
       if (isDouble) {
@@ -1813,10 +2004,26 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
       } else {
         drawAnchoredSprite(ctx, sprite, p.x, p.y + 5, { targetH: lampH, skipRim: true });
       }
+      // Subtle extra glowing halo on the three candelabra globes
+      if (isTriple && lampGlow > 0.14) {
+        for (const [ox, oy, rr] of [
+          [-18, -lampH * 0.68, 20],
+          [0, -lampH * 0.80, 24],
+          [18, -lampH * 0.68, 20],
+        ]) {
+          const gg = ctx.createRadialGradient(p.x + ox, p.y + oy, 2, p.x + ox, p.y + oy, rr);
+          gg.addColorStop(0, `rgba(255, 224, 146, ${(0.42 * flicker * lampGlow).toFixed(3)})`);
+          gg.addColorStop(1, 'rgba(240, 174, 72, 0)');
+          ctx.fillStyle = gg;
+          ctx.beginPath();
+          ctx.arc(p.x + ox, p.y + oy, rr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
       // Volumetric downward gaslamp mist cone
-      const ly = isDouble ? p.y - lampH * 0.72 : p.y - lampH * 0.78;
+      const ly = isTriple ? p.y - lampH * 0.78 : isDouble ? p.y - lampH * 0.72 : p.y - lampH * 0.78;
       const coneGrad = ctx.createLinearGradient(p.x, ly, p.x, p.y + 16);
-      coneGrad.addColorStop(0, `rgba(255, 224, 148, ${(0.24 * flicker * lampGlow).toFixed(3)})`);
+      coneGrad.addColorStop(0, `rgba(255, 224, 148, ${((isTriple ? 0.28 : 0.24) * flicker * lampGlow).toFixed(3)})`);
       coneGrad.addColorStop(0.55, `rgba(232, 174, 84, ${(0.09 * flicker * lampGlow).toFixed(3)})`);
       coneGrad.addColorStop(1, 'rgba(232, 174, 84, 0)');
       ctx.fillStyle = coneGrad;
@@ -2049,6 +2256,60 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
         ctx.fillStyle = g;
         ctx.beginPath();
         ctx.arc(p.x, p.y - 38, 28, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return;
+    }
+  }
+
+  // --- 1940s ORNATE HANGING SHOP SIGNBOARD POST WITH LANTERN CAP ---
+  if (prop.kind === 'hanging_sign') {
+    const sprite = getIsoSprite('prop_hanging_sign');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    if (sprite) {
+      const targetH = Math.max(82, h * 1.25);
+      const flip = (Math.round(prop.gx + prop.gy) & 1) === 1;
+      drawAnchoredSprite(ctx, sprite, p.x, p.y + 6, { targetH, flipX: flip });
+      if (lampGlow > 0.14) {
+        const flick = 0.9 + Math.sin(now * 0.007 + prop.gx * 2.1 + prop.gy) * 0.1;
+        const lx = p.x + (flip ? 14 : -14);
+        const ly = p.y - targetH * 0.86;
+        const g = ctx.createRadialGradient(lx, ly, 2, lx, ly, 24);
+        g.addColorStop(0, `rgba(255, 218, 134, ${(0.48 * flick * lampGlow).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(240, 174, 68, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(lx, ly, 24, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return;
+    }
+  }
+
+  // --- 1940s EUROPEAN MORRIS POSTER ADVERTISING KIOSK PILLAR ---
+  if (prop.kind === 'poster_kiosk') {
+    const sprite = getIsoSprite('prop_poster_kiosk');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    if (sprite) {
+      drawAnchoredSprite(ctx, sprite, p.x, p.y + 9, { targetH: Math.max(76, h * 1.15) });
+      return;
+    }
+  }
+
+  // --- 1940s CAST-IRON SIDEWALK STREET CLOCK POST ---
+  if (prop.kind === 'street_clock') {
+    const sprite = getIsoSprite('prop_street_clock');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    if (sprite) {
+      const targetH = Math.max(88, h * 1.22);
+      drawAnchoredSprite(ctx, sprite, p.x, p.y + 7, { targetH });
+      if (lampGlow > 0.14) {
+        const g = ctx.createRadialGradient(p.x, p.y - targetH * 0.68, 2, p.x, p.y - targetH * 0.68, 26);
+        g.addColorStop(0, `rgba(252, 232, 184, ${(0.36 * lampGlow).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(240, 198, 108, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y - targetH * 0.68, 26, 0, Math.PI * 2);
         ctx.fill();
       }
       return;
@@ -3362,6 +3623,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
   npcAttitudes,
   resolvedPoliceIds,
   combatState,
+  chaosFloorTiles,
   onEncounterPolice,
   onCombatTileClick,
   controlsDisabled,
@@ -3644,6 +3906,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     openTramPanel: (station: CityTramStation) => setTramPanelStation(station),
     resolvedPoliceIds,
     combatState: combatState ?? null,
+    chaosFloorTiles: chaosFloorTiles ?? [],
     onEncounterPolice,
     onCombatTileClick,
   });
@@ -3669,6 +3932,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     openTramPanel: (station: CityTramStation) => setTramPanelStation(station),
     resolvedPoliceIds,
     combatState: combatState ?? null,
+    chaosFloorTiles: chaosFloorTiles ?? [],
     onEncounterPolice,
     onCombatTileClick,
   };
@@ -4644,12 +4908,16 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             ctx.fill();
           }
 
-          // Distinct district-specific woodcut ground washes across the 4 signature quarters
-          // (North Alley yard, Old Cellar basement, Central Park lawns, Fogsea Harbor piers)
-          const inYardBlock = gx >= 214 && gx <= 237 && gy >= 214 && gy <= 237;
-          const inCellarRoom = gx >= 217 && gx <= 234 && gy >= 260 && gy <= 275;
-          const inParkBlock = gx >= 262 && gx <= 285 && gy >= 256 && gy <= 279;
-          const inHarborZone = (gx >= 272 && gx <= 288 && gy >= 216 && gy <= 237) || (tile === 'wood' && gx >= 376);
+          // Distinct district-specific woodcut ground washes derived from each separated district's real origin
+          const yOrig = DISTRICT_ORIGINS.yard;
+          const pOrig = DISTRICT_ORIGINS.park;
+          const hOrig = DISTRICT_ORIGINS.harbor;
+          const inYardBlock = gx >= yOrig.x && gx <= yOrig.x + 23 && gy >= yOrig.y && gy <= yOrig.y + 23;
+          const inCellarRoom = isInsideCellarInterior(gx, gy);
+          const inParkBlock = gx >= pOrig.x && gx <= pOrig.x + 23 && gy >= pOrig.y && gy <= pOrig.y + 23;
+          const inHarborZone =
+            (gx >= hOrig.x && gx <= hOrig.x + 23 && gy >= hOrig.y && gy <= hOrig.y + 23) ||
+            (tile === 'wood' && gx >= 376);
 
           if (inCellarRoom && (tile === 'stone' || tile === 'cobble' || tile === 'carpet')) {
             drawIsoDiamond(ctx, p.x, p.y);
@@ -4692,17 +4960,16 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
 
             const hw = ISO_TILE_W * 0.5;
             const hh = ISO_TILE_H * 0.5;
-            // Isometric unit axis steps across one tile
-            // +X goes (p.x+hw*0.5, p.y+hh*0.5), +Y goes (p.x-hw*0.5, p.y+hh*0.5)
-            const inCoreNS = gy >= 209 && gy <= 286;
-            const inCoreEW = gx >= 209 && gx <= 290;
+            // Only leave the small (246..253, 246..253) central intersection box clear of lane dashes
+            const inCoreNS = gy >= 244 && gy <= 255;
+            const inCoreEW = gx >= 244 && gx <= 255;
 
             const isCrossY =
-              gy === 106 || gy === 117 || gy === 172 || gy === 181 || gy === 197 || gy === 208 ||
-              gy === 286 || gy === 297 || gy === 318 || gy === 327 || gy === 382 || gy === 393;
+              gy === 106 || gy === 117 || gy === 172 || gy === 181 || gy === 243 || gy === 256 ||
+              gy === 318 || gy === 327 || gy === 382 || gy === 393;
             const isCrossX =
-              gx === 106 || gx === 117 || gx === 197 || gx === 208 ||
-              gx === 291 || gx === 302 || gx === 378 || gx === 389;
+              gx === 106 || gx === 117 || gx === 243 || gx === 256 ||
+              gx === 378 || gx === 389;
 
             // Zebra crosswalk stripes at major intersections
             if (
@@ -4725,13 +4992,11 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
               const onNSLine =
                 ((gx === 249 && !inCoreNS && gy > 36 && gy < 463 && gy % 2 === 0) ||
                  (gx === 111 && gy > 116 && gy < 383 && gy % 3 === 0) ||
-                 (gx === 383 && gy > 116 && gy < 194 && gy % 3 === 0) ||
-                 ((gx === 202 || gx === 296) && gy > 208 && gy < 286 && gy % 3 === 0));
+                 (gx === 383 && gy > 116 && gy < 194 && gy % 3 === 0));
               const onEWLine =
                 ((gy === 249 && !inCoreEW && gx > 36 && gx < 378 && gx % 2 === 0) ||
                  (gy === 111 && gx > 116 && gx < 348 && gx % 3 === 0) ||
-                 (gy === 387 && gx > 116 && gx < 348 && gx % 3 === 0) ||
-                 ((gy === 202 || gy === 291) && gx > 208 && gx < 290 && gx % 3 === 0));
+                 (gy === 387 && gx > 116 && gx < 348 && gx % 3 === 0));
 
               if (onNSLine) {
                 ctx.strokeStyle = 'rgba(222, 212, 186, 0.28)';
@@ -5120,6 +5385,14 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           ctx.setLineDash([]);
           ctx.restore();
         }
+        // Diegetic overworld Physical Chaos floor decals (subtle woodcut stains, zero UI clutter!)
+        const overworldFloors = latestRef.current.chaosFloorTiles;
+        if (overworldFloors && overworldFloors.length > 0) {
+          for (const ft of overworldFloors) {
+            const ep = gridToIso(ft.gx + 0.5, ft.gy + 0.5);
+            drawChaosFloorTileOverlay(ctx, ep.x, ep.y, ft.kind, ft.strength === 'enhanced', now);
+          }
+        }
       } else {
         // Draw crisp in-place tactical grid diamonds directly on the original map floor!
         const tTiles = computeTargetTiles(liveCombat, walkable);
@@ -5132,6 +5405,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             ? 'rgba(218, 172, 82, 0.28)'
             : liveCombat.actionMode === 'tripwire'
             ? 'rgba(202, 108, 62, 0.28)'
+            : liveCombat.actionMode === 'sabotage'
+            ? 'rgba(218, 128, 52, 0.34)'
             : 'rgba(182, 58, 52, 0.34)';
         const modeStroke =
           liveCombat.actionMode === 'move'
@@ -5142,6 +5417,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             ? 'rgba(236, 198, 108, 0.82)'
             : liveCombat.actionMode === 'tripwire'
             ? 'rgba(228, 146, 88, 0.82)'
+            : liveCombat.actionMode === 'sabotage'
+            ? 'rgba(244, 180, 92, 0.92)'
             : 'rgba(228, 102, 92, 0.88)';
         for (const tt of tTiles) {
           const tp = gridToIso(tt.x + 0.5, tt.y + 0.5);
@@ -5270,6 +5547,13 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             ctx.ellipse(ep.x, ep.y, 6 + rWave2 * 22, 3 + rWave2 * 11, 0, 0, Math.PI * 2);
             ctx.stroke();
             ctx.restore();
+          } else if (
+            ef.kind === 'oil_slick' ||
+            ef.kind === 'broken_glass' ||
+            ef.kind === 'gloom_steam' ||
+            ef.kind === 'acid_ink'
+          ) {
+            drawChaosFloorTileOverlay(ctx, ep.x, ep.y, ef.kind, ef.strength === 'enhanced', now);
           }
         }
       }

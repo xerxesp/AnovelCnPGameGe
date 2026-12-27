@@ -1,15 +1,30 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Dices, Lock, Sparkles, X } from 'lucide-react';
+import { Check, Dices, Eye, Flame, Hammer, Lock, ShieldOff, Sparkles, X } from 'lucide-react';
 import { CrpgTraitIcon } from './CrpgIcons';
 import {
   TRAITS,
   type DialogueChoice,
   type DialogueNode,
+  type MapId,
   type TraitId,
 } from '../data/crpgWorld';
 import { resolveSpeakerPortrait } from '../data/portraits';
 import type { TimePhaseId } from '../engine/clockSchedule';
 import type { NpcAttitudeResult } from '../engine/worldEchoEngine';
+import {
+  canDismantleCommandNode,
+  CHAOS_FLOOR_META,
+  getCommandChainForEntity,
+  getDistrictOpinionPressure,
+  getEntitySabotageSpec,
+  getEntitySocialConflict,
+  getOpinionPressureMeta,
+  type ChaosWorldState,
+  type CommandNodeDef,
+  type EliteCommandChainDef,
+  type SabotagePropSpec,
+  type SocialConflictDef,
+} from '../engine/chaosSystem';
 import { hasNpcVoiceProfile, startNpcSpeech, stopNpcSpeech } from '../utils/sound';
 
 /** Pure exit or modal-open choices remain repeatable; story/reward/branch choices lock after selection. */
@@ -51,11 +66,18 @@ interface ChroniclePanelProps {
   consistentLinkCount: number;
   verifiedTargetIds: Set<string>;
   collectedClues: Set<number>;
+  collectedDossiers?: Set<string>;
+  currentMap?: MapId;
+  chaosState?: ChaosWorldState | null;
   usedChoiceIds: Set<string>;
   failedWhiteChecks: Record<string, number>;
   passedChecks: Set<string>;
   attemptedRedChecks: Set<string>;
   onSelectChoice: (choice: DialogueChoice, effectiveDifficulty?: number) => void;
+  onObserveConflict?: (conflict: SocialConflictDef) => void;
+  onInstigateConflict?: (conflict: SocialConflictDef) => void;
+  onTriggerSabotage?: (spec: SabotagePropSpec) => void;
+  onDismantleCommand?: (chain: EliteCommandChainDef, node: CommandNodeDef) => void;
   onClose: () => void;
 }
 
@@ -102,15 +124,23 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
   consistentLinkCount,
   verifiedTargetIds,
   collectedClues,
+  collectedDossiers,
+  currentMap = 'yard',
+  chaosState,
   usedChoiceIds,
   failedWhiteChecks,
   passedChecks,
   attemptedRedChecks,
   onSelectChoice,
+  onObserveConflict,
+  onInstigateConflict,
+  onTriggerSabotage,
+  onDismantleCommand,
   onClose,
 }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [portraitFailed, setPortraitFailed] = useState(false);
+  const [chaosPanelOpen, setChaosPanelOpen] = useState(false);
   const lastSpokenIdRef = useRef<string | null>(null);
   const typeTimerRef = useRef<number | null>(null);
   const [typingState, setTypingState] = useState<{
@@ -343,6 +373,17 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
 
   if (!open || !activeNode) return null;
 
+  const entityConflict = getEntitySocialConflict(activeEntityId);
+  const entitySabotage = getEntitySabotageSpec(activeEntityId);
+  const entityCommand = getCommandChainForEntity(activeEntityId);
+  const activeDistrict = entityConflict?.district ?? entitySabotage?.district ?? entityCommand?.chain.district ?? currentMap;
+  const opinionLevel = chaosState ? getDistrictOpinionPressure(chaosState, activeDistrict) : 0;
+  const opinionMeta = getOpinionPressureMeta(opinionLevel);
+  const latestDistrictEvent = chaosState
+    ? [...chaosState.recentEvents].reverse().find((ev) => ev.district === activeDistrict) ?? null
+    : null;
+  const hasChaosActions = Boolean(entityConflict || entitySabotage || entityCommand || opinionLevel > 0 || latestDistrictEvent);
+
   const attitudeColor =
     activeAttitude?.level === 'hostile'
       ? '#e2887d'
@@ -460,21 +501,159 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              stopTypewriter();
-              stopNpcSpeech();
-              onClose();
-            }}
-            title="结束当前对话 [Esc]"
-            className="text-[11.5px] text-[#b8aa92] hover:text-[#f5ead2] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer px-1.5 py-0.5"
-          >
-            <span>离开</span>
-            <span className="hidden sm:inline font-mono-num text-[10px] text-[#8d806b]">[Esc]</span>
-            <X className="w-3.5 h-3.5" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {hasChaosActions && chaosState && (
+              <button
+                type="button"
+                onClick={() => setChaosPanelOpen((v) => !v)}
+                className={`inline-flex items-center gap-1 border px-2 py-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                  chaosPanelOpen
+                    ? 'border-[#e3b25d] bg-[#3f2c17] text-[#fbead0]'
+                    : 'border-[#c59b45]/45 bg-[#221a12] text-[#e0c482] hover:border-[#e3b25d]'
+                }`}
+              >
+                <Flame className="w-3 h-3 text-[#d97c52]" />
+                <span>混乱手段</span>
+                {opinionLevel > 0 && (
+                  <span className="font-mono text-[10px]" style={{ color: opinionMeta.color }}>
+                    · 舆{opinionLevel}
+                  </span>
+                )}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                stopTypewriter();
+                stopNpcSpeech();
+                onClose();
+              }}
+              title="结束当前对话 [Esc]"
+              className="text-[11.5px] text-[#b8aa92] hover:text-[#f5ead2] transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer px-1.5 py-0.5"
+            >
+              <span>离开</span>
+              <span className="hidden sm:inline font-mono-num text-[10px] text-[#8d806b]">[Esc]</span>
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </header>
+
+        {/* Inline Chaos Control Deck (strictly inside dialogue panel, no global HUD meter!) */}
+        {chaosPanelOpen && chaosState && hasChaosActions && (
+          <div className="shrink-0 border-b border-[#c59b45]/35 bg-[#1b1510] px-4 py-2.5 text-[11.5px] space-y-2 max-h-[168px] overflow-y-auto">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#c59b45]/18 pb-1">
+              <span className="font-mono text-[10.5px]" style={{ color: opinionMeta.color }}>
+                本区舆论：{opinionMeta.label} · {opinionMeta.effectText}
+              </span>
+              {chaosState.playerBuffs.length > 0 && (
+                <span className="font-mono text-[10px] text-[#83c9a4]">
+                  增益：{chaosState.playerBuffs.map((b) => b.title).join(' / ')}
+                </span>
+              )}
+            </div>
+
+            {latestDistrictEvent && (
+              <div className="border-l-2 border-[#d9b265] bg-[#251d14] px-2.5 py-1 text-[11px] text-[#e8dcc2]">
+                <strong className="text-[#f0c775]">{latestDistrictEvent.title}：</strong>
+                <span>{latestDistrictEvent.summary}</span>
+              </div>
+            )}
+
+            {entityConflict && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="font-semibold text-[#f1e7d2]">
+                    社会混乱 · {entityConflict.pairLabel}（{entityConflict.title}）
+                  </div>
+                  <p className="text-[10.5px] text-[#b8aa92]">
+                    {entityConflict.stageLines[chaosState.socialStages[entityConflict.id] ?? 'dormant']}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {!chaosState.observedConflicts.includes(entityConflict.id) && onObserveConflict && (
+                    <button
+                      type="button"
+                      onClick={() => onObserveConflict(entityConflict)}
+                      className="inline-flex items-center gap-1 border border-[#c59b45]/55 bg-[#261f16] px-2 py-1 text-[10.5px] text-[#e5cfa0] hover:bg-[#382d1f] cursor-pointer"
+                    >
+                      <Eye className="w-3 h-3" />
+                      <span>观察破绽</span>
+                    </button>
+                  )}
+                  {onInstigateConflict && (
+                    <button
+                      type="button"
+                      disabled={(chaosState.socialStages[entityConflict.id] ?? 'dormant') === 'uproar'}
+                      onClick={() => onInstigateConflict(entityConflict)}
+                      className="inline-flex items-center gap-1 border border-[#c44a3f] bg-[#4a201b] px-2.5 py-1 text-[10.5px] font-bold text-[#fae6e0] hover:bg-[#622a23] disabled:opacity-45 cursor-pointer"
+                    >
+                      <Flame className="w-3 h-3" />
+                      <span>挑拨离间</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {entitySabotage && onTriggerSabotage && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#c59b45]/12 pt-1.5">
+                <div className="min-w-0 flex-1">
+                  <div className="font-semibold text-[#f1e7d2]">
+                    物理混乱 · {entitySabotage.label}
+                  </div>
+                  <p className="text-[10.5px] text-[#b8aa92]">
+                    生成「{CHAOS_FLOOR_META[entitySabotage.floorKind].name}」（{CHAOS_FLOOR_META[entitySabotage.floorKind].shortTag}）
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onTriggerSabotage(entitySabotage)}
+                  className="inline-flex items-center gap-1 border border-[#d9b265] bg-[#3d2e17] px-2.5 py-1 text-[10.5px] font-bold text-[#faedd0] hover:bg-[#523d1e] cursor-pointer shrink-0"
+                >
+                  <Hammer className="w-3 h-3" />
+                  <span>破坏场景 (QTE)</span>
+                </button>
+              </div>
+            )}
+
+            {entityCommand && onDismantleCommand && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#c59b45]/12 pt-1.5">
+                <div className="min-w-0 flex-1">
+                  <div className="font-semibold text-[#f1e7d2]">
+                    权力混乱 · {entityCommand.chain.eliteName} · {entityCommand.node.label}
+                  </div>
+                  <p className="text-[10.5px] text-[#b8aa92]">
+                    {chaosState.dismantledNodes.includes(entityCommand.node.id)
+                      ? `已瓦解：「${entityCommand.node.traitDisplayName}」已失效`
+                      : entityCommand.node.description}
+                  </p>
+                </div>
+                {(() => {
+                  const done = chaosState.dismantledNodes.includes(entityCommand.node.id);
+                  const chk = canDismantleCommandNode(
+                    chaosState,
+                    entityCommand.node,
+                    entityCommand.chain.district,
+                    collectedClues,
+                    collectedDossiers ?? new Set()
+                  );
+                  return (
+                    <button
+                      type="button"
+                      disabled={done || !chk.ok}
+                      title={!done && !chk.ok ? chk.reason : undefined}
+                      onClick={() => onDismantleCommand(entityCommand.chain, entityCommand.node)}
+                      className="inline-flex items-center gap-1 border border-[#5a9a86] bg-[#1e3d32] px-2.5 py-1 text-[10.5px] font-bold text-[#dff5ec] hover:bg-[#275142] disabled:opacity-45 cursor-pointer shrink-0"
+                    >
+                      <ShieldOff className="w-3 h-3" />
+                      <span>{done ? '已瓦解' : chk.ok ? '瓦解指挥权' : '线索不足'}</span>
+                    </button>
+                  );
+                })()}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Scrolling Literary Transcript (no chat bubbles) */}
         <div

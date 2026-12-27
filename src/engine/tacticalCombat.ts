@@ -13,6 +13,22 @@ import type { TruthId } from '../data/gameData';
 import type { GridPoint, WalkabilityGrid } from './pathfinding';
 import { findAStarPath } from './pathfinding';
 import { DISTRICT_BLUEPRINTS, localToWorldGrid, UNIFIED_WORLD_BLUEPRINT } from './districtMaps';
+import {
+  CHAOS_FLOOR_META,
+  canDismantleCommandNode,
+  getActiveApBoost,
+  getActiveHpShield,
+  getDisabledEliteTraitKeys,
+  getDistrictOpinionPressure,
+  getEliteCommandChain,
+  getOpinionPressureMeta,
+  getWorldFloorTilesNear,
+  hasFreeDrinkBuff,
+  type ChaosFloorKind,
+  type ChaosWorldState,
+  type EliteTraitKey,
+  type QteTier,
+} from './chaosSystem';
 
 export type BrewedDrinkType = 'none' | 'poison_brew' | 'sleep_draft' | 'spicy_tonic';
 
@@ -22,6 +38,7 @@ export type CombatActionMode =
   | 'distraction'
   | 'tripwire'
   | 'strike'
+  | 'sabotage'
   | 'idle';
 
 export type CombatPhase =
@@ -66,10 +83,17 @@ export interface PatrolOfficerDef {
 
 export interface CombatTileEffect {
   id: string;
-  kind: 'smoke' | 'tripwire' | 'distraction' | 'poison_spill';
+  kind:
+    | 'smoke'
+    | 'tripwire'
+    | 'distraction'
+    | 'poison_spill'
+    | ChaosFloorKind;
   gx: number;
   gy: number;
   turnsLeft: number;
+  strength?: 'normal' | 'enhanced';
+  sourceLabel?: string;
 }
 
 export interface CombatFloatingText {
@@ -128,13 +152,14 @@ export interface PersuasionOption {
   id: string;
   label: string;
   sublabel: string;
-  trait: TraitId | 'truth' | 'bribe' | 'leverage';
+  trait: TraitId | 'truth' | 'bribe' | 'leverage' | 'power_break';
   dc: number;
   resolveDamage: number;
   failResolveBackfire: number;
   coinCost?: number;
   requiresTruth?: boolean;
   requiresImpaired?: boolean;
+  powerNodeId?: string;
   playerLine: string;
   successReply: string;
   failReply: string;
@@ -477,7 +502,17 @@ export interface CombatState {
   lastRollSummary: string | null;
   /** Position to safely return to if escaped or arrested */
   retreatWorldPos: GridPoint;
+  /** Live Chaos snapshot synced into combat (strictly displayed inside combat HUD) */
+  chaosOpinion: 0 | 1 | 2 | 3;
+  disabledEliteTraits: EliteTraitKey[];
+  allyAssistName: string | null;
+  allyAssistTriggered: boolean;
+  activeBuffLabels: string[];
+  /** Selected floor tile kind when sabotaging terrain in combat */
+  pendingSabotageKind: ChaosFloorKind;
 }
+
+export const SABOTAGE_RANGE = 2;
 
 const MOVE_RANGE_TILES = 3;
 export const OFFER_DRINK_RANGE = 3;
@@ -551,7 +586,8 @@ export function computeOfficerIntent(
 export function createCombatState(
   officer: PatrolOfficerDef,
   playerWorldPos: GridPoint,
-  officerWorldPos: GridPoint
+  officerWorldPos: GridPoint,
+  chaosState?: ChaosWorldState | null
 ): CombatState {
   const px = Math.round(playerWorldPos.x);
   const py = Math.round(playerWorldPos.y);
@@ -560,17 +596,58 @@ export function createCombatState(
   if (ex === px && ey === py) {
     ex = Math.min(UNIFIED_WORLD_BLUEPRINT.size - 2, ex + 1);
   }
+
+  const apBoost = chaosState ? getActiveApBoost(chaosState) : 0;
+  const hpShield = chaosState ? getActiveHpShield(chaosState) : 0;
+  const freeDrink = chaosState ? hasFreeDrinkBuff(chaosState) : false;
+  const opinion = chaosState ? getDistrictOpinionPressure(chaosState, officer.district) : 0;
+  const disabledEliteTraits =
+    chaosState && officer.tier === 'elite'
+      ? getDisabledEliteTraitKeys(chaosState, officer.id)
+      : [];
+
+  let allyAssistName: string | null = null;
+  if (chaosState && officer.tier === 'elite') {
+    const chain = getEliteCommandChain(officer.id);
+    if (chain) {
+      const defectedSub = chain.subordinateIds.find((sid) =>
+        chaosState.defectedOfficerIds.includes(sid)
+      );
+      if (defectedSub) {
+        const subDef = PATROL_OFFICERS.find((o) => o.id === defectedSub);
+        allyAssistName = subDef?.name ?? '倒戈哨兵';
+      }
+    }
+  }
+
+  const activeBuffLabels: string[] = [];
+  if (apBoost > 0) activeBuffLabels.push(`行动上限 +${apBoost}`);
+  if (hpShield > 0) activeBuffLabels.push(`街头护盾 +${hpShield}`);
+  if (freeDrink) activeBuffLabels.push('开局自带毒酒');
+
+  const syncedTiles: CombatTileEffect[] = chaosState
+    ? getWorldFloorTilesNear(chaosState, { x: px, y: py }, 14).map((t) => ({
+        id: t.id,
+        kind: t.kind,
+        gx: t.gx,
+        gy: t.gy,
+        turnsLeft: 6,
+        strength: t.strength,
+        sourceLabel: t.sourceLabel,
+      }))
+    : [];
+
   const player: CombatPlayerState = {
     gx: px,
     gy: py,
-    hp: 60,
-    maxHp: 60,
-    ap: 3,
-    maxAp: 3,
+    hp: 60 + hpShield,
+    maxHp: 60 + hpShield,
+    ap: 3 + apBoost,
+    maxAp: 3 + apBoost,
     guarding: false,
     hiddenTurns: 0,
     rattledTurns: 0,
-    brewedDrink: 'none',
+    brewedDrink: freeDrink ? 'poison_brew' : 'none',
     drinksOffered: 0,
   };
   const enemy: CombatEnemyState = {
@@ -578,9 +655,9 @@ export function createCombatState(
     gy: ey,
     hp: officer.maxHp,
     maxHp: officer.maxHp,
-    resolve: officer.maxResolve,
+    resolve: Math.max(12, officer.maxResolve - opinion * 5),
     maxResolve: officer.maxResolve,
-    alertLevel: officer.tier === 'elite' ? 2 : 1,
+    alertLevel: officer.tier === 'elite' ? (opinion >= 2 ? 1 : 2) : opinion >= 1 ? 0 : 1,
     poisonedTurns: 0,
     drowsyTurns: 0,
     coughingTurns: 0,
@@ -595,6 +672,33 @@ export function createCombatState(
   enemy.intentLabel = intent.label;
   enemy.intentTile = intent.tile;
 
+  const chaosIntroLogs: CombatLogEntry[] = [];
+  if (opinion > 0) {
+    const oMeta = getOpinionPressureMeta(opinion);
+    chaosIntroLogs.push({
+      id: makeFxId('log'),
+      speaker: '舆论压力',
+      text: `本区处于「${oMeta.label}」：${oMeta.effectText}。`,
+      tone: 'system',
+    });
+  }
+  if (disabledEliteTraits.length > 0) {
+    chaosIntroLogs.push({
+      id: makeFxId('log'),
+      speaker: '权力瓦解',
+      text: `已废除${officer.name}的 ${disabledEliteTraits.length} 项指挥特性，权力链出现裂痕！`,
+      tone: 'persuade',
+    });
+  }
+  if (syncedTiles.length > 0) {
+    chaosIntroLogs.push({
+      id: makeFxId('log'),
+      speaker: '地形连锁',
+      text: `现场继承了街区留下的 ${syncedTiles.length} 处减益地面，可引敌踩踏削弱！`,
+      tone: 'system',
+    });
+  }
+
   return {
     officer,
     phase: 'player',
@@ -604,7 +708,7 @@ export function createCombatState(
     brewMenuOpen: false,
     player,
     enemy,
-    tileEffects: [],
+    tileEffects: syncedTiles,
     floatingTexts: [
       {
         id: makeFxId('ft'),
@@ -624,10 +728,11 @@ export function createCombatState(
         text: officer.introLine,
         tone: 'enemy',
       },
+      ...chaosIntroLogs,
       {
         id: makeFxId('log'),
         speaker: '战术提示',
-        text: '点击蓝色菱格移动；可「调制特饮」请巡警喝下触发中毒/昏睡机制，或点击「嘴炮说服」动摇戒心。',
+        text: '可「破坏地形」触发滑动指针 QTE 制造减益地面；也可「嘴炮说服」瓦解指挥链或动摇戒心。',
         tone: 'system',
       },
     ],
@@ -640,6 +745,12 @@ export function createCombatState(
       officer.district,
       DISTRICT_BLUEPRINTS[officer.district].spawn
     ),
+    chaosOpinion: opinion,
+    disabledEliteTraits,
+    allyAssistName,
+    allyAssistTriggered: false,
+    activeBuffLabels,
+    pendingSabotageKind: 'broken_glass',
   };
 }
 
@@ -712,8 +823,13 @@ export function computeTargetTiles(
     const dist = gridChebyshev({ x: player.gx, y: player.gy }, { x: enemy.gx, y: enemy.gy });
     return dist <= STRIKE_RANGE ? [{ x: enemy.gx, y: enemy.gy }] : [];
   }
-  if (actionMode === 'distraction' || actionMode === 'tripwire') {
-    const range = actionMode === 'distraction' ? DISTRACTION_RANGE : TRIPWIRE_RANGE;
+  if (actionMode === 'distraction' || actionMode === 'tripwire' || actionMode === 'sabotage') {
+    const range =
+      actionMode === 'distraction'
+        ? DISTRACTION_RANGE
+        : actionMode === 'sabotage'
+        ? SABOTAGE_RANGE
+        : TRIPWIRE_RANGE;
     const size = walkable.width;
     const res: GridPoint[] = [];
     for (let dy = -range; dy <= range; dy++) {
@@ -723,7 +839,7 @@ export function computeTargetTiles(
         if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
         if (!walkable.isWalkable(nx, ny)) continue;
         if (nx === player.gx && ny === player.gy) continue;
-        if (nx === enemy.gx && ny === enemy.gy) continue;
+        if (actionMode !== 'sabotage' && nx === enemy.gx && ny === enemy.gy) continue;
         if (Math.abs(dx) + Math.abs(dy) <= range + 1) {
           res.push({ x: nx, y: ny });
         }
@@ -927,17 +1043,20 @@ export function applyOfferDrink(state: CombatState): CombatState {
 
   const recipe = BREW_RECIPE_MAP[drink];
   const isElite = state.officer.tier === 'elite';
-  const resist = state.officer.drinkResist ?? 0;
+  const debuffs = getEnemyFloorDebuffs(state);
+  const poisonResistDisabled = state.disabledEliteTraits.includes('poison_resist');
+  const resist = poisonResistDisabled ? 0 : (state.officer.drinkResist ?? 0);
   // Regular calm officers drink easily; alert elites actively scrutinize drinks unless distracted, hidden, or drowsy!
   const distracted =
     Boolean(state.enemy.distractedTarget) ||
     state.enemy.drowsyTurns > 0 ||
     state.player.hiddenTurns > 0 ||
+    poisonResistDisabled ||
     (!isElite && state.enemy.alertLevel <= 0);
-  const rollMod = 1;
+  const rollMod = 1 + (debuffs.onGloom ? 2 : 0) + (state.chaosOpinion >= 2 ? 1 : 0);
   const d1 = 1 + Math.floor(Math.random() * 6);
   const d2 = 1 + Math.floor(Math.random() * 6);
-  const drinkDc = 7 + resist + (state.enemy.alertLevel === 2 ? 1 : 0);
+  const drinkDc = Math.max(4, 7 + resist + (state.enemy.alertLevel === 2 ? 1 : 0) - state.chaosOpinion);
   const acceptedFully = distracted || d1 + d2 + rollMod >= drinkDc;
 
   const dmg = acceptedFully ? recipe.instantDamage : Math.ceil(recipe.instantDamage * (isElite ? 0.35 : 0.6));
@@ -1194,7 +1313,13 @@ export function applyFlashlightStrike(state: CombatState): CombatState {
     state.enemy.coughingTurns > 0 ||
     Boolean(state.enemy.distractedTarget);
   const bonus = impaired ? 10 : 0;
-  const armorScale = !impaired && state.officer.armorReduction ? 1 - state.officer.armorReduction : 1;
+  const enemyDebuffs = getEnemyFloorDebuffs(state);
+  const armorBroken =
+    state.disabledEliteTraits.includes('armor') || enemyDebuffs.armorStripped;
+  const armorScale =
+    !impaired && !armorBroken && state.officer.armorReduction
+      ? 1 - state.officer.armorReduction
+      : 1;
   const dmg = Math.max(4, Math.round((11 + bonus) * armorScale));
   const nextEnemy: CombatEnemyState = {
     ...state.enemy,
@@ -1345,19 +1470,225 @@ export function applyEscape(state: CombatState): CombatState {
   return next;
 }
 
+export interface EnemyFloorDebuffSummary {
+  attackMult: number;
+  speedPenalty: number;
+  blockWhistle: boolean;
+  armorStripped: boolean;
+  persuasionBonus: number;
+  onOil: boolean;
+  onGlass: boolean;
+  onGloom: boolean;
+  onAcid: boolean;
+  labels: string[];
+}
+
+export function getEnemyFloorDebuffs(state: CombatState): EnemyFloorDebuffSummary {
+  const activeOnEnemy = state.tileEffects.filter(
+    (e) =>
+      e.gx === state.enemy.gx &&
+      e.gy === state.enemy.gy &&
+      (e.kind === 'oil_slick' ||
+        e.kind === 'broken_glass' ||
+        e.kind === 'gloom_steam' ||
+        e.kind === 'acid_ink')
+  );
+  let attackMult = 1;
+  let speedPenalty = 0;
+  let blockWhistle = false;
+  let armorStripped = false;
+  let persuasionBonus = 0;
+  let onOil = false;
+  let onGlass = false;
+  let onGloom = false;
+  let onAcid = false;
+  const labels: string[] = [];
+
+  for (const ef of activeOnEnemy) {
+    const enh = ef.strength === 'enhanced';
+    if (ef.kind === 'oil_slick') {
+      onOil = true;
+      speedPenalty += enh ? 2 : 1;
+      labels.push(enh ? '油污(速-2)' : '油污(速-1)');
+    } else if (ef.kind === 'broken_glass') {
+      onGlass = true;
+      attackMult *= enh ? 0.58 : 0.7;
+      labels.push(enh ? '碎玻璃(攻-42%)' : '碎玻璃(攻-30%)');
+    } else if (ef.kind === 'gloom_steam') {
+      onGloom = true;
+      blockWhistle = true;
+      persuasionBonus += enh ? 2 : 1;
+      labels.push('暗影雾(禁哨/距缩)');
+    } else if (ef.kind === 'acid_ink') {
+      onAcid = true;
+      armorStripped = true;
+      attackMult *= 0.8;
+      labels.push('墨酸(破甲/攻-20%)');
+    }
+  }
+  return {
+    attackMult,
+    speedPenalty,
+    blockWhistle,
+    armorStripped,
+    persuasionBonus,
+    onOil,
+    onGlass,
+    onGloom,
+    onAcid,
+    labels,
+  };
+}
+
+/**
+ * Apply Physical Chaos floor sabotage after the player resolves the sliding-needle QTE.
+ */
+export function applySabotageFloor(
+  state: CombatState,
+  target: GridPoint,
+  kind: ChaosFloorKind,
+  tier: QteTier
+): CombatState {
+  if (state.phase !== 'player' || state.player.ap <= 0) return state;
+  const apLeft = state.player.ap - 1;
+  const meta = CHAOS_FLOOR_META[kind];
+
+  if (tier === 'miss') {
+    const nextEnemy: CombatEnemyState = {
+      ...state.enemy,
+      alertLevel: 2,
+      lastSpeechText: '什么动静！别想在巷子里搞小动作！',
+      lastSpeechNonce: state.enemy.lastSpeechNonce + 1,
+    };
+    const next: CombatState = {
+      ...state,
+      actionMode: 'move',
+      player: { ...state.player, ap: apLeft },
+      enemy: nextEnemy,
+      lastRollSummary: `破坏判定失手 · 未生成地面，惊动了${state.officer.name}`,
+      floatingTexts: appendFloat(state.floatingTexts, target.x, target.y, '失手惊动！', 'damage'),
+      combatLog: appendLog(
+        state.combatLog,
+        '破坏地形',
+        `你在 (${target.x}, ${target.y}) 失手磕响物件，未能制造有效减益地面。`,
+        'system'
+      ),
+    };
+    if (apLeft <= 0) {
+      next.pendingEnemyTurn = true;
+      next.phase = 'enemy';
+    }
+    return next;
+  }
+
+  const strength = tier === 'perfect' ? 'enhanced' : 'normal';
+  const turnsLeft = tier === 'perfect' ? 5 : 4;
+  const newEffects: CombatTileEffect[] = [
+    {
+      id: makeFxId('cf'),
+      kind,
+      gx: target.x,
+      gy: target.y,
+      turnsLeft,
+      strength,
+      sourceLabel: '战斗破坏',
+    },
+  ];
+  if (tier === 'perfect') {
+    const adjX = target.x + (target.x <= state.enemy.gx ? 1 : -1);
+    newEffects.push({
+      id: makeFxId('cf'),
+      kind,
+      gx: adjX,
+      gy: target.y,
+      turnsLeft,
+      strength,
+      sourceLabel: '精准波及',
+    });
+  }
+
+  const filteredPrev = state.tileEffects.filter(
+    (e) => !newEffects.some((ne) => ne.gx === e.gx && ne.gy === e.gy && e.kind === ne.kind)
+  );
+
+  // Instant slight resolve hit if created directly beneath the officer
+  const hitsEnemyTile = newEffects.some(
+    (ne) => ne.gx === state.enemy.gx && ne.gy === state.enemy.gy
+  );
+  const nextEnemy: CombatEnemyState = hitsEnemyTile
+    ? {
+        ...state.enemy,
+        resolve: Math.max(0, state.enemy.resolve - (tier === 'perfect' ? 8 : 4)),
+        hp: Math.max(0, state.enemy.hp - (kind === 'broken_glass' && tier === 'perfect' ? 6 : 0)),
+        lastSpeechText: `可恶！脚下是什么——${meta.name}！`,
+        lastSpeechNonce: state.enemy.lastSpeechNonce + 1,
+      }
+    : state.enemy;
+
+  let next: CombatState = {
+    ...state,
+    actionMode: 'move',
+    player: { ...state.player, ap: apLeft },
+    enemy: nextEnemy,
+    tileEffects: [...filteredPrev, ...newEffects],
+    lastRollSummary:
+      tier === 'perfect'
+        ? `精准破坏 · 铺设 2 格强化${meta.name}（${meta.shortTag}）`
+        : `勉强破坏 · 铺设 1 格${meta.name}（${meta.shortTag}）`,
+    floatingTexts: appendFloat(
+      state.floatingTexts,
+      target.x,
+      target.y,
+      tier === 'perfect' ? `精准·${meta.name}` : meta.name,
+      'status'
+    ),
+    skillAnims: appendAnim(state.skillAnims, {
+      kind: kind === 'gloom_steam' ? 'smoke' : 'tripwire_trigger',
+      fromGx: state.player.gx,
+      fromGy: state.player.gy,
+      toGx: target.x,
+      toGy: target.y,
+      durationMs: 780,
+      shakePx: tier === 'perfect' ? 5.5 : 3,
+      hitTarget: hitsEnemyTile ? 'enemy' : null,
+    }),
+    combatLog: appendLog(
+      state.combatLog,
+      '物理混乱',
+      `你以「${tier === 'perfect' ? '精准破坏' : '勉强破坏'}」造出${meta.name}（${meta.effectText}）。`,
+      'player'
+    ),
+  };
+
+  next = checkOfficerDefeated(next);
+  if (next.phase === 'player' && apLeft <= 0) {
+    next.pendingEnemyTurn = true;
+    next.phase = 'enemy';
+  }
+  return next;
+}
+
 /**
  * Dynamic persuasion dialogue choices tied to the player's traits, coins, unlocked truths,
- * and whether the police officer is currently poisoned/drowsy/coughing/distracted!
+ * active Chaos debuffs / opinion pressure, and Power Chaos command-chain dismantling!
  */
 export function buildPersuasionOptions(
   state: CombatState,
   unlockedTruths: TruthId[],
-  coins: number
+  coins: number,
+  chaosState?: ChaosWorldState | null,
+  collectedClues?: Set<number>,
+  collectedDossiers?: Set<string>
 ): PersuasionOption[] {
   const { officer, enemy } = state;
+  const debuffs = getEnemyFloorDebuffs(state);
   const impaired =
     enemy.poisonedTurns > 0 || enemy.drowsyTurns > 0 || enemy.coughingTurns > 0 || enemy.stunnedTurns > 0;
-  const discount = (impaired ? 2 : 0) + (enemy.distractedTarget ? 1 : 0);
+  const discount =
+    (impaired ? 2 : 0) +
+    (enemy.distractedTarget ? 1 : 0) +
+    state.chaosOpinion +
+    debuffs.persuasionBonus;
   const resDc = officer.persuasionResist ?? 0;
 
   const options: PersuasionOption[] = [
@@ -1449,6 +1780,41 @@ export function buildPersuasionOptions(
     });
   }
 
+  // Power Chaos: inject in-combat command-chain dismantling options for elites!
+  if (officer.tier === 'elite' && chaosState) {
+    const chain = getEliteCommandChain(officer.id);
+    if (chain) {
+      for (const node of chain.nodes) {
+        if (state.disabledEliteTraits.includes(node.disablesTrait) || chaosState.dismantledNodes.includes(node.id)) {
+          continue;
+        }
+        const check = canDismantleCommandNode(
+          chaosState,
+          node,
+          officer.district,
+          collectedClues ?? new Set(),
+          collectedDossiers ?? new Set()
+        );
+        if (check.ok) {
+          options.unshift({
+            id: `power_break_${node.id}`,
+            label: `瓦解指挥链：${node.label}`,
+            sublabel: `权力混乱 · 永久废除「${node.traitDisplayName}」`,
+            trait: 'power_break',
+            dc: 3,
+            powerNodeId: node.id,
+            resolveDamage: 24,
+            failResolveBackfire: 0,
+            playerLine: `“你背后那条线已经断了——「${node.label}」就在这里，还替谁撑腰？”`,
+            successReply: `“住口……这东西怎么在你手里？！我、我的指挥权限……”`,
+            failReply: `“不可能！”`,
+            alertDelta: -1,
+          });
+        }
+      }
+    }
+  }
+
   // Filter out bribe if unaffordable while keeping it visible as disabled hint via UI
   return options.map((opt) =>
     opt.coinCost && coins < opt.coinCost ? { ...opt } : opt
@@ -1462,7 +1828,7 @@ export function applyPersuasion(
   state: CombatState,
   option: PersuasionOption,
   coins: number
-): { nextState: CombatState; coinSpent: number } {
+): { nextState: CombatState; coinSpent: number; brokePowerNodeId?: string } {
   if (state.phase !== 'player' || state.player.ap <= 0) {
     return { nextState: state, coinSpent: 0 };
   }
@@ -1477,7 +1843,9 @@ export function applyPersuasion(
   }
 
   const mod =
-    option.trait === 'truth'
+    option.trait === 'power_break'
+      ? 6
+      : option.trait === 'truth'
       ? 4
       : option.trait === 'leverage'
       ? 4
@@ -1488,7 +1856,25 @@ export function applyPersuasion(
   const d1 = 1 + Math.floor(Math.random() * 6);
   const d2 = 1 + Math.floor(Math.random() * 6);
   const total = d1 + d2 + mod;
-  const succeeded = option.trait === 'leverage' || option.trait === 'truth' || total >= option.dc;
+  const succeeded =
+    option.trait === 'power_break' ||
+    option.trait === 'leverage' ||
+    option.trait === 'truth' ||
+    total >= option.dc;
+
+  let nextDisabledTraits = state.disabledEliteTraits;
+  if (succeeded && option.trait === 'power_break' && option.powerNodeId) {
+    const chain = getEliteCommandChain(state.officer.id);
+    const node = chain?.nodes.find((n) => n.id === option.powerNodeId);
+    if (node && !nextDisabledTraits.includes(node.disablesTrait)) {
+      nextDisabledTraits = [...nextDisabledTraits, node.disablesTrait];
+      if (node.id === 'cmd_cellar_whistle' || node.id === 'cmd_park_sewer' || node.id === 'cmd_harbor_radio') {
+        if (!nextDisabledTraits.includes('swift_step')) {
+          nextDisabledTraits = [...nextDisabledTraits, 'swift_step'];
+        }
+      }
+    }
+  }
 
   const resolveDmg = succeeded ? option.resolveDamage : Math.ceil(option.resolveDamage * 0.25);
   const replyText = succeeded ? option.successReply : option.failReply;
@@ -1511,13 +1897,16 @@ export function applyPersuasion(
   const apLeft = state.player.ap - 1;
   let next: CombatState = {
     ...state,
+    disabledEliteTraits: nextDisabledTraits,
     usedTalkIds: state.usedTalkIds.includes(option.id)
       ? state.usedTalkIds
       : [...state.usedTalkIds, option.id],
     player: { ...state.player, ap: apLeft },
     enemy: nextEnemy,
     lastRollSummary:
-      option.trait === 'leverage'
+      option.trait === 'power_break'
+        ? `权力瓦解 · ${option.label}（对应技能永久失效）`
+        : option.trait === 'leverage'
         ? '趁虚劝退：必中'
         : option.trait === 'truth'
         ? '铁证威慑：必中'
@@ -1526,7 +1915,11 @@ export function applyPersuasion(
       state.floatingTexts,
       nextEnemy.gx,
       nextEnemy.gy,
-      succeeded ? `-${resolveDmg} 戒心` : `-${resolveDmg} 戒心(半效)`,
+      option.trait === 'power_break'
+        ? `指挥崩塌！-${resolveDmg} 戒心`
+        : succeeded
+        ? `-${resolveDmg} 戒心`
+        : `-${resolveDmg} 戒心(半效)`,
       'persuade'
     ),
     skillAnims: appendAnim(state.skillAnims, {
@@ -1537,11 +1930,11 @@ export function applyPersuasion(
       toGy: nextEnemy.gy,
       durationMs: succeeded ? 980 : 780,
       variant: option.trait,
-      shakePx: succeeded ? 2.5 : 2.2,
+      shakePx: option.trait === 'power_break' ? 6 : succeeded ? 2.5 : 2.2,
       hitTarget: succeeded ? 'enemy' : null,
     }),
     combatLog: appendLog(
-      appendLog(state.combatLog, '你（嘴炮）', option.playerLine, 'player'),
+      appendLog(state.combatLog, option.trait === 'power_break' ? '权力瓦解' : '你（嘴炮）', option.playerLine, 'player'),
       state.officer.name,
       replyText,
       succeeded ? 'persuade' : 'enemy'
@@ -1553,7 +1946,11 @@ export function applyPersuasion(
     next.pendingEnemyTurn = true;
     next.phase = 'enemy';
   }
-  return { nextState: next, coinSpent: option.coinCost ?? 0 };
+  return {
+    nextState: next,
+    coinSpent: option.coinCost ?? 0,
+    brokePowerNodeId: succeeded && option.trait === 'power_break' ? option.powerNodeId : undefined,
+  };
 }
 
 /**
@@ -1575,6 +1972,38 @@ export function resolveEnemyTurn(
   let tileEffects = state.tileEffects
     .map((e) => ({ ...e, turnsLeft: e.turnsLeft - 1 }))
     .filter((e) => e.turnsLeft > 0 || e.kind === 'tripwire');
+
+  let allyAssistTriggered = state.allyAssistTriggered;
+
+  // 0. Power/Social Chaos: Defected regular subordinate officer interferes once on Turn 1!
+  if (state.allyAssistName && !allyAssistTriggered) {
+    allyAssistTriggered = true;
+    enemy.resolve = Math.max(0, enemy.resolve - 12);
+    enemy.alertLevel = Math.max(0, enemy.alertLevel - 1) as 0 | 1 | 2;
+    enemy.lastSpeechText = `${state.allyAssistName}！你竟敢在背后倒戈？！`;
+    enemy.lastSpeechNonce += 1;
+    fxList = appendFloat(fxList, enemy.gx, enemy.gy, `${state.allyAssistName}倒戈干扰 -12戒心`, 'persuade');
+    logList = appendLog(
+      logList,
+      '哨兵倒戈',
+      `已倒戈的${state.allyAssistName}从暗处掷出干扰信物，动摇了${state.officer.name}的阵脚（-12 戒心，戒备下降）！`,
+      'persuade'
+    );
+  }
+
+  // 0B. Physical Chaos: Enemy standing on acid_ink / broken_glass takes live terrain corrosion
+  const preDebuffs = getEnemyFloorDebuffs({ ...state, enemy, tileEffects });
+  if (preDebuffs.onAcid) {
+    const acidDmg = tileEffects.some(
+      (e) => e.gx === enemy.gx && e.gy === enemy.gy && e.kind === 'acid_ink' && e.strength === 'enhanced'
+    )
+      ? 6
+      : 3;
+    enemy.hp = Math.max(0, enemy.hp - acidDmg);
+    enemy.resolve = Math.max(0, enemy.resolve - 3);
+    fxList = appendFloat(fxList, enemy.gx, enemy.gy, `-${acidDmg} 墨酸破甲`, 'poison');
+    logList = appendLog(logList, '地面腐蚀', `${state.officer.name}踏在腐蚀墨酸上，大衣冒烟受损（-${acidDmg} 体力，护甲失效）。`, 'system');
+  }
 
   // 1. Tick Poison DoT damage!
   if (enemy.poisonedTurns > 0) {
@@ -1651,8 +2080,13 @@ export function resolveEnemyTurn(
     const alreadyInMelee =
       !enemy.distractedTarget &&
       canMeleeAttack({ x: enemy.gx, y: enemy.gy }, { x: player.gx, y: player.gy }, walkable);
-    const baseSpeed = state.officer.stepSpeed ?? 2;
-    const stepBudget = enemy.coughingTurns > 0 ? Math.max(1, baseSpeed - 1) : baseSpeed;
+    const rawSpeed = state.disabledEliteTraits.includes('swift_step')
+      ? Math.min(2, state.officer.stepSpeed ?? 2)
+      : (state.officer.stepSpeed ?? 2);
+    const stepBudget = Math.max(
+      1,
+      rawSpeed - (enemy.coughingTurns > 0 ? 1 : 0) - preDebuffs.speedPenalty
+    );
 
     if (!alreadyInMelee && (enemy.distractedTarget ? distToGoal > 0 : distToGoal > 0)) {
       let path = findAStarPath(
@@ -1688,12 +2122,13 @@ export function resolveEnemyTurn(
           );
           if (hitTrap) {
             tileEffects = tileEffects.filter((ef) => ef.id !== hitTrap.id);
-            enemy.hp = Math.max(0, enemy.hp - 12);
+            const oilBonus = preDebuffs.onOil ? 6 : 0;
+            enemy.hp = Math.max(0, enemy.hp - (12 + oilBonus));
             enemy.resolve = Math.max(0, enemy.resolve - 8);
             enemy.stunnedTurns = 1;
-            enemy.lastSpeechText = '哎哟！是谁在石板路上拉了绊索！';
+            enemy.lastSpeechText = oilBonus > 0 ? '哇啊！油滑路上绊了个大跟头！' : '哎哟！是谁在石板路上拉了绊索！';
             enemy.lastSpeechNonce += 1;
-            fxList = appendFloat(fxList, enemy.gx, enemy.gy, '-12 踩中绊索！', 'damage');
+            fxList = appendFloat(fxList, enemy.gx, enemy.gy, `-${12 + oilBonus} 踩中绊索！`, 'damage');
             animList = appendAnim(animList, {
               kind: 'tripwire_trigger',
               fromGx: enemy.gx,
@@ -1730,21 +2165,66 @@ export function resolveEnemyTurn(
       }
     }
 
-    // 4. Elite special move: piercing brass whistle drains 1 player AP on next turn every 3rd turn when not adjacent
+    // 3B. Check broken_glass cut damage after movement
+    const postDebuffs = getEnemyFloorDebuffs({ ...state, enemy, tileEffects });
+    if (postDebuffs.onGlass) {
+      const glassDmg = tileEffects.some(
+        (e) => e.gx === enemy.gx && e.gy === enemy.gy && e.kind === 'broken_glass' && e.strength === 'enhanced'
+      )
+        ? 5
+        : 3;
+      enemy.hp = Math.max(0, enemy.hp - glassDmg);
+      fxList = appendFloat(fxList, enemy.gx, enemy.gy, `-${glassDmg} 碎玻璃割伤`, 'damage');
+    }
+
+    // 3C. Social Chaos Opinion Pressure lv.3: hesitation can stall pursuit/action on even turns
+    if (!skippedTurn && state.chaosOpinion >= 3 && state.turnNumber % 2 === 0 && !enemy.distractedTarget) {
+      skippedTurn = true;
+      enemy.lastSpeechText = '该死……外面吵得整条街都在看，我不能再硬来了……';
+      enemy.lastSpeechNonce += 1;
+      fxList = appendFloat(fxList, enemy.gx, enemy.gy, '舆论压制 · 行动犹豫', 'persuade');
+      logList = appendLog(
+        logList,
+        '舆论压力',
+        `全区舆论失控（3阶）！${state.officer.name}顾忌丑闻发酵，本回合被迫收手犹豫。`,
+        'persuade'
+      );
+    }
+
+    // 4. Elite special move: piercing brass whistle (disabled by Power Chaos, blocked by gloom_steam, slowed by Opinion Pressure!)
     const inMeleeAfterMove = canMeleeAttack(
       { x: enemy.gx, y: enemy.gy },
       { x: player.gx, y: player.gy },
       walkable
     );
-    if (
+    const whistleDisabled = state.disabledEliteTraits.includes('whistle');
+    const whistleModulo = state.chaosOpinion >= 2 ? 4 : 3;
+    const wantsWhistle =
       !skippedTurn &&
       !enemy.distractedTarget &&
       state.officer.tier === 'elite' &&
       enemy.coughingTurns <= 0 &&
       !inMeleeAfterMove &&
-      state.turnNumber % 3 === 0 &&
-      player.hiddenTurns <= 0
-    ) {
+      state.turnNumber % whistleModulo === 0 &&
+      player.hiddenTurns <= 0;
+
+    if (wantsWhistle && (whistleDisabled || postDebuffs.blockWhistle)) {
+      fxList = appendFloat(
+        fxList,
+        enemy.gx,
+        enemy.gy,
+        whistleDisabled ? '威压哨音已失效！' : '暗影浓雾阻断哨音！',
+        'persuade'
+      );
+      logList = appendLog(
+        logList,
+        '哨音哑火',
+        whistleDisabled
+          ? `${state.officer.name}举起铜哨却无人响应——其指挥链已被你瓦解！`
+          : `${state.officer.name}身处暗影浓雾中，哨音与视线均被阻断！`,
+        'system'
+      );
+    } else if (wantsWhistle) {
       enemy.alertLevel = 2;
       player.rattledTurns = 1;
       enemy.lastSpeechText = '哔——！增援警戒，给我停下别跑！';
@@ -1788,7 +2268,13 @@ export function resolveEnemyTurn(
         const raw = state.officer.batonDamage;
         const coughScale = enemy.coughingTurns > 0 ? 0.5 : 1;
         const guardScale = player.guarding ? 0.4 : 1;
-        const dmg = Math.max(3, Math.round(raw * coughScale * guardScale));
+        const opinionScale =
+          state.chaosOpinion >= 3 ? 0.75 : state.chaosOpinion >= 2 ? 0.85 : 1;
+        const floorScale = postDebuffs.attackMult;
+        const dmg = Math.max(
+          2,
+          Math.round(raw * coughScale * guardScale * opinionScale * floorScale)
+        );
         player.hp = Math.max(0, player.hp - dmg);
         enemy.lastSpeechText =
           enemy.coughingTurns > 0
@@ -1872,6 +2358,7 @@ export function resolveEnemyTurn(
     turnNumber: state.turnNumber + 1,
     actionMode: 'move',
     pendingEnemyTurn: false,
+    allyAssistTriggered,
     player,
     enemy,
     tileEffects,

@@ -107,7 +107,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
   });
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  const livePlayerPos = playerPos ?? UNIFIED_WORLD_BLUEPRINT.entityPositions['ent_yard_dossier'] ?? { x: 225, y: 225 };
+  const livePlayerPos = playerPos ?? UNIFIED_WORLD_BLUEPRINT.entityPositions['ent_yard_dossier'] ?? { x: 213, y: 138 };
   const activeTruths = useMemo(() => unlockedTruths ?? new Set<string>(), [unlockedTruths]);
   const clockInfo = useMemo(() => formatNocturnalClock(day, minutes), [day, minutes]);
 

@@ -96,6 +96,7 @@ import {
   applyOfferDrink,
   applyPersuasion,
   applyPlayerMove,
+  applySabotageFloor,
   applySmokeVial,
   applyTripwire,
   computeTargetTiles,
@@ -107,6 +108,25 @@ import {
   type PatrolOfficerDef,
   type PersuasionOption,
 } from './engine/tacticalCombat';
+import {
+  applyWorldSabotage,
+  consumeCombatEntryBuffs,
+  createInitialChaosState,
+  dismantleCommandNode,
+  getEliteCommandChain,
+  hydrateChaosState,
+  markConflictObserved,
+  runSocialInstigation,
+  upsertFloorTile,
+  type ChaosFloorKind,
+  type ChaosWorldState,
+  type CommandNodeDef,
+  type EliteCommandChainDef,
+  type QteTier,
+  type SabotagePropSpec,
+  type SocialConflictDef,
+} from './engine/chaosSystem';
+import { SabotageQteModal } from './components/SabotageQteModal';
 import {
   GEAR_MAP,
   INITIAL_EQUIPPED_GEAR,
@@ -190,6 +210,9 @@ import {
   playPaperRustle,
   playPersuadeChime,
   playPoliceWhistle,
+  playCommandBreak,
+  playCrowdMurmur,
+  playMutedWhistle,
   playSealEnding,
   playSmokePuff,
   playStampVerify,
@@ -387,6 +410,18 @@ export default function App() {
   // In-place turn-based tactical patrol combat state
   const [combatState, setCombatState] = useState<CombatState | null>(null);
   const [resolvedPoliceIds, setResolvedPoliceIds] = useState<Set<string>>(() => new Set());
+  // Unified 3-pillar Chaos gameplay state (Social / Physical / Power)
+  const [chaosState, setChaosState] = useState<ChaosWorldState>(() => createInitialChaosState());
+  const [pendingQte, setPendingQte] = useState<
+    | { mode: 'world'; spec: SabotagePropSpec }
+    | { mode: 'combat'; target: { x: number; y: number }; floorKind: ChaosFloorKind }
+    | null
+  >(null);
+  const effectiveResolvedPoliceIds = useMemo(() => {
+    const merged = new Set(resolvedPoliceIds);
+    for (const id of chaosState.defectedOfficerIds) merged.add(id);
+    return merged;
+  }, [resolvedPoliceIds, chaosState.defectedOfficerIds]);
 
   // Overlays, save slots, audio & notifications
   const [activeWindow, setActiveWindow] = useState<ActiveWindow>(null);
@@ -1068,6 +1103,7 @@ export default function App() {
       worldScars,
       resolvedPoliceIds: [...resolvedPoliceIds],
       solvedPuzzleIds: [...solvedPuzzleIds],
+      chaosState,
     }),
     [
       currentMap,
@@ -1099,6 +1135,7 @@ export default function App() {
       worldScars,
       resolvedPoliceIds,
       solvedPuzzleIds,
+      chaosState,
     ]
   );
 
@@ -1130,6 +1167,12 @@ export default function App() {
         if (addedLogs.some((entry) => entry.speaker === '威压哨音')) {
           playPoliceWhistle();
           playImpactThump(true);
+        }
+        if (addedLogs.some((entry) => entry.speaker === '哨音哑火')) {
+          playMutedWhistle();
+        }
+        if (addedLogs.some((entry) => entry.speaker === '哨兵倒戈')) {
+          playCrowdMurmur();
         }
         if (next.phase === 'victory') {
           playCombatVictoryStinger(next.victoryReason === 'persuade');
@@ -1191,6 +1234,8 @@ export default function App() {
       setWorldScars(snap.worldScars || []);
       setResolvedPoliceIds(new Set(snap.resolvedPoliceIds || []));
       setSolvedPuzzleIds(new Set(snap.solvedPuzzleIds || []));
+      setChaosState(hydrateChaosState(snap.chaosState));
+      setPendingQte(null);
       setActivePuzzleId(null);
       pendingHarborUnlockRef.current = false;
       setCombatState(null);
@@ -1225,6 +1270,8 @@ export default function App() {
     setUnlockedTruths(new Set());
     setResolvedPoliceIds(new Set());
     setSolvedPuzzleIds(new Set());
+    setChaosState(createInitialChaosState());
+    setPendingQte(null);
     setActivePuzzleId(null);
     pendingHarborUnlockRef.current = false;
     setCombatState(null);
@@ -2243,14 +2290,16 @@ export default function App() {
         completedBranchKeys={completedBranchKeys}
         activeEntityId={activeEntityId}
         npcAttitudes={npcAttitudes}
-        resolvedPoliceIds={resolvedPoliceIds}
+        resolvedPoliceIds={effectiveResolvedPoliceIds}
         combatState={combatState}
+        chaosFloorTiles={chaosState.floorTiles}
         onEncounterPolice={(officer: PatrolOfficerDef, pPos, oPos) => {
           if (combatState || activeWindow || sealedEnding) return;
           playPoliceWhistle();
           playCombatStartStinger(officer.tier === 'elite');
           closeDialogue();
-          setCombatState(createCombatState(officer, pPos, oPos));
+          setCombatState(createCombatState(officer, pPos, oPos, chaosState));
+          setChaosState((prev) => consumeCombatEntryBuffs(prev));
           showNotice(
             officer.tier === 'elite'
               ? `【精英警戒】被${officer.rank}「${officer.name}」拦下！进入高危战旗对峙`
@@ -2258,12 +2307,24 @@ export default function App() {
           );
         }}
         onCombatTileClick={(tile) => {
+          if (!combatState || combatState.phase !== 'player' || combatState.player.ap <= 0) return;
+          const walkable = computeUnifiedWalkable(unlockedMaps, unlockedTruths);
+          const validTargets = computeTargetTiles(combatState, walkable);
+          const isValid = validTargets.some((t) => t.x === tile.x && t.y === tile.y);
+          if (!isValid) return;
+
+          if (combatState.actionMode === 'sabotage') {
+            playClick(600);
+            setPendingQte({
+              mode: 'combat',
+              target: tile,
+              floorKind: combatState.pendingSabotageKind,
+            });
+            return;
+          }
+
           setCombatState((prev) => {
             if (!prev || prev.phase !== 'player' || prev.player.ap <= 0) return prev;
-            const walkable = computeUnifiedWalkable(unlockedMaps, unlockedTruths);
-            const validTargets = computeTargetTiles(prev, walkable);
-            const isValid = validTargets.some((t) => t.x === tile.x && t.y === tile.y);
-            if (!isValid) return prev;
             if (prev.actionMode === 'move') {
               playClick(520);
               return applyPlayerMove(prev, tile);
@@ -2297,6 +2358,7 @@ export default function App() {
           Boolean(activeWindow) ||
           Boolean(sealedEnding) ||
           Boolean(combatState) ||
+          Boolean(pendingQte) ||
           tutorialGuideOpen
         }
       />
@@ -2307,10 +2369,19 @@ export default function App() {
             combat={combatState}
             coins={coins}
             unlockedTruths={[...unlockedTruths]}
+            chaosState={chaosState}
+            collectedClues={collectedClues}
+            collectedDossiers={collectedDossiers}
             onSetActionMode={(mode: CombatActionMode) => {
               playClick(540);
               setCombatState((prev) =>
                 prev ? { ...prev, actionMode: mode, talkOpen: false, brewMenuOpen: false } : prev
+              );
+            }}
+            onSelectSabotageKind={(kind: ChaosFloorKind) => {
+              playClick(560);
+              setCombatState((prev) =>
+                prev ? { ...prev, pendingSabotageKind: kind } : prev
               );
             }}
             onToggleBrewMenu={() => {
@@ -2353,12 +2424,19 @@ export default function App() {
               playDiceRoll();
               setCombatState((prev) => {
                 if (!prev) return prev;
-                const { nextState, coinSpent } = applyPersuasion(
+                const { nextState, coinSpent, brokePowerNodeId } = applyPersuasion(
                   prev,
                   opt,
                   coins
                 );
-                if (coinSpent > 0) {
+                if (brokePowerNodeId) {
+                  playCommandBreak();
+                  const chain = getEliteCommandChain(prev.officer.id);
+                  const node = chain?.nodes.find((n) => n.id === brokePowerNodeId);
+                  if (chain && node) {
+                    setChaosState((cs) => dismantleCommandNode(cs, chain, node).nextState);
+                  }
+                } else if (coinSpent > 0) {
                   playCoinChink();
                   setCoins((c) => Math.max(0, c - coinSpent));
                 } else {
@@ -2442,6 +2520,31 @@ export default function App() {
                 playClick(460);
                 setPlayerPos({ x: combatState.player.gx, y: combatState.player.gy });
                 showNotice('你借着雨雾甩开了巡警的视线');
+              }
+              // Sync any debuff floor tiles created during tactical combat back to the live overworld!
+              const combatFloorTiles = combatState.tileEffects.filter(
+                (e) =>
+                  e.kind === 'oil_slick' ||
+                  e.kind === 'broken_glass' ||
+                  e.kind === 'gloom_steam' ||
+                  e.kind === 'acid_ink'
+              );
+              if (combatFloorTiles.length > 0) {
+                setChaosState((prev) => {
+                  let list = prev.floorTiles;
+                  for (const ef of combatFloorTiles) {
+                    list = upsertFloorTile(list, {
+                      id: ef.id,
+                      gx: ef.gx,
+                      gy: ef.gy,
+                      district: officer.district,
+                      kind: ef.kind as ChaosFloorKind,
+                      strength: ef.strength ?? 'normal',
+                      sourceLabel: ef.sourceLabel ?? '战斗遗留',
+                    });
+                  }
+                  return { ...prev, floorTiles: list };
+                });
               }
               setCombatState(null);
             }}
@@ -2587,11 +2690,66 @@ export default function App() {
           consistentLinkCount={consistentLinkCount}
           verifiedTargetIds={verifiedTargetIds}
           collectedClues={collectedClues}
+          collectedDossiers={collectedDossiers}
+          currentMap={currentMap}
+          chaosState={chaosState}
           usedChoiceIds={usedChoiceIds}
           failedWhiteChecks={failedWhiteChecks}
           passedChecks={passedChecks}
           attemptedRedChecks={attemptedRedChecks}
           onSelectChoice={handleSelectChoice}
+          onObserveConflict={(conflict: SocialConflictDef) => {
+            playPaperRustle();
+            setChaosState((prev) => markConflictObserved(prev, conflict.id));
+            appendChronicle({
+              kind: 'narration',
+              speaker: '观察破绽',
+              text: `${conflict.observationHint}（下次挑拨检定 +1）`,
+            });
+          }}
+          onInstigateConflict={(conflict: SocialConflictDef) => {
+            playDiceRoll();
+            const result = runSocialInstigation(
+              chaosState,
+              conflict,
+              collectedClues,
+              collectedDossiers
+            );
+            setChaosState(result.nextState);
+            if (result.success) {
+              playCrowdMurmur();
+              appendChronicle({
+                kind: 'branch',
+                speaker: '社会混乱 · 挑拨成功',
+                text: result.rollSummary,
+                detail: result.eventResult
+                  ? `随机事件【${result.eventResult.title}】：${result.eventResult.summary}`
+                  : undefined,
+              });
+            } else {
+              playErrorTone();
+              appendChronicle({
+                kind: 'roll',
+                speaker: '挑拨未遂',
+                text: result.rollSummary,
+                detail: '失败 · 可继续搜集线索或观察破绽后重试',
+              });
+            }
+          }}
+          onTriggerSabotage={(spec: SabotagePropSpec) => {
+            playClick(600);
+            setPendingQte({ mode: 'world', spec });
+          }}
+          onDismantleCommand={(chain: EliteCommandChainDef, node: CommandNodeDef) => {
+            playCommandBreak();
+            const res = dismantleCommandNode(chaosState, chain, node);
+            setChaosState(res.nextState);
+            appendChronicle({
+              kind: 'reward',
+              speaker: '权力混乱 · 指挥断裂',
+              text: res.summary,
+            });
+          }}
           onClose={closeDialogue}
         />
 
@@ -3380,6 +3538,50 @@ export default function App() {
         onClose={() => {
           playClick(460);
           setTutorialGuideOpen(false);
+        }}
+      />
+
+      <SabotageQteModal
+        open={Boolean(pendingQte)}
+        title={
+          pendingQte?.mode === 'world' ? pendingQte.spec.label : '现场破坏地形'
+        }
+        floorKind={
+          pendingQte?.mode === 'world'
+            ? pendingQte.spec.floorKind
+            : pendingQte?.floorKind ?? 'broken_glass'
+        }
+        difficulty={
+          pendingQte?.mode === 'world' ? pendingQte.spec.difficulty : 'medium'
+        }
+        onCancel={() => setPendingQte(null)}
+        onResolve={(tier: QteTier) => {
+          const qte = pendingQte;
+          setPendingQte(null);
+          if (!qte) return;
+          if (qte.mode === 'world') {
+            const res = applyWorldSabotage(chaosState, qte.spec, tier);
+            setChaosState(res.nextState);
+            if (tier !== 'miss') {
+              playImpactThump(tier === 'perfect');
+            } else {
+              playErrorTone();
+            }
+            appendChronicle({
+              kind: tier === 'miss' ? 'narration' : 'branch',
+              speaker: '物理混乱 · 场景破坏',
+              text: res.summary,
+            });
+          } else {
+            if (tier !== 'miss') {
+              playImpactThump(tier === 'perfect');
+            } else {
+              playErrorTone();
+            }
+            setCombatState((prev) =>
+              prev ? applySabotageFloor(prev, qte.target, qte.floorKind, tier) : prev
+            );
+          }
         }}
       />
     </div>

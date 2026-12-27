@@ -15,6 +15,9 @@ import {
   Music,
   Volume2,
   X,
+  Hammer,
+  Flame,
+  ShieldOff,
 } from 'lucide-react';
 import type { TruthId } from '../data/gameData';
 import { resolveSpeakerPortrait } from '../data/portraits';
@@ -22,14 +25,24 @@ import {
   BREW_RECIPES,
   BREW_RECIPE_MAP,
   buildPersuasionOptions,
+  getEnemyFloorDebuffs,
   gridChebyshev,
   OFFER_DRINK_RANGE,
+  SABOTAGE_RANGE,
   STRIKE_RANGE,
   type BrewedDrinkType,
   type CombatActionMode,
   type CombatState,
   type PersuasionOption,
 } from '../engine/tacticalCombat';
+import {
+  CHAOS_FLOOR_META,
+  getOpinionPressureMeta,
+  TRAIT_KEY_LABEL,
+  type ChaosFloorKind,
+  type ChaosWorldState,
+  type EliteTraitKey,
+} from '../engine/chaosSystem';
 import { getSkillCalloutMeta, type SkillCalloutMeta } from '../engine/combatVfx';
 import { startNpcSpeech, stopNpcSpeech } from '../utils/sound';
 
@@ -37,7 +50,11 @@ interface TacticalCombatHudProps {
   combat: CombatState;
   coins: number;
   unlockedTruths: TruthId[];
+  chaosState?: ChaosWorldState | null;
+  collectedClues?: Set<number>;
+  collectedDossiers?: Set<string>;
   onSetActionMode: (mode: CombatActionMode) => void;
+  onSelectSabotageKind: (kind: ChaosFloorKind) => void;
   onToggleBrewMenu: () => void;
   onBrewDrink: (drink: Exclude<BrewedDrinkType, 'none'>) => void;
   onOfferDrinkImmediate: () => void;
@@ -55,7 +72,11 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
   combat,
   coins,
   unlockedTruths,
+  chaosState,
+  collectedClues,
+  collectedDossiers,
   onSetActionMode,
+  onSelectSabotageKind,
   onToggleBrewMenu,
   onBrewDrink,
   onOfferDrinkImmediate,
@@ -69,6 +90,7 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
   onFinishCombat,
 }) => {
   const { officer, phase, turnNumber, player, enemy, actionMode, talkOpen, brewMenuOpen } = combat;
+  const [sabotageMenuOpen, setSabotageMenuOpen] = useState(false);
   const isElite = officer.tier === 'elite';
   const officerPortrait = useMemo(
     () =>
@@ -143,6 +165,7 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
       else if (e.key === '4') onDeploySmoke();
       else if (e.key === '5') onToggleTalk();
       else if (e.key === '6') onSetActionMode('tripwire');
+      else if (e.key === '7') setSabotageMenuOpen((v) => !v);
       else if (e.key === 'e' || e.key === 'E') onEndTurn();
     };
     window.addEventListener('keydown', onKey);
@@ -153,9 +176,19 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
   const canOfferDrink = player.brewedDrink !== 'none' && dist <= OFFER_DRINK_RANGE;
   const canStrike = dist <= STRIKE_RANGE;
   const activeRecipe = player.brewedDrink !== 'none' ? BREW_RECIPE_MAP[player.brewedDrink] : null;
+  const enemyDebuffs = useMemo(() => getEnemyFloorDebuffs(combat), [combat]);
+  const opinionMeta = getOpinionPressureMeta(combat.chaosOpinion);
   const persuasionOptions = useMemo(
-    () => buildPersuasionOptions(combat, unlockedTruths, coins),
-    [combat, unlockedTruths, coins]
+    () =>
+      buildPersuasionOptions(
+        combat,
+        unlockedTruths,
+        coins,
+        chaosState,
+        collectedClues,
+        collectedDossiers
+      ),
+    [combat, unlockedTruths, coins, chaosState, collectedClues, collectedDossiers]
   );
 
   const hpPct = Math.max(0, Math.min(100, (enemy.hp / Math.max(1, enemy.maxHp)) * 100));
@@ -166,6 +199,10 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
 
   const modeHint = (() => {
     if (phase === 'enemy') return '巡警正在行动……';
+    if (actionMode === 'sabotage') {
+      const m = CHAOS_FLOOR_META[combat.pendingSabotageKind];
+      return `点击 ${SABOTAGE_RANGE} 格内菱格触发 QTE，制造「${m.name}」（${m.shortTag}）。`;
+    }
     if (actionMode === 'offer_drink') {
       return canOfferDrink
         ? '点击地图上的巡警（或左侧按钮）请他喝下特饮！'
@@ -178,7 +215,7 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
         ? '点击巡警发动强光近击（对手中毒/昏睡/分心时伤害翻倍）。'
         : `需靠近至 2 格内（当前 ${dist} 格）。`;
     }
-    return '点击蓝色菱格走位，或使用下方「特饮机制 / 机关 / 嘴炮说服」。';
+    return '点击蓝色菱格走位，或使用下方「特饮 / 破坏地形 QTE / 嘴炮瓦解」。';
   })();
 
   const calloutPalette = activeCallout
@@ -312,11 +349,61 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
               {enemy.distractedTarget && (
                 <span className="text-[#c9b489]">分心</span>
               )}
+              {enemyDebuffs.labels.length > 0 && (
+                <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[#f0a875]">
+                  <Flame className="h-3 w-3" />
+                  地面：{enemyDebuffs.labels.join(' · ')}
+                </span>
+              )}
             </div>
 
+            {/* Chaos Status Strip strictly inside combat dossier */}
+            {(combat.chaosOpinion > 0 || combat.allyAssistName) && (
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 border-t border-[#f1e7d2]/10 pt-1 text-[10px]">
+                {combat.chaosOpinion > 0 && (
+                  <span style={{ color: opinionMeta.color }}>
+                    舆论压制：{opinionMeta.label}
+                  </span>
+                )}
+                {combat.allyAssistName && (
+                  <span className="text-[#83c9a4]">
+                    {combat.allyAssistTriggered
+                      ? `已援手：${combat.allyAssistName}倒戈`
+                      : `场外援手：${combat.allyAssistName}待命`}
+                  </span>
+                )}
+              </div>
+            )}
+
             {isElite && officer.eliteTraits && officer.eliteTraits.length > 0 && (
-              <div className="truncate border-t border-[#f1e7d2]/12 pt-1 font-mono text-[9.5px] tracking-wide text-[#d99d92]">
-                特性：{officer.eliteTraits.join(' · ')}
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 border-t border-[#f1e7d2]/12 pt-1 font-mono text-[9.5px] tracking-wide">
+                <span className="text-[#c5b593]">特性：</span>
+                {officer.eliteTraits.map((tr) => {
+                  const key: EliteTraitKey | null = tr.includes('甲') || tr.includes('铁血')
+                    ? 'armor'
+                    : tr.includes('毒')
+                    ? 'poison_resist'
+                    : tr.includes('疾步')
+                    ? 'swift_step'
+                    : tr.includes('哨')
+                    ? 'whistle'
+                    : null;
+                  const disabled = key ? combat.disabledEliteTraits.includes(key) : false;
+                  return (
+                    <span
+                      key={tr}
+                      className={
+                        disabled
+                          ? 'inline-flex items-center gap-0.5 text-[#a66760] line-through decoration-[#e2887d]'
+                          : 'text-[#d99d92]'
+                      }
+                      title={disabled ? `${TRAIT_KEY_LABEL[key!]}已被权力混乱废除` : undefined}
+                    >
+                      {disabled && <ShieldOff className="h-2.5 w-2.5 text-[#e2887d]" />}
+                      {tr}
+                    </span>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -371,12 +458,14 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
                 const cantAfford = Boolean(opt.coinCost && coins < opt.coinCost);
                 const alreadyUsed = combat.usedTalkIds.includes(opt.id);
                 const pct =
-                  opt.trait === 'truth' || opt.trait === 'leverage'
+                  opt.trait === 'power_break' || opt.trait === 'truth' || opt.trait === 'leverage'
                     ? 100
                     : Math.min(97, Math.max(17, Math.round(((13 - Math.max(2, opt.dc - mod)) / 12) * 100)));
 
                 const tagLabel =
-                  opt.trait === 'truth'
+                  opt.trait === 'power_break'
+                    ? '瓦解权力'
+                    : opt.trait === 'truth'
                     ? '铁证'
                     : opt.trait === 'leverage'
                     ? '趁虚'
@@ -458,6 +547,63 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
                   </p>
                 </button>
               ))}
+            </div>
+          </div>
+        )}
+
+        {!isEnded && sabotageMenuOpen && (
+          <div className="print-paper pointer-events-auto w-full max-w-sm border-2 border-[#191714] p-3 shadow-2xl">
+            <div className="mb-2 flex items-center justify-between border-b border-[#191714]/25 pb-1.5">
+              <div>
+                <h3 className="font-serif text-sm font-bold text-[#191714]">
+                  物理混乱 · 选择破坏地形
+                </h3>
+                <p className="text-[11px] text-[#5f5039]">
+                  选定后点击 {SABOTAGE_RANGE} 格内菱格触发滑动指针 QTE
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSabotageMenuOpen(false)}
+                className="border border-[#191714]/30 p-1 text-[#191714] hover:bg-[#191714]/10"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <div className="space-y-1.5">
+              {(Object.keys(CHAOS_FLOOR_META) as ChaosFloorKind[]).map((kind) => {
+                const m = CHAOS_FLOOR_META[kind];
+                const selected = combat.pendingSabotageKind === kind && actionMode === 'sabotage';
+                return (
+                  <button
+                    key={kind}
+                    type="button"
+                    disabled={phase !== 'player' || player.ap <= 0}
+                    onClick={() => {
+                      onSelectSabotageKind(kind);
+                      onSetActionMode('sabotage');
+                      setSabotageMenuOpen(false);
+                    }}
+                    className={`w-full border px-2.5 py-2 text-left transition-colors disabled:opacity-50 ${
+                      selected
+                        ? 'border-[#8c2e26] bg-[#e6d5bc]'
+                        : 'border-[#191714]/75 bg-[#f6eedc] hover:bg-[#e5d8bc]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-serif text-[13px] font-bold text-[#191714]">
+                        {m.name}
+                      </span>
+                      <span className="font-mono text-[10px] font-bold text-[#8c2e26]">
+                        {m.shortTag}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[11px] leading-snug text-[#594b36]">
+                      {m.effectText}
+                    </p>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
@@ -549,6 +695,11 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
                   烟雾隐匿({player.hiddenTurns})
                 </span>
               )}
+              {combat.activeBuffLabels.length > 0 && (
+                <span className="font-mono text-[10px] text-[#83c9a4]">
+                  增益：{combat.activeBuffLabels.join(' · ')}
+                </span>
+              )}
               {(player.rattledTurns > 0 || (phase === 'player' && player.ap < player.maxAp && combat.combatLog[combat.combatLog.length - 1]?.speaker === '威压哨音')) && (
                 <span className="font-mono text-[10px] text-[#e38678]">
                   震慑(-1行动)
@@ -565,9 +716,12 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-1.5">
             <div className="flex flex-wrap items-center gap-1.5">
               <ActionBtn
-                active={actionMode === 'move' && !talkOpen && !brewMenuOpen}
+                active={actionMode === 'move' && !talkOpen && !brewMenuOpen && !sabotageMenuOpen}
                 disabled={phase !== 'player' || player.ap <= 0}
-                onClick={() => onSetActionMode('move')}
+                onClick={() => {
+                  setSabotageMenuOpen(false);
+                  onSetActionMode('move');
+                }}
                 icon={<Footprints className="h-3.5 w-3.5" />}
                 label="移动"
                 hotkey="1"
@@ -578,6 +732,7 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
                   active={actionMode === 'offer_drink'}
                   disabled={phase !== 'player' || player.ap <= 0}
                   onClick={() => {
+                    setSabotageMenuOpen(false);
                     if (canOfferDrink) onOfferDrinkImmediate();
                     else onSetActionMode('offer_drink');
                   }}
@@ -590,7 +745,10 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
                 <ActionBtn
                   active={brewMenuOpen}
                   disabled={phase !== 'player' || player.ap <= 0}
-                  onClick={onToggleBrewMenu}
+                  onClick={() => {
+                    setSabotageMenuOpen(false);
+                    onToggleBrewMenu();
+                  }}
                   icon={<FlaskConical className="h-3.5 w-3.5" />}
                   label="调制特饮"
                   hotkey="2"
@@ -600,7 +758,10 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
               <ActionBtn
                 active={actionMode === 'distraction'}
                 disabled={phase !== 'player' || player.ap <= 0}
-                onClick={() => onSetActionMode('distraction')}
+                onClick={() => {
+                  setSabotageMenuOpen(false);
+                  onSetActionMode('distraction');
+                }}
                 icon={<Coins className="h-3.5 w-3.5" />}
                 label="声东击西"
                 hotkey="3"
@@ -609,7 +770,10 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
               <ActionBtn
                 active={false}
                 disabled={phase !== 'player' || player.ap <= 0}
-                onClick={onDeploySmoke}
+                onClick={() => {
+                  setSabotageMenuOpen(false);
+                  onDeploySmoke();
+                }}
                 icon={<CloudFog className="h-3.5 w-3.5" />}
                 label="烟雾掩护"
                 hotkey="4"
@@ -618,7 +782,10 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
               <ActionBtn
                 active={talkOpen}
                 disabled={phase !== 'player' || player.ap <= 0}
-                onClick={onToggleTalk}
+                onClick={() => {
+                  setSabotageMenuOpen(false);
+                  onToggleTalk();
+                }}
                 icon={<MessageSquareText className="h-3.5 w-3.5 text-[#e3c37f]" />}
                 label="嘴炮说服"
                 hotkey="5"
@@ -628,16 +795,30 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
               <ActionBtn
                 active={actionMode === 'tripwire'}
                 disabled={phase !== 'player' || player.ap <= 0}
-                onClick={() => onSetActionMode('tripwire')}
+                onClick={() => {
+                  setSabotageMenuOpen(false);
+                  onSetActionMode('tripwire');
+                }}
                 icon={<Crosshair className="h-3.5 w-3.5" />}
                 label="布置绊索"
                 hotkey="6"
               />
 
               <ActionBtn
+                active={sabotageMenuOpen || actionMode === 'sabotage'}
+                disabled={phase !== 'player' || player.ap <= 0}
+                onClick={() => setSabotageMenuOpen((v) => !v)}
+                icon={<Hammer className="h-3.5 w-3.5 text-[#e8a378]" />}
+                label="破坏地形"
+                hotkey="7"
+                highlight
+              />
+
+              <ActionBtn
                 active={actionMode === 'strike'}
                 disabled={phase !== 'player' || player.ap <= 0}
                 onClick={() => {
+                  setSabotageMenuOpen(false);
                   if (canStrike) onStrikeImmediate();
                   else onSetActionMode('strike');
                 }}
