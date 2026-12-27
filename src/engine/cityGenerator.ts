@@ -1106,7 +1106,6 @@ export function generateOuterMetropolis(
   props.push({ id: nextPropId('cc_hs_e'), kind: 'hanging_sign', gx: 263, gy: 256, h: 68 });
   props.push({ id: nextPropId('ot_tram_w'), kind: 'tram_car', gx: 196, gy: 247, w: 5, d: 1, h: 62 });
   props.push({ id: nextPropId('ot_tram_e'), kind: 'tram_car', gx: 304, gy: 251, w: 5, d: 1, h: 62 });
-  props.push({ id: nextPropId('ot_tram_n'), kind: 'tram_car', gx: 247, gy: 188, w: 1, d: 5, h: 62 });
   props.push({ id: nextPropId('ot_tram_s'), kind: 'tram_car', gx: 251, gy: 302, w: 1, d: 5, h: 62 });
   for (const [lx, ly] of [
     [244, 243],
@@ -1418,6 +1417,36 @@ export function generateOuterMetropolis(
         props.push({ id: nextPropId('ir_s_pl'), kind: 'planter_box', gx: i, gy: 392, h: 22 });
       }
     }
+    // Additional low sidewalk urns & shade trees framing the Inner-Ring greenery strips
+    if (i % 44 === 42 && Math.abs(i - 249.5) > 18 && i > 120 && i < 368) {
+      props.push({ id: nextPropId('ir_w_urn'), kind: 'garden_urn', gx: 107, gy: i, h: 38 });
+      props.push({ id: nextPropId('ir_w_tr'), kind: 'tree', gx: 116, gy: i + 2, h: 104 });
+      if (i <= 338) {
+        props.push({ id: nextPropId('ir_n_tr'), kind: 'tree', gx: i, gy: 106, h: 106 });
+        props.push({ id: nextPropId('ir_s_urn'), kind: 'garden_urn', gx: i + 4, gy: 392, h: 38 });
+      }
+    }
+  }
+  // Secondary Cross Avenue (gy=174..179 & gy=320..325) curbside benches, bollards & greenery planters
+  for (let gx = 128; gx <= 336; gx += 26) {
+    if (Math.abs(gx - 249.5) < 18) continue;
+    props.push({ id: nextPropId('ca_n_pl'), kind: 'planter_box', gx, gy: 173, h: 22 });
+    props.push({ id: nextPropId('ca_n_bn'), kind: 'bench', gx: gx + 10, gy: 180, h: 14 });
+    props.push({ id: nextPropId('ca_s_urn'), kind: 'garden_urn', gx: gx + 4, gy: 319, h: 38 });
+    props.push({ id: nextPropId('ca_s_bol'), kind: 'bollard', gx: gx + 14, gy: 326, h: 26 });
+  }
+  // Fogbell River canal embankment willow trees & riverside promenade benches
+  for (let cy = 48; cy <= 194; cy += 22) {
+    if (
+      Math.abs(cy - 67) < 9 ||
+      Math.abs(cy - 113) < 9 ||
+      Math.abs(cy - 177) < 9
+    ) {
+      continue;
+    }
+    props.push({ id: nextPropId('rv_wil_w'), kind: 'willow_tree', gx: 352, gy: cy, h: 112 });
+    props.push({ id: nextPropId('rv_bn_e'), kind: 'bench', gx: 366, gy: cy + 5, h: 14 });
+    props.push({ id: nextPropId('rv_urn_w'), kind: 'garden_urn', gx: 352, gy: cy + 9, h: 38 });
   }
   // Dedicated 1940s street-side lamp, clock & signage accents flanking each of the 4 separated core district approaches
   const yO = CITY_CORE_ORIGINS.yard;

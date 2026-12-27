@@ -100,7 +100,16 @@ import {
   drawOutskirtLandmarks,
   tileHash,
 } from '../engine/infiniteGround';
-import { playFootstep } from '../utils/sound';
+import { playFootstep, playTramBellDing } from '../utils/sound';
+import {
+  computeMicroWeatherMod,
+  createLivingYardState,
+  drawAmbientPedestrian,
+  drawLivingTram,
+  drawLocalizedYardMist,
+  drawStorefrontWetReflection,
+  stepLivingYardState,
+} from '../engine/livingYardShowcase';
 
 interface CanvasIsoWorldProps {
   mapId: MapId;
@@ -300,6 +309,104 @@ function drawRisingSmokePlume(
     ctx.fillStyle = pg;
     ctx.beginPath();
     ctx.ellipse(px, py, r * 1.15, r * 0.85, -0.25, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/**
+ * 1940s European woodcut sidewalk greenery bed (绿化带) rendered via crisp hand-inked
+ * isometric sprites (long boulevard hedge median or compact square pocket flowerbed)
+ * with soft ground contact occlusion and subtle rain-damp tint.
+ */
+function drawSidewalkGreeneryBed(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  orient: 'ns' | 'ew',
+  gx: number,
+  gy: number,
+  _now: number,
+  compact = false
+) {
+  const spriteKey: IsoSpriteKey = compact ? 'prop_pocket_flowerbed' : 'prop_greenery_strip';
+  const sprite = getIsoSprite(spriteKey);
+
+  ctx.save();
+  // Soft ambient occlusion beneath the dressed limestone planter curb
+  ctx.fillStyle = 'rgba(5, 8, 12, 0.42)';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 4.5, compact ? 22 : 28, compact ? 10 : 12.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (sprite) {
+    // prop_greenery_strip runs SW->NE (ns) by default; flipX aligns it NW->SE (ew)
+    const flipX = compact ? ((gx + gy) & 1) === 1 : orient === 'ew';
+    const targetW = compact ? 52 : 66;
+    const anchorY = cy + (compact ? 17 : 18);
+    drawAnchoredSprite(ctx, sprite, cx, anchorY, { targetW, flipX, alpha: 0.94, skipRim: true });
+    ctx.restore();
+    return;
+  }
+
+  // Minimal slate-limestone loading fallback (never flat bright green dots)
+  const hw = ISO_TILE_W * 0.34;
+  const hh = ISO_TILE_H * 0.34;
+  ctx.fillStyle = '#383a36';
+  ctx.strokeStyle = 'rgba(200, 194, 176, 0.35)';
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - hh);
+  ctx.lineTo(cx + hw, cy);
+  ctx.lineTo(cx, cy + hh);
+  ctx.lineTo(cx - hw, cy);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** 1940s engraved cast-iron street manhole cover or recessed roadside storm drain grate */
+function drawStreetUtilityMetal(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  kind: 'manhole' | 'drain_ns' | 'drain_ew'
+) {
+  ctx.save();
+  if (kind === 'manhole') {
+    const sprite = getIsoSprite('prop_manhole_cover');
+    if (sprite) {
+      const targetW = 32;
+      const drawH = (sprite.height / sprite.width) * targetW;
+      drawAnchoredSprite(ctx, sprite, x, y + drawH * 0.5, { targetW, alpha: 0.88, skipRim: true });
+      ctx.restore();
+      return;
+    }
+    ctx.fillStyle = '#2b3038';
+    ctx.strokeStyle = 'rgba(162, 172, 184, 0.28)';
+    ctx.lineWidth = 0.85;
+    ctx.beginPath();
+    ctx.ellipse(x, y, 8.2, 4.1, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    const sprite = getIsoSprite('prop_iron_tree_grate');
+    if (sprite) {
+      const targetW = 28;
+      const drawH = (sprite.height / sprite.width) * targetW;
+      drawAnchoredSprite(ctx, sprite, x, y + drawH * 0.5, {
+        targetW,
+        flipX: kind === 'drain_ew',
+        alpha: 0.9,
+        skipRim: true,
+      });
+      ctx.restore();
+      return;
+    }
+    ctx.fillStyle = 'rgba(12, 16, 20, 0.82)';
+    ctx.beginPath();
+    ctx.ellipse(x, y, 7, 3.5, 0, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
@@ -775,31 +882,31 @@ function drawPropShadow(
       const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
       const maxCap =
         variant === 'cathedral'
-          ? 460
+          ? 580
           : variant === 'civic_hall'
-          ? 420
+          ? 520
           : variant === 'rail_depot'
-          ? 390
+          ? 540
           : variant === 'clocktower'
-          ? 275
+          ? 340
           : variant === 'cemetery_gate'
-          ? 260
+          ? 305
           : variant === 'freighter'
-          ? 255
+          ? 355
           : variant === 'lighthouse'
-          ? 240
+          ? 315
           : variant === 'canal_bridge'
-          ? 230
+          ? 275
           : variant === 'harbor_crane'
-          ? 220
+          ? 295
           : variant === 'cellar_arch'
-          ? 215
+          ? 245
           : variant === 'sentry_booth'
-          ? 125
-          : 235;
+          ? 136
+          : 290;
       const targetW = Math.min(
         maxCap,
-        anchor.footprintW * (variant === 'freighter' || variant === 'lighthouse' ? 1.12 : variant === 'sentry_booth' ? 1.05 : 0.94)
+        anchor.footprintW * (variant === 'freighter' || variant === 'lighthouse' ? 1.24 : variant === 'rail_depot' ? 1.16 : variant === 'cathedral' || variant === 'harbor_crane' ? 1.12 : variant === 'civic_hall' || variant === 'clocktower' || variant === 'sentry_booth' ? 1.08 : 1.06)
       );
       const estH = (sprite.height / sprite.width) * targetW;
       const groundBy = anchor.by + (variant === 'freighter' ? 12 : 4);
@@ -846,8 +953,8 @@ function drawPropShadow(
     const pillarSprite = getIsoSprite('prop_brick_pillar');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
     if (pillarSprite) {
-      const pilH = Math.max(82, h * 1.18);
-      drawContactAo(ctx, p.x, p.y + 4, 22, 10, 0.45);
+      const pilH = Math.max(118, h * 1.45);
+      drawContactAo(ctx, p.x, p.y + 4, 24, 11, 0.45);
       drawDualSpriteShadow(pillarSprite, p.x, p.y + 4, pilH, {
         targetH: pilH,
         reactToLamps: true,
@@ -863,9 +970,9 @@ function drawPropShadow(
     const wallSprite = prop.kind === 'wall_block' ? getIsoSprite('prop_brick_wall') : null;
     if (wallSprite && w <= 3.2 && d <= 3.2) {
       const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
-      const tw = Math.min(132, Math.max(66, anchor.footprintW * 1.05));
+      const tw = Math.min(168, Math.max(86, anchor.footprintW * 1.12));
       const th = (wallSprite.height / wallSprite.width) * tw;
-      drawContactAo(ctx, anchor.cx, anchor.by - 2, anchor.footprintW * 0.44, 13, 0.42);
+      drawContactAo(ctx, anchor.cx, anchor.by - 2, anchor.footprintW * 0.46, 14, 0.42);
       drawDualSpriteShadow(wallSprite, anchor.cx, anchor.by + 3, th, {
         targetW: tw,
         flipX: d > w,
@@ -922,10 +1029,10 @@ function drawPropShadow(
   if (prop.kind === 'statue') {
     const sprite = getIsoSprite('prop_statue');
     const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
-    drawContactAo(ctx, anchor.cx, anchor.by - 5, 42, 18, 0.48);
+    drawContactAo(ctx, anchor.cx, anchor.by - 5, 48, 20, 0.48);
     if (sprite) {
-      drawDualSpriteShadow(sprite, anchor.cx, anchor.by + 4, 130, {
-        targetH: 130,
+      drawDualSpriteShadow(sprite, anchor.cx, anchor.by + 4, 164, {
+        targetH: 164,
         reactToLamps: true,
         lenScale: 0.92,
       });
@@ -939,10 +1046,10 @@ function drawPropShadow(
   if (prop.kind === 'bench') {
     const sprite = getIsoSprite('prop_bench');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
-    drawContactAo(ctx, p.x, p.y + 3, 22, 9.5, 0.42);
+    drawContactAo(ctx, p.x, p.y + 3, 20, 8.5, 0.42);
     if (sprite) {
-      drawDualSpriteShadow(sprite, p.x, p.y + 4, 52, {
-        targetH: 52,
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, 42, {
+        targetH: 42,
         reactToLamps: true,
         lenScale: 0.78,
       });
@@ -958,9 +1065,9 @@ function drawPropShadow(
       getIsoSprite(isTriple ? 'prop_triple_lamp' : isDouble ? 'prop_double_lamp' : 'prop_gaslamp') ??
       getIsoSprite('prop_gaslamp');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
-    drawContactAo(ctx, p.x, p.y + 2, isTriple ? 16 : 12, isTriple ? 7 : 5.5, isTriple ? 0.48 : 0.42);
+    drawContactAo(ctx, p.x, p.y + 2, isTriple ? 18 : 13, isTriple ? 8 : 6, isTriple ? 0.48 : 0.42);
     if (sprite) {
-      const lampH = isTriple ? Math.max(96, h * 1.48) : Math.max(76, h * 1.38);
+      const lampH = isTriple ? Math.max(142, h * 1.8) : Math.max(114, h * 1.65);
       // Sky-only slender iron post shadow (ignores its own flame!)
       drawDualSpriteShadow(sprite, p.x + (isDouble ? 2 : 0), p.y + 3, lampH, {
         targetH: isDouble ? lampH * 0.85 : lampH,
@@ -976,10 +1083,10 @@ function drawPropShadow(
   if (prop.kind === 'hanging_sign') {
     const sprite = getIsoSprite('prop_hanging_sign');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
-    drawContactAo(ctx, p.x - 4, p.y + 2, 10, 4.5, 0.38);
+    drawContactAo(ctx, p.x - 4, p.y + 2, 11, 5, 0.38);
     if (sprite) {
-      drawDualSpriteShadow(sprite, p.x, p.y + 3, Math.max(82, h * 1.25), {
-        targetH: Math.max(82, h * 1.25),
+      drawDualSpriteShadow(sprite, p.x, p.y + 3, Math.max(114, h * 1.5), {
+        targetH: Math.max(114, h * 1.5),
         flipX: (Math.round(prop.gx + prop.gy) & 1) === 1,
         reactToLamps: true,
         lenScale: 0.72,
@@ -992,10 +1099,10 @@ function drawPropShadow(
   if (prop.kind === 'poster_kiosk') {
     const sprite = getIsoSprite('prop_poster_kiosk');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
-    drawContactAo(ctx, p.x, p.y + 4, 18, 8, 0.46);
+    drawContactAo(ctx, p.x, p.y + 4, 21, 9.5, 0.46);
     if (sprite) {
-      drawDualSpriteShadow(sprite, p.x, p.y + 4, Math.max(74, h * 1.15), {
-        targetH: Math.max(74, h * 1.15),
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, Math.max(102, h * 1.38), {
+        targetH: Math.max(102, h * 1.38),
         reactToLamps: true,
         lenScale: 0.86,
       });
@@ -1006,10 +1113,10 @@ function drawPropShadow(
   if (prop.kind === 'street_clock') {
     const sprite = getIsoSprite('prop_street_clock');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
-    drawContactAo(ctx, p.x, p.y + 3, 13, 6, 0.44);
+    drawContactAo(ctx, p.x, p.y + 3, 15, 7, 0.44);
     if (sprite) {
-      drawDualSpriteShadow(sprite, p.x, p.y + 4, Math.max(86, h * 1.2), {
-        targetH: Math.max(86, h * 1.2),
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, Math.max(118, h * 1.42), {
+        targetH: Math.max(118, h * 1.42),
         reactToLamps: false,
         lenScale: 0.82,
         alphaScale: 0.62,
@@ -1077,10 +1184,10 @@ function drawPropShadow(
   if (prop.kind === 'park_gazebo') {
     const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
     const sprite = getIsoSprite('prop_park_gazebo');
-    drawContactAo(ctx, anchor.cx, anchor.by + 2, Math.max(46, anchor.footprintW * 0.48), 22, 0.48);
+    drawContactAo(ctx, anchor.cx, anchor.by + 2, Math.max(54, anchor.footprintW * 0.52), 25, 0.48);
     if (sprite) {
-      drawDualSpriteShadow(sprite, anchor.cx, anchor.by + 2, Math.max(122, h * 1.32), {
-        targetW: Math.max(122, anchor.footprintW * 0.98),
+      drawDualSpriteShadow(sprite, anchor.cx, anchor.by + 2, Math.max(168, h * 1.6), {
+        targetW: Math.max(168, anchor.footprintW * 1.12),
         reactToLamps: true,
         lenScale: 1.05,
       });
@@ -1092,8 +1199,8 @@ function drawPropShadow(
     const sprite = getIsoSprite('prop_willow_tree');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
     const swayRad = Math.sin(now * 0.0011 + prop.gx * 1.5) * 0.022;
-    const treeH = Math.max(108, h * 1.48);
-    drawContactAo(ctx, p.x, p.y + 4, 28, 12, 0.42);
+    const treeH = Math.max(156, h * 1.82);
+    drawContactAo(ctx, p.x, p.y + 4, 34, 14, 0.42);
     if (sprite) {
       drawDualSpriteShadow(sprite, p.x, p.y + 4, treeH, {
         targetH: treeH,
@@ -1179,10 +1286,10 @@ function drawPropShadow(
   if (prop.kind === 'coal_shed') {
     const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
     const sprite = getIsoSprite('prop_coal_shed');
-    drawContactAo(ctx, anchor.cx, anchor.by + 2, Math.max(40, anchor.footprintW * 0.45), 18, 0.52);
+    drawContactAo(ctx, anchor.cx, anchor.by + 2, Math.max(46, anchor.footprintW * 0.48), 20, 0.52);
     if (sprite) {
-      drawDualSpriteShadow(sprite, anchor.cx, anchor.by + 2, Math.max(96, h * 1.4), {
-        targetW: Math.max(100, anchor.footprintW * 0.94),
+      drawDualSpriteShadow(sprite, anchor.cx, anchor.by + 2, Math.max(120, h * 1.62), {
+        targetW: Math.max(126, anchor.footprintW * 1.06),
         reactToLamps: true,
         lenScale: 1.0,
       });
@@ -1193,10 +1300,10 @@ function drawPropShadow(
   if (prop.kind === 'market_stall') {
     const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
     const sprite = getIsoSprite('prop_market_stall');
-    drawContactAo(ctx, anchor.cx, anchor.by + 2, Math.max(36, anchor.footprintW * 0.44), 16, 0.46);
+    drawContactAo(ctx, anchor.cx, anchor.by + 2, Math.max(42, anchor.footprintW * 0.48), 18, 0.46);
     if (sprite) {
-      drawDualSpriteShadow(sprite, anchor.cx, anchor.by + 2, Math.max(82, h * 1.38), {
-        targetW: Math.max(86, anchor.footprintW * 0.92),
+      drawDualSpriteShadow(sprite, anchor.cx, anchor.by + 2, Math.max(102, h * 1.55), {
+        targetW: Math.max(108, anchor.footprintW * 1.05),
         reactToLamps: true,
         lenScale: 0.92,
       });
@@ -1207,10 +1314,10 @@ function drawPropShadow(
   if (prop.kind === 'stone_well') {
     const sprite = getIsoSprite('prop_stone_well');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
-    drawContactAo(ctx, p.x, p.y + 4, 24, 11, 0.48);
+    drawContactAo(ctx, p.x, p.y + 4, 28, 12.5, 0.48);
     if (sprite) {
-      drawDualSpriteShadow(sprite, p.x, p.y + 4, Math.max(76, h * 1.32), {
-        targetH: Math.max(76, h * 1.32),
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, Math.max(92, h * 1.48), {
+        targetH: Math.max(92, h * 1.48),
         reactToLamps: true,
         lenScale: 0.95,
       });
@@ -1221,10 +1328,10 @@ function drawPropShadow(
   if (prop.kind === 'alley_arch_gate') {
     const sprite = getIsoSprite('prop_alley_arch_gate');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
-    drawContactAo(ctx, p.x, p.y + 4, 28, 12, 0.44);
+    drawContactAo(ctx, p.x, p.y + 4, 34, 15, 0.44);
     if (sprite) {
-      drawDualSpriteShadow(sprite, p.x, p.y + 4, Math.max(86, h * 1.32), {
-        targetH: Math.max(86, h * 1.32),
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, Math.max(134, h * 1.65), {
+        targetH: Math.max(134, h * 1.65),
         reactToLamps: true,
         lenScale: 1.0,
       });
@@ -1242,8 +1349,8 @@ function drawPropShadow(
       getIsoSprite(isChestnut ? 'prop_chestnut_tree' : 'prop_tree') ?? getIsoSprite('prop_tree');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
     const swayRad = Math.sin(now * 0.0014 + prop.gx * 1.9) * 0.018;
-    const treeH = Math.max(96, h * 1.45);
-    drawContactAo(ctx, p.x, p.y + 4, 24, 10.5, 0.44);
+    const treeH = Math.max(142, h * 1.75);
+    drawContactAo(ctx, p.x, p.y + 4, 30, 12.5, 0.44);
     if (sprite) {
       drawDualSpriteShadow(sprite, p.x, p.y + 4, treeH, {
         targetH: treeH,
@@ -1276,10 +1383,10 @@ function drawPropShadow(
   if (prop.kind === 'notice_board') {
     const sprite = getIsoSprite('prop_notice_board');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
-    drawContactAo(ctx, p.x, p.y + 3, 22, 9.5, 0.42);
+    drawContactAo(ctx, p.x, p.y + 3, 25, 11, 0.42);
     if (sprite) {
-      drawDualSpriteShadow(sprite, p.x, p.y + 4, 68, {
-        targetH: 68,
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, 84, {
+        targetH: 84,
         flipX: prop.gx > 12,
         reactToLamps: true,
         lenScale: cellarLen * 0.85,
@@ -1291,10 +1398,10 @@ function drawPropShadow(
   if (prop.kind === 'fountain') {
     const sprite = getIsoSprite('prop_lion_fountain');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
-    drawContactAo(ctx, p.x, p.y + 4, 26, 12, 0.45);
+    drawContactAo(ctx, p.x, p.y + 4, 32, 14.5, 0.45);
     if (sprite) {
-      drawDualSpriteShadow(sprite, p.x, p.y + 5, 64, {
-        targetH: 64,
+      drawDualSpriteShadow(sprite, p.x, p.y + 5, 86, {
+        targetH: 86,
         reactToLamps: true,
         lenScale: 0.84,
       });
@@ -1305,10 +1412,10 @@ function drawPropShadow(
   if (prop.kind === 'bollard') {
     const sprite = getIsoSprite('prop_bollard_anchor');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
-    drawContactAo(ctx, p.x, p.y + 3, 19, 8.5, 0.42);
+    drawContactAo(ctx, p.x, p.y + 3, 16, 7.2, 0.42);
     if (sprite) {
-      drawDualSpriteShadow(sprite, p.x, p.y + 4, 48, {
-        targetH: 48,
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, 36, {
+        targetH: 36,
         flipX: (Math.round(prop.gx + prop.gy) % 2) === 1,
         reactToLamps: true,
         lenScale: 0.82,
@@ -1320,10 +1427,10 @@ function drawPropShadow(
   if (prop.kind === 'merchant_stall') {
     const sprite = getIsoSprite('prop_merchant_stall');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
-    drawContactAo(ctx, p.x, p.y + 4, 32, 13, 0.48);
+    drawContactAo(ctx, p.x, p.y + 4, 38, 16, 0.48);
     if (sprite) {
-      drawDualSpriteShadow(sprite, p.x, p.y + 4, 82, {
-        targetH: 82,
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, 108, {
+        targetH: 108,
         reactToLamps: true,
         lenScale: 0.82,
         minLampDist: 24,
@@ -1353,10 +1460,10 @@ function drawPropShadow(
   if (prop.kind === 'mail_pillar') {
     const sprite = getIsoSprite('prop_mail_pillar');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
-    drawContactAo(ctx, p.x, p.y + 3, 12, 6, 0.42);
+    drawContactAo(ctx, p.x, p.y + 3, 14, 6.8, 0.42);
     if (sprite) {
-      drawDualSpriteShadow(sprite, p.x, p.y + 4, 52, {
-        targetH: 52,
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, 62, {
+        targetH: 62,
         reactToLamps: true,
         lenScale: 0.9,
       });
@@ -1398,10 +1505,10 @@ function drawPropShadow(
   if (prop.kind === 'newsstand') {
     const sprite = getIsoSprite('prop_newsstand');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
-    drawContactAo(ctx, p.x, p.y + 4, 30, 12.5, 0.48);
+    drawContactAo(ctx, p.x, p.y + 4, 34, 14.5, 0.48);
     if (sprite) {
-      drawDualSpriteShadow(sprite, p.x, p.y + 4, 72, {
-        targetH: 72,
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, 94, {
+        targetH: 94,
         reactToLamps: true,
         lenScale: 0.88,
       });
@@ -1412,10 +1519,10 @@ function drawPropShadow(
   if (prop.kind === 'phone_booth') {
     const sprite = getIsoSprite('prop_phone_booth');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
-    drawContactAo(ctx, p.x, p.y + 3, 15, 7, 0.46);
+    drawContactAo(ctx, p.x, p.y + 3, 18, 8, 0.46);
     if (sprite) {
-      drawDualSpriteShadow(sprite, p.x, p.y + 4, 68, {
-        targetH: 68,
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, 94, {
+        targetH: 94,
         reactToLamps: true,
         lenScale: 0.92,
       });
@@ -1426,10 +1533,10 @@ function drawPropShadow(
   if (prop.kind === 'bike_rack') {
     const sprite = getIsoSprite('prop_bike');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
-    drawContactAo(ctx, p.x, p.y + 3, 20, 8.5, 0.42);
+    drawContactAo(ctx, p.x, p.y + 3, 21, 9, 0.42);
     if (sprite) {
-      drawDualSpriteShadow(sprite, p.x, p.y + 4, 42, {
-        targetH: 42,
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, 46, {
+        targetH: 46,
         flipX: (Math.round(prop.gx) % 2) === 1,
         reactToLamps: true,
         lenScale: 0.78,
@@ -1462,15 +1569,15 @@ function drawPropShadow(
 
   if (prop.kind === 'tram_car') {
     const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
-    drawContactAo(ctx, anchor.cx, anchor.by - 4, anchor.footprintW * 0.48, 19, 0.58);
-    castBoxShadow(prop.gx, prop.gy, w, d, 58, 0.88);
+    drawContactAo(ctx, anchor.cx, anchor.by - 4, anchor.footprintW * 0.54, 22, 0.58);
+    castBoxShadow(prop.gx, prop.gy, w, d, 76, 0.88);
     return;
   }
 
   if (prop.kind === 'planter_box') {
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
-    drawContactAo(ctx, p.x, p.y + 2, 16, 7.5, 0.44);
-    castBoxShadow(prop.gx + 0.15, prop.gy + 0.15, 0.7, 0.7, 20, 0.72);
+    drawContactAo(ctx, p.x, p.y + 2, 17, 8, 0.44);
+    castBoxShadow(prop.gx + 0.15, prop.gy + 0.15, 0.7, 0.7, 22, 0.72);
     return;
   }
 
@@ -1523,10 +1630,10 @@ function drawPlayerShadow(
   const inCellar = isInsideCellarInterior(gx, gy);
 
   // Tight stride-responsive contact AO directly underfoot
-  drawContactAo(ctx, p.x, p.y + 2, 13.5 + strideSpread * 2.1, 5.8 - strideSpread * 0.4, 0.52);
+  drawContactAo(ctx, p.x, p.y + 2, 12.0 + strideSpread * 1.9, 5.2 - strideSpread * 0.35, 0.52);
 
   if (rig) {
-    const sv = resolveShadowVector(p.x, p.y + 2, 76, skyShadow, lights, gridToIso, lampGlow, {
+    const sv = resolveShadowVector(p.x, p.y + 2, 66, skyShadow, lights, gridToIso, lampGlow, {
       reactToLamps: true,
       lenScale: inCellar ? 0.72 : 1.0,
       alphaScale: 1.05,
@@ -1535,7 +1642,7 @@ function drawPlayerShadow(
       stridePhase,
       walkBlend,
       facingBlend,
-      targetH: 76,
+      targetH: 66,
       nowMs: now,
       seed: 0.4,
       isBackView: rigKey === 'char_protagonist_back',
@@ -1574,22 +1681,22 @@ function drawWorldEntityShadow(
   // Phone booth entity
   if (ent.def.id === 'ent_yard_friend_phone') {
     const boothSprite = getIsoSprite('prop_phone_booth');
-    drawContactAo(ctx, p.x, p.y + 3, 19, 9, 0.48);
+    drawContactAo(ctx, p.x, p.y + 3, 21, 9.5, 0.48);
     if (boothSprite) {
-      const sv = resolveShadowVector(p.x, p.y + 3, 82, skyShadow, lights, gridToIso, lampGlow, {
+      const sv = resolveShadowVector(p.x, p.y + 3, 94, skyShadow, lights, gridToIso, lampGlow, {
         reactToLamps: true,
         lenScale,
       });
       if (sv.secondary) {
         drawProjectedSpriteShadow(ctx, boothSprite, p.x, p.y + 3, {
-          targetH: 82,
+          targetH: 94,
           dx: sv.secondary.dx,
           dy: sv.secondary.dy,
           alpha: sv.secondary.alpha,
         });
       }
       drawProjectedSpriteShadow(ctx, boothSprite, p.x, p.y + 3, {
-        targetH: 82,
+        targetH: 94,
         dx: sv.dx,
         dy: sv.dy,
         alpha: sv.alpha,
@@ -1606,9 +1713,9 @@ function drawWorldEntityShadow(
     const walkBlend = motion?.walkBlend ?? 0;
     const facingBlend = motion?.facingBlend ?? (rig?.defaultFacing ?? 1);
     const strideSpread = Math.abs(Math.sin(stridePhase)) * walkBlend;
-    const targetH = ent.def.id === 'ent_cel_streamer' ? 64 : 74;
+    const targetH = ent.def.id === 'ent_cel_streamer' ? 58 : 65;
 
-    drawContactAo(ctx, p.x, p.y + 2, 13.0 + strideSpread * 2.0, 5.6 - strideSpread * 0.4, 0.5);
+    drawContactAo(ctx, p.x, p.y + 2, 11.8 + strideSpread * 1.8, 5.0 - strideSpread * 0.35, 0.5);
 
     if (rig) {
       const sv = resolveShadowVector(p.x, p.y + 2, targetH, skyShadow, lights, gridToIso, lampGlow, {
@@ -1687,13 +1794,13 @@ function drawWorldEntityShadow(
   // Portal archway
   if (ent.def.kind === 'portal') {
     const archSprite = getIsoSprite('prop_archway_gate');
-    drawContactAo(ctx, p.x, p.y + 4, 34, 14, 0.42);
+    drawContactAo(ctx, p.x, p.y + 4, 42, 17, 0.42);
     if (archSprite) {
-      const sv = resolveShadowVector(p.x, p.y + 4, 76, skyShadow, lights, gridToIso, lampGlow, {
+      const sv = resolveShadowVector(p.x, p.y + 4, 128, skyShadow, lights, gridToIso, lampGlow, {
         lenScale: 0.78,
       });
       drawProjectedSpriteShadow(ctx, archSprite, p.x, p.y + 4, {
-        targetH: 76,
+        targetH: 128,
         dx: sv.dx,
         dy: sv.dy,
         alpha: sv.alpha,
@@ -1768,11 +1875,11 @@ function drawCorridorGateShadow(
     for (const post of posts) {
       drawContactAo(ctx, post.x, post.y + 3, 14, 6.5, 0.44);
       if (postSprite) {
-        const sv = resolveShadowVector(post.x, post.y + 3, 64, skyShadow, lights, gridToIso, lampGlow, {
+        const sv = resolveShadowVector(post.x, post.y + 3, 84, skyShadow, lights, gridToIso, lampGlow, {
           lenScale: 0.86,
         });
         drawProjectedSpriteShadow(ctx, postSprite, post.x, post.y + 4, {
-          targetH: 64,
+          targetH: 84,
           flipX: post.flip,
           dx: sv.dx,
           dy: sv.dy,
@@ -1785,9 +1892,9 @@ function drawCorridorGateShadow(
 
   const archGateSprite = getIsoSprite('prop_archway_gate');
   if (archGateSprite) {
-    const tw = 138;
+    const tw = 172;
     const th = (archGateSprite.height / archGateSprite.width) * tw;
-    drawContactAo(ctx, pMid.x, pMid.y + 6, 58, 20, 0.46);
+    drawContactAo(ctx, pMid.x, pMid.y + 6, 68, 24, 0.46);
     const sv = resolveShadowVector(pMid.x, pMid.y + 6, th, skyShadow, lights, gridToIso, lampGlow, {
       lenScale: 0.82,
     });
@@ -1801,7 +1908,13 @@ function drawCorridorGateShadow(
   }
 }
 
-function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lampGlow: number) {
+function drawProp(
+  ctx: CanvasRenderingContext2D,
+  prop: IsoProp,
+  now: number,
+  lampGlow: number,
+  rainIntensity = 0.5
+) {
   const w = prop.w ?? 1;
   const d = prop.d ?? 1;
   const h = prop.h ?? 40;
@@ -1942,31 +2055,31 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
       const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
       const maxCap =
         variant === 'cathedral'
-          ? 460
+          ? 580
           : variant === 'civic_hall'
-          ? 420
+          ? 520
           : variant === 'rail_depot'
-          ? 390
+          ? 540
           : variant === 'clocktower'
-          ? 275
+          ? 340
           : variant === 'cemetery_gate'
-          ? 260
+          ? 305
           : variant === 'freighter'
-          ? 255
+          ? 355
           : variant === 'lighthouse'
-          ? 240
+          ? 315
           : variant === 'canal_bridge'
-          ? 230
+          ? 275
           : variant === 'harbor_crane'
-          ? 220
+          ? 295
           : variant === 'cellar_arch'
-          ? 215
+          ? 245
           : variant === 'sentry_booth'
-          ? 125
-          : 235;
+          ? 136
+          : 290;
       const targetW = Math.min(
         maxCap,
-        anchor.footprintW * (variant === 'freighter' || variant === 'lighthouse' ? 1.12 : variant === 'sentry_booth' ? 1.05 : 0.94)
+        anchor.footprintW * (variant === 'freighter' || variant === 'lighthouse' ? 1.24 : variant === 'rail_depot' ? 1.16 : variant === 'cathedral' || variant === 'harbor_crane' ? 1.12 : variant === 'civic_hall' || variant === 'clocktower' || variant === 'sentry_booth' ? 1.08 : 1.06)
       );
       drawHarmonizedSprite(
         ctx,
@@ -2011,6 +2124,17 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
         ctx.beginPath();
         ctx.arc(wx, wy, Math.max(38, targetW * 0.34), 0, Math.PI * 2);
         ctx.fill();
+        // Wet-cobblestone amber window reflection rippling right outside the shopfront
+        drawStorefrontWetReflection(
+          ctx,
+          anchor.cx,
+          anchor.by,
+          targetW,
+          lampGlow,
+          rainIntensity,
+          now,
+          prop.gx * 1.7 + prop.gy
+        );
       }
 
       // Rotating coastal beacon pulse & volumetric sweeping light beam atop the Fogbell Lighthouse
@@ -2087,7 +2211,7 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     const pillarSprite = getIsoSprite('prop_brick_pillar');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
     if (pillarSprite) {
-      const pilH = Math.max(82, h * 1.18);
+      const pilH = Math.max(118, h * 1.45);
       drawHarmonizedSprite(
         ctx,
         pillarSprite,
@@ -2100,7 +2224,7 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
       // Warm brass wall-sconce lantern glow mounted on vaulted brick pillar
       if (lampGlow > 0.15) {
         const flick = 0.88 + Math.sin(now * 0.009 + prop.gx * 2.1 + prop.gy) * 0.12;
-        const sx = p.x + 12;
+        const sx = p.x + 14;
         const sy = p.y - pilH * 0.48;
         const g = ctx.createRadialGradient(sx, sy, 1, sx, sy, 22);
         g.addColorStop(0, `rgba(255, 222, 146, ${(0.58 * flick * lampGlow).toFixed(2)})`);
@@ -2124,7 +2248,7 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
         anchor.cx,
         anchor.by + 10,
         {
-          targetW: Math.min(132, Math.max(66, anchor.footprintW * 1.05)),
+          targetW: Math.min(168, Math.max(86, anchor.footprintW * 1.12)),
           flipX: d > w,
         },
         SPRITE_PRINT_FILTERS.cellarBrick
@@ -2272,7 +2396,7 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
         sprite,
         anchor.cx,
         anchor.by + 10,
-        { targetH: 130 },
+        { targetH: 164 },
         SPRITE_PRINT_FILTERS.parkStone
       );
       return;
@@ -2286,7 +2410,7 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     const sprite = getIsoSprite('prop_bench');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
     if (sprite) {
-      drawAnchoredSprite(ctx, sprite, p.x, p.y + 10, { targetH: 52 });
+      drawAnchoredSprite(ctx, sprite, p.x, p.y + 8, { targetH: 42 });
       return;
     }
     drawIsoBox(ctx, prop.gx + 0.15, prop.gy + 0.25, 0.75, 0.45, 11, '#5d5448', '#3c362e', '#2a2620');
@@ -2303,10 +2427,10 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
     const flicker = 0.9 + Math.sin(now * 0.008 + prop.gx * 3.1) * 0.1;
     if (sprite) {
-      const lampH = isTriple ? Math.max(96, h * 1.48) : Math.max(76, h * 1.38);
+      const lampH = isTriple ? Math.max(142, h * 1.8) : Math.max(114, h * 1.65);
       // Warm isometric ground gaslight pool illuminating nearby cobbles & wet stones
-      const poolRx = isTriple ? 124 : isDouble ? 96 : 82;
-      const poolRy = isTriple ? 58 : isDouble ? 44 : 38;
+      const poolRx = isTriple ? 136 : isDouble ? 106 : 92;
+      const poolRy = isTriple ? 64 : isDouble ? 49 : 42;
       const poolGrad = ctx.createRadialGradient(p.x, p.y + 4, 4, p.x, p.y + 4, poolRx);
       poolGrad.addColorStop(0, `rgba(248, 200, 108, ${((isTriple ? 0.34 : 0.28) * flicker * lampGlow).toFixed(3)})`);
       poolGrad.addColorStop(0.45, `rgba(226, 168, 78, ${((isTriple ? 0.16 : 0.12) * flicker * lampGlow).toFixed(3)})`);
@@ -2420,7 +2544,7 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
         p.x,
         p.y + 8,
         {
-          targetH: Math.max(96, h * 1.45),
+          targetH: Math.max(142, h * 1.75),
           flipX: (Math.round(prop.gx) % 2) === 1,
           tiltRad: swayRad,
         },
@@ -2456,7 +2580,7 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
     if (sprite) {
       drawAnchoredSprite(ctx, sprite, p.x, p.y + 8, {
-        targetH: 68,
+        targetH: 84,
         flipX: prop.gx > 12,
       });
       return;
@@ -2473,7 +2597,7 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
         sprite,
         p.x,
         p.y + 10,
-        { targetH: 64 },
+        { targetH: 86 },
         SPRITE_PRINT_FILTERS.parkStone
       );
       // Subtle animated water shimmer ripple inside basin
@@ -2481,7 +2605,7 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
       ctx.strokeStyle = `rgba(176, 212, 224, ${((1 - rip) * 0.42).toFixed(2)})`;
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.ellipse(p.x - 1, p.y - 12, 3 + rip * 9, 1.5 + rip * 4, 0, 0, Math.PI * 2);
+      ctx.ellipse(p.x - 1, p.y - 16, 4 + rip * 11, 2 + rip * 5, 0, 0, Math.PI * 2);
       ctx.stroke();
       return;
     }
@@ -2492,8 +2616,8 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     const sprite = getIsoSprite('prop_bollard_anchor');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
     if (sprite) {
-      drawAnchoredSprite(ctx, sprite, p.x, p.y + 8, {
-        targetH: 48,
+      drawAnchoredSprite(ctx, sprite, p.x, p.y + 7, {
+        targetH: 36,
         flipX: (Math.round(prop.gx + prop.gy) % 2) === 1,
       });
       return;
@@ -2505,15 +2629,15 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     const sprite = getIsoSprite('prop_merchant_stall');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
     if (sprite) {
-      drawAnchoredSprite(ctx, sprite, p.x, p.y + 10, { targetH: 82 });
+      drawAnchoredSprite(ctx, sprite, p.x, p.y + 10, { targetH: 108 });
       if (lampGlow > 0.15) {
         const flick = 0.9 + Math.sin(now * 0.009 + prop.gx) * 0.1;
-        const g = ctx.createRadialGradient(p.x + 22, p.y - 36, 2, p.x + 22, p.y - 36, 26);
+        const g = ctx.createRadialGradient(p.x + 28, p.y - 48, 2, p.x + 28, p.y - 48, 32);
         g.addColorStop(0, `rgba(255, 214, 122, ${(0.62 * flick * lampGlow).toFixed(2)})`);
         g.addColorStop(1, 'rgba(240, 174, 68, 0)');
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(p.x + 22, p.y - 36, 26, 0, Math.PI * 2);
+        ctx.arc(p.x + 28, p.y - 48, 32, 0, Math.PI * 2);
         ctx.fill();
       }
       return;
@@ -2545,7 +2669,7 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     const sprite = getIsoSprite('prop_mail_pillar');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
     if (sprite) {
-      drawAnchoredSprite(ctx, sprite, p.x, p.y + 7, { targetH: 52 });
+      drawAnchoredSprite(ctx, sprite, p.x, p.y + 8, { targetH: 62 });
       return;
     }
   }
@@ -2591,15 +2715,15 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     const sprite = getIsoSprite('prop_newsstand');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
     if (sprite) {
-      drawAnchoredSprite(ctx, sprite, p.x, p.y + 10, { targetH: 74 });
+      drawAnchoredSprite(ctx, sprite, p.x, p.y + 10, { targetH: 94 });
       if (lampGlow > 0.14) {
         const flick = 0.92 + Math.sin(now * 0.006 + prop.gx * 1.3) * 0.08;
-        const g = ctx.createRadialGradient(p.x, p.y - 38, 2, p.x, p.y - 38, 28);
+        const g = ctx.createRadialGradient(p.x, p.y - 48, 2, p.x, p.y - 48, 34);
         g.addColorStop(0, `rgba(255, 214, 128, ${(0.48 * flick * lampGlow).toFixed(2)})`);
         g.addColorStop(1, 'rgba(240, 174, 68, 0)');
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(p.x, p.y - 38, 28, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y - 48, 34, 0, Math.PI * 2);
         ctx.fill();
       }
       return;
@@ -2611,19 +2735,19 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     const sprite = getIsoSprite('prop_hanging_sign');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
     if (sprite) {
-      const targetH = Math.max(82, h * 1.25);
+      const targetH = Math.max(114, h * 1.5);
       const flip = (Math.round(prop.gx + prop.gy) & 1) === 1;
       drawAnchoredSprite(ctx, sprite, p.x, p.y + 6, { targetH, flipX: flip });
       if (lampGlow > 0.14) {
         const flick = 0.9 + Math.sin(now * 0.007 + prop.gx * 2.1 + prop.gy) * 0.1;
-        const lx = p.x + (flip ? 14 : -14);
+        const lx = p.x + (flip ? 18 : -18);
         const ly = p.y - targetH * 0.86;
-        const g = ctx.createRadialGradient(lx, ly, 2, lx, ly, 24);
+        const g = ctx.createRadialGradient(lx, ly, 2, lx, ly, 26);
         g.addColorStop(0, `rgba(255, 218, 134, ${(0.48 * flick * lampGlow).toFixed(3)})`);
         g.addColorStop(1, 'rgba(240, 174, 68, 0)');
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(lx, ly, 24, 0, Math.PI * 2);
+        ctx.arc(lx, ly, 26, 0, Math.PI * 2);
         ctx.fill();
       }
       return;
@@ -2635,7 +2759,7 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     const sprite = getIsoSprite('prop_poster_kiosk');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
     if (sprite) {
-      drawAnchoredSprite(ctx, sprite, p.x, p.y + 9, { targetH: Math.max(76, h * 1.15) });
+      drawAnchoredSprite(ctx, sprite, p.x, p.y + 9, { targetH: Math.max(102, h * 1.38) });
       return;
     }
   }
@@ -2645,15 +2769,15 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     const sprite = getIsoSprite('prop_street_clock');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
     if (sprite) {
-      const targetH = Math.max(88, h * 1.22);
+      const targetH = Math.max(118, h * 1.42);
       drawAnchoredSprite(ctx, sprite, p.x, p.y + 7, { targetH });
       if (lampGlow > 0.14) {
-        const g = ctx.createRadialGradient(p.x, p.y - targetH * 0.68, 2, p.x, p.y - targetH * 0.68, 26);
+        const g = ctx.createRadialGradient(p.x, p.y - targetH * 0.68, 2, p.x, p.y - targetH * 0.68, 30);
         g.addColorStop(0, `rgba(252, 232, 184, ${(0.36 * lampGlow).toFixed(3)})`);
         g.addColorStop(1, 'rgba(240, 198, 108, 0)');
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(p.x, p.y - targetH * 0.68, 26, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y - targetH * 0.68, 30, 0, Math.PI * 2);
         ctx.fill();
       }
       return;
@@ -2724,16 +2848,16 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     const sprite = getIsoSprite('prop_park_gazebo');
     const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
     if (sprite) {
-      const targetW = Math.max(128, anchor.footprintW * 1.02);
+      const targetW = Math.max(168, anchor.footprintW * 1.12);
       drawHarmonizedSprite(ctx, sprite, anchor.cx, anchor.by + 12, { targetW }, SPRITE_PRINT_FILTERS.printBase);
       if (lampGlow > 0.14) {
         const estH = (sprite.height / sprite.width) * targetW;
-        const g = ctx.createRadialGradient(anchor.cx, anchor.by - estH * 0.36, 3, anchor.cx, anchor.by - estH * 0.36, 46);
+        const g = ctx.createRadialGradient(anchor.cx, anchor.by - estH * 0.36, 3, anchor.cx, anchor.by - estH * 0.36, 54);
         g.addColorStop(0, `rgba(244, 194, 108, ${(0.22 * lampGlow).toFixed(3)})`);
         g.addColorStop(1, 'rgba(244, 194, 108, 0)');
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(anchor.cx, anchor.by - estH * 0.36, 46, 0, Math.PI * 2);
+        ctx.arc(anchor.cx, anchor.by - estH * 0.36, 54, 0, Math.PI * 2);
         ctx.fill();
       }
       return;
@@ -2751,7 +2875,7 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
         p.x,
         p.y + 8,
         {
-          targetH: Math.max(108, h * 1.5),
+          targetH: Math.max(156, h * 1.82),
           flipX: (Math.round(prop.gy) % 2) === 1,
           tiltRad: swayRad,
         },
@@ -2867,7 +2991,7 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     const sprite = getIsoSprite('prop_coal_shed');
     const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
     if (sprite) {
-      const targetW = Math.max(102, anchor.footprintW * 0.96);
+      const targetW = Math.max(126, anchor.footprintW * 1.06);
       const estH = (sprite.height / sprite.width) * targetW;
       drawHarmonizedSprite(ctx, sprite, anchor.cx, anchor.by + 10, { targetW }, SPRITE_PRINT_FILTERS.cellarBrick);
       drawRisingSmokePlume(ctx, anchor.cx - targetW * 0.22, anchor.by - estH * 0.82, now, prop.gx * 1.7 + prop.gy, {
@@ -2885,16 +3009,16 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     const sprite = getIsoSprite('prop_market_stall');
     const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
     if (sprite) {
-      const targetW = Math.max(88, anchor.footprintW * 0.94);
+      const targetW = Math.max(108, anchor.footprintW * 1.05);
       drawHarmonizedSprite(ctx, sprite, anchor.cx, anchor.by + 10, { targetW }, SPRITE_PRINT_FILTERS.printBase);
       if (lampGlow > 0.1) {
         const flick = 0.88 + Math.sin(now * 0.008 + prop.gx) * 0.12;
-        const lg = ctx.createRadialGradient(anchor.cx + targetW * 0.24, anchor.by - targetW * 0.36, 2, anchor.cx + targetW * 0.24, anchor.by - targetW * 0.36, 36);
+        const lg = ctx.createRadialGradient(anchor.cx + targetW * 0.24, anchor.by - targetW * 0.36, 2, anchor.cx + targetW * 0.24, anchor.by - targetW * 0.36, 40);
         lg.addColorStop(0, `rgba(255, 198, 98, ${(0.48 * lampGlow * flick).toFixed(3)})`);
         lg.addColorStop(1, 'rgba(240, 162, 62, 0)');
         ctx.fillStyle = lg;
         ctx.beginPath();
-        ctx.arc(anchor.cx + targetW * 0.24, anchor.by - targetW * 0.36, 36, 0, Math.PI * 2);
+        ctx.arc(anchor.cx + targetW * 0.24, anchor.by - targetW * 0.36, 40, 0, Math.PI * 2);
         ctx.fill();
       }
       return;
@@ -2905,7 +3029,7 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     const sprite = getIsoSprite('prop_stone_well');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
     if (sprite) {
-      drawHarmonizedSprite(ctx, sprite, p.x, p.y + 8, { targetH: Math.max(78, h * 1.35) }, SPRITE_PRINT_FILTERS.printBase);
+      drawHarmonizedSprite(ctx, sprite, p.x, p.y + 8, { targetH: Math.max(92, h * 1.48) }, SPRITE_PRINT_FILTERS.printBase);
       return;
     }
   }
@@ -2914,16 +3038,16 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     const sprite = getIsoSprite('prop_alley_arch_gate');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
     if (sprite) {
-      const targetH = Math.max(88, h * 1.35);
+      const targetH = Math.max(134, h * 1.65);
       drawHarmonizedSprite(ctx, sprite, p.x, p.y + 10, { targetH }, SPRITE_PRINT_FILTERS.printBase);
       if (lampGlow > 0.1) {
         const flick = 0.87 + Math.sin(now * 0.0075 + prop.gx * 1.5) * 0.13;
-        const lg = ctx.createRadialGradient(p.x + 2, p.y - targetH * 0.62, 2, p.x + 2, p.y - targetH * 0.62, 42);
+        const lg = ctx.createRadialGradient(p.x + 2, p.y - targetH * 0.62, 2, p.x + 2, p.y - targetH * 0.62, 46);
         lg.addColorStop(0, `rgba(255, 202, 102, ${(0.52 * lampGlow * flick).toFixed(3)})`);
         lg.addColorStop(1, 'rgba(244, 168, 66, 0)');
         ctx.fillStyle = lg;
         ctx.beginPath();
-        ctx.arc(p.x + 2, p.y - targetH * 0.62, 42, 0, Math.PI * 2);
+        ctx.arc(p.x + 2, p.y - targetH * 0.62, 46, 0, Math.PI * 2);
         ctx.fill();
       }
       return;
@@ -2935,14 +3059,14 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     const sprite = getIsoSprite('prop_phone_booth');
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
     if (sprite) {
-      drawAnchoredSprite(ctx, sprite, p.x, p.y + 9, { targetH: 68 });
+      drawAnchoredSprite(ctx, sprite, p.x, p.y + 9, { targetH: 94 });
       if (lampGlow > 0.16) {
-        const g = ctx.createRadialGradient(p.x, p.y - 40, 2, p.x, p.y - 40, 22);
+        const g = ctx.createRadialGradient(p.x, p.y - 54, 2, p.x, p.y - 54, 26);
         g.addColorStop(0, `rgba(246, 206, 128, ${(0.38 * lampGlow).toFixed(2)})`);
         g.addColorStop(1, 'rgba(240, 174, 68, 0)');
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(p.x, p.y - 40, 22, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y - 54, 26, 0, Math.PI * 2);
         ctx.fill();
       }
       return;
@@ -2955,7 +3079,7 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
     if (sprite) {
       drawAnchoredSprite(ctx, sprite, p.x, p.y + 8, {
-        targetH: 48,
+        targetH: 46,
         flipX: (Math.round(prop.gx) % 2) === 1,
       });
       return;
@@ -2972,17 +3096,17 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
         ctx,
         tramSprite,
         anchor.cx,
-        anchor.by + 10,
-        { targetW: Math.min(220, Math.max(150, anchor.footprintW * 0.96)), flipX: dirAlongX },
+        anchor.by + 12,
+        { targetW: Math.min(265, Math.max(195, anchor.footprintW * 1.12)), flipX: dirAlongX },
         SPRITE_PRINT_FILTERS.printBase
       );
       if (lampGlow > 0.15) {
-        const tg = ctx.createRadialGradient(anchor.cx, anchor.by - 40, 4, anchor.cx, anchor.by - 40, 62);
+        const tg = ctx.createRadialGradient(anchor.cx, anchor.by - 52, 4, anchor.cx, anchor.by - 52, 74);
         tg.addColorStop(0, `rgba(255, 206, 120, ${(0.24 * lampGlow).toFixed(2)})`);
         tg.addColorStop(1, 'rgba(240, 174, 72, 0)');
         ctx.fillStyle = tg;
         ctx.beginPath();
-        ctx.arc(anchor.cx, anchor.by - 40, 62, 0, Math.PI * 2);
+        ctx.arc(anchor.cx, anchor.by - 52, 74, 0, Math.PI * 2);
         ctx.fill();
       }
       return;
@@ -3128,7 +3252,7 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     const planterSprite = getIsoSprite('prop_planter_box');
     if (planterSprite) {
       drawAnchoredSprite(ctx, planterSprite, p.x, p.y + 8, {
-        targetH: 38,
+        targetH: 42,
         flipX: (Math.round(prop.gx + prop.gy) % 2) === 1,
       });
       return;
@@ -3271,7 +3395,7 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
     const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
     const hydSprite = getIsoSprite('prop_hydrant');
     if (hydSprite) {
-      drawAnchoredSprite(ctx, hydSprite, p.x, p.y + 6, { targetH: 32 });
+      drawAnchoredSprite(ctx, hydSprite, p.x, p.y + 6, { targetH: 34 });
       return;
     }
     ctx.save();
@@ -3494,7 +3618,7 @@ function drawPlayerInvestigator(
       stridePhase,
       walkBlend,
       facingBlend,
-      targetH: 76,
+      targetH: 66,
       nowMs: now,
       seed: 0.4,
       isBackView: rigKey === 'char_protagonist_back',
@@ -3502,15 +3626,15 @@ function drawPlayerInvestigator(
 
     // Warm flickering brass-lantern glow synced smoothly with stride bob & turn
     const lanternSide = facingSign;
-    const lx = p.x + lanternSide * (isBackView ? 17 : 15) * Math.max(0.35, Math.abs(facingBlend));
-    const ly = p.y - (isBackView ? 34 : 38) - bobPx;
-    const lg = ctx.createRadialGradient(lx, ly, 1, lx, ly, 22);
+    const lx = p.x + lanternSide * (isBackView ? 15 : 13) * Math.max(0.35, Math.abs(facingBlend));
+    const ly = p.y - (isBackView ? 30 : 33) - bobPx;
+    const lg = ctx.createRadialGradient(lx, ly, 1, lx, ly, 20);
     lg.addColorStop(0, `rgba(255, 228, 148, ${(0.64 * flick).toFixed(2)})`);
     lg.addColorStop(0.5, `rgba(240, 178, 78, ${(0.22 * flick).toFixed(2)})`);
     lg.addColorStop(1, 'rgba(240, 172, 72, 0)');
     ctx.fillStyle = lg;
     ctx.beginPath();
-    ctx.arc(lx, ly, 22, 0, Math.PI * 2);
+    ctx.arc(lx, ly, 20, 0, Math.PI * 2);
     ctx.fill();
 
     // Subtle cold midnight breath wisp near collar
@@ -3520,9 +3644,9 @@ function drawPlayerInvestigator(
       ctx.fillStyle = `rgba(218, 228, 238, ${((1 - bt) * 0.16).toFixed(3)})`;
       ctx.beginPath();
       ctx.arc(
-        p.x + lanternSide * (4 + bt * 9),
-        p.y - 61 - bt * 8 - bobPx,
-        2.5 + bt * 5,
+        p.x + lanternSide * (3.5 + bt * 8),
+        p.y - 54 - bt * 7 - bobPx,
+        2.2 + bt * 4.5,
         0,
         Math.PI * 2
       );
@@ -3582,12 +3706,12 @@ function drawWorldEntity(
   if (ent.def.id === 'ent_yard_friend_phone') {
     const boothSprite = getIsoSprite('prop_phone_booth');
     if (boothSprite) {
-      drawAnchoredSprite(ctx, boothSprite, p.x, p.y + 7, { targetH: 82 });
+      drawAnchoredSprite(ctx, boothSprite, p.x, p.y + 7, { targetH: 94 });
       const ringT = (now * 0.0014) % 1;
       ctx.strokeStyle = `rgba(232, 164, 84, ${((1 - ringT) * 0.58).toFixed(2)})`;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(p.x, p.y - 54, 8 + ringT * 18, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y - 62, 8 + ringT * 18, 0, Math.PI * 2);
       ctx.stroke();
       return;
     }
@@ -3608,11 +3732,11 @@ function drawWorldEntity(
       ctx.strokeStyle = ent.attitude.color;
       ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.ellipse(p.x, p.y + 2, 18, 8.2, 0, 0, Math.PI * 2);
+      ctx.ellipse(p.x, p.y + 2, 16, 7.4, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    const targetH = ent.def.id === 'ent_cel_streamer' ? 64 : 74;
+    const targetH = ent.def.id === 'ent_cel_streamer' ? 58 : 65;
 
     if (rig) {
       const { bobPx, facingSign } = drawRiggedCharacter(ctx, rig, p.x, p.y + 3, {
@@ -3628,34 +3752,34 @@ function drawWorldEntity(
 
       // Captain's glowing storm lantern, Merchant's raised brass lantern & Streamer's glowing camera screen accents
       if (ent.def.id === 'ent_harbor_captain') {
-        const lx = p.x + facingSign * 14 * absFace;
-        const ly = p.y - 24 - bobPx;
-        const g = ctx.createRadialGradient(lx, ly, 1, lx, ly, 18);
+        const lx = p.x + facingSign * 12 * absFace;
+        const ly = p.y - 21 - bobPx;
+        const g = ctx.createRadialGradient(lx, ly, 1, lx, ly, 16);
         g.addColorStop(0, 'rgba(252, 212, 126, 0.55)');
         g.addColorStop(1, 'rgba(252, 212, 126, 0)');
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(lx, ly, 18, 0, Math.PI * 2);
+        ctx.arc(lx, ly, 16, 0, Math.PI * 2);
         ctx.fill();
       } else if (ent.def.id === 'ent_yard_clue_merchant') {
-        const lx = p.x + facingSign * 19 * absFace;
-        const ly = p.y - 40 - bobPx;
-        const g = ctx.createRadialGradient(lx, ly, 1, lx, ly, 20);
+        const lx = p.x + facingSign * 16.5 * absFace;
+        const ly = p.y - 35 - bobPx;
+        const g = ctx.createRadialGradient(lx, ly, 1, lx, ly, 18);
         g.addColorStop(0, 'rgba(255, 216, 118, 0.72)');
         g.addColorStop(1, 'rgba(244, 180, 70, 0)');
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(lx, ly, 20, 0, Math.PI * 2);
+        ctx.arc(lx, ly, 18, 0, Math.PI * 2);
         ctx.fill();
       } else if (ent.def.id === 'ent_cel_streamer') {
-        const lx = p.x + facingSign * 13 * absFace;
-        const ly = p.y - 38 - bobPx;
-        const g = ctx.createRadialGradient(lx, ly, 1, lx, ly, 14);
+        const lx = p.x + facingSign * 11.5 * absFace;
+        const ly = p.y - 34 - bobPx;
+        const g = ctx.createRadialGradient(lx, ly, 1, lx, ly, 13);
         g.addColorStop(0, 'rgba(148, 224, 242, 0.5)');
         g.addColorStop(1, 'rgba(148, 224, 242, 0)');
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(lx, ly, 14, 0, Math.PI * 2);
+        ctx.arc(lx, ly, 13, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -3792,7 +3916,7 @@ function drawWorldEntity(
 
     const archSprite = getIsoSprite('prop_archway_gate');
     if (archSprite) {
-      drawAnchoredSprite(ctx, archSprite, p.x, p.y + 10, { targetH: 76 });
+      drawAnchoredSprite(ctx, archSprite, p.x, p.y + 10, { targetH: 128 });
       return;
     }
 
@@ -3948,25 +4072,25 @@ function drawCorridorGate(
           postSprite,
           post.x,
           post.y + 7,
-          { targetH: 64, flipX: post.flip },
+          { targetH: 84, flipX: post.flip },
           SPRITE_PRINT_FILTERS.parkStone
         );
-        const lg = ctx.createRadialGradient(post.x, post.y - 52, 1, post.x, post.y - 52, 18);
+        const lg = ctx.createRadialGradient(post.x, post.y - 68, 1, post.x, post.y - 68, 20);
         lg.addColorStop(0, `rgba(255, 224, 142, ${(0.56 + pulse * 0.16).toFixed(2)})`);
         lg.addColorStop(1, 'rgba(242, 182, 84, 0)');
         ctx.fillStyle = lg;
         ctx.beginPath();
-        ctx.arc(post.x, post.y - 52, 18, 0, Math.PI * 2);
+        ctx.arc(post.x, post.y - 68, 20, 0, Math.PI * 2);
         ctx.fill();
       } else {
         ctx.fillStyle = '#242932';
-        ctx.fillRect(post.x - 5, post.y - 44, 10, 44);
+        ctx.fillRect(post.x - 5, post.y - 54, 10, 54);
         ctx.strokeStyle = '#c9a054';
         ctx.lineWidth = 1.2;
-        ctx.strokeRect(post.x - 5, post.y - 44, 10, 44);
+        ctx.strokeRect(post.x - 5, post.y - 54, 10, 54);
         ctx.fillStyle = '#f2c878';
         ctx.beginPath();
-        ctx.arc(post.x, post.y - 48, 4.2, 0, Math.PI * 2);
+        ctx.arc(post.x, post.y - 58, 4.2, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -3993,7 +4117,7 @@ function drawCorridorGate(
       pMid.x,
       pMid.y + 20,
       {
-        targetW: 138,
+        targetW: 172,
         flipX: gate.orientation === 'horizontal',
       },
       SPRITE_PRINT_FILTERS.parkStone
@@ -4103,37 +4227,37 @@ function drawCityTramStation(
   const pulse = 0.5 + 0.5 * Math.sin(nowMs * 0.005);
   ctx.save();
 
-  // Contact AO & stone plinth
+  // Contact AO & stone plinth scaled to full 1940s tram shelter
   ctx.fillStyle = 'rgba(8, 10, 14, 0.52)';
   ctx.beginPath();
-  ctx.ellipse(p.x, p.y + 4, isHovered ? 38 : 34, 14, 0, 0, Math.PI * 2);
+  ctx.ellipse(p.x, p.y + 5, isHovered ? 60 : 54, 20, 0, 0, Math.PI * 2);
   ctx.fill();
 
   const shelterSprite = getIsoSprite('prop_tram_shelter');
   if (shelterSprite) {
-    drawAnchoredSprite(ctx, shelterSprite, p.x, p.y + 10, { targetH: 86 });
-    const glowR = isHovered ? 28 + pulse * 6 : 20 + pulse * 4;
-    const lg = ctx.createRadialGradient(p.x - 16, p.y - 44, 1, p.x - 16, p.y - 44, glowR);
+    drawAnchoredSprite(ctx, shelterSprite, p.x, p.y + 12, { targetH: 146 });
+    const glowR = isHovered ? 36 + pulse * 7 : 28 + pulse * 5;
+    const lg = ctx.createRadialGradient(p.x - 26, p.y - 74, 1, p.x - 26, p.y - 74, glowR);
     lg.addColorStop(0, `rgba(255, 224, 138, ${(0.56 + pulse * 0.22).toFixed(2)})`);
     lg.addColorStop(1, 'rgba(235, 174, 72, 0)');
     ctx.fillStyle = lg;
     ctx.beginPath();
-    ctx.arc(p.x - 16, p.y - 44, glowR, 0, Math.PI * 2);
+    ctx.arc(p.x - 26, p.y - 74, glowR, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = isHovered ? '#a6382f' : '#8c2e26';
     ctx.beginPath();
-    ctx.arc(p.x, p.y - 84, 9, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y - 144, 10, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = isHovered ? '#f7dfa0' : '#f2e4c6';
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1.6;
     ctx.stroke();
 
     ctx.fillStyle = '#faf2df';
-    ctx.font = 'bold 9.5px "Noto Serif SC", serif';
+    ctx.font = 'bold 10.5px "Noto Serif SC", serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('电', p.x, p.y - 83.5);
+    ctx.fillText('电', p.x, p.y - 143.5);
     ctx.restore();
     return;
   }
@@ -4553,6 +4677,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
   };
 
   // Weather & atmospheric particle pools (dual-depth parallax rain, ground splashes, floating lantern motes)
+  const livingYardRef = useRef(createLivingYardState());
   const weatherRef = useRef<{
     drops: RainDrop[];
     splashes: RainSplash[];
@@ -5370,10 +5495,13 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       const atmoLerp = 1 - Math.exp(-2.4 * dt);
       const targetSkyTop = parseHexRgb(phase.skyTop);
       const targetSkyBottom = parseHexRgb(phase.skyBottom);
+      const microWeather = reducedMotion
+        ? { rain: phase.rainIntensity, fog: phase.fogIntensity }
+        : computeMicroWeatherMod(now, phase.rainIntensity, phase.fogIntensity);
       atmo.darknessAlpha += (phase.darknessAlpha - atmo.darknessAlpha) * atmoLerp;
       atmo.lampIntensity += (phase.lampIntensity - atmo.lampIntensity) * atmoLerp;
-      atmo.rainIntensity += (phase.rainIntensity - atmo.rainIntensity) * atmoLerp;
-      atmo.fogIntensity += (phase.fogIntensity - atmo.fogIntensity) * atmoLerp;
+      atmo.rainIntensity += (microWeather.rain - atmo.rainIntensity) * atmoLerp;
+      atmo.fogIntensity += (microWeather.fog - atmo.fogIntensity) * atmoLerp;
       const targetShadow = SKY_SHADOW_PRESETS[phase.id];
       atmo.skyShadow.dirX += (targetShadow.dirX - atmo.skyShadow.dirX) * atmoLerp;
       atmo.skyShadow.dirY += (targetShadow.dirY - atmo.skyShadow.dirY) * atmoLerp;
@@ -5383,6 +5511,17 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         atmo.shadowTint[ci] += (phase.shadowTint[ci] - atmo.shadowTint[ci]) * atmoLerp;
         atmo.skyTopRgb[ci] += (targetSkyTop[ci] - atmo.skyTopRgb[ci]) * atmoLerp;
         atmo.skyBottomRgb[ci] += (targetSkyBottom[ci] - atmo.skyBottomRgb[ci]) * atmoLerp;
+      }
+
+      if (!reducedMotion) {
+        stepLivingYardState(
+          livingYardRef.current,
+          dt,
+          sim.px,
+          sim.py,
+          atmo.rainIntensity,
+          (proximity) => playTramBellDing(proximity)
+        );
       }
 
       // 3. Draw main scene
@@ -5683,16 +5822,25 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             const isCrossX =
               gx === 106 || gx === 117 || gx === 243 || gx === 256 ||
               gx === 378 || gx === 389;
+            const isSecondaryCrossY = gy === 174 || gy === 179 || gy === 320 || gy === 325;
+            const isSecondaryCrossX = gx === 108 || gx === 115;
 
-            // Zebra crosswalk stripes at major intersections
-            if (
+            // Zebra crosswalk stripes at primary, ring-road & secondary avenue intersections
+            const zebraNS =
               (isCrossY && gx >= 246 && gx <= 253) ||
-              (isCrossX && gy >= 246 && gy <= 253)
-            ) {
+              ((gy === 173 || gy === 180 || gy === 319 || gy === 326) && gx >= 108 && gx <= 115) ||
+              ((gy === 244 || gy === 255) && gx >= 108 && gx <= 115);
+            const zebraEW =
+              (isCrossX && gy >= 246 && gy <= 253) ||
+              ((gx === 107 || gx === 116 || gx === 244 || gx === 255) &&
+                (gy >= 174 && gy <= 179 || gy >= 320 && gy <= 325)) ||
+              ((gx === 107 || gx === 116) && gy >= 246 && gy <= 253);
+
+            if (zebraNS || zebraEW) {
               ctx.strokeStyle = 'rgba(218, 210, 188, 0.30)';
               ctx.lineWidth = 4.2;
               ctx.beginPath();
-              if (isCrossY && gx >= 246 && gx <= 253) {
+              if (zebraNS) {
                 ctx.moveTo(p.x + hw * 0.18, p.y - hh * 0.18);
                 ctx.lineTo(p.x - hw * 0.18, p.y + hh * 0.18);
               } else {
@@ -5726,6 +5874,35 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
                 ctx.lineTo(p.x + hw * 0.22, p.y + hh * 0.22);
                 ctx.stroke();
               }
+
+              // Subtle worn white stop-bars just ahead of major crossings
+              if (
+                (isSecondaryCrossY && gx >= 246 && gx <= 253 && gx % 2 === 0) ||
+                (isSecondaryCrossX && gy >= 246 && gy <= 253 && gy % 2 === 0)
+              ) {
+                ctx.strokeStyle = 'rgba(218, 210, 188, 0.20)';
+                ctx.lineWidth = 2.0;
+                ctx.beginPath();
+                if (isSecondaryCrossY) {
+                  ctx.moveTo(p.x - hw * 0.28, p.y - hh * 0.28);
+                  ctx.lineTo(p.x + hw * 0.28, p.y + hh * 0.28);
+                } else {
+                  ctx.moveTo(p.x + hw * 0.28, p.y - hh * 0.28);
+                  ctx.lineTo(p.x - hw * 0.28, p.y + hh * 0.28);
+                }
+                ctx.stroke();
+              }
+            }
+
+            // Cast-iron sewer manhole covers along boulevard & cross-avenue centers
+            const isManholeSpot =
+              ((gx === 250 && !inCoreNS && gy > 44 && gy < 456 && gy % 19 === 7) ||
+               (gy === 250 && !inCoreEW && gx > 44 && gx < 372 && gx % 19 === 7) ||
+               (gx === 112 && gy > 122 && gy < 378 && gy % 21 === 9) ||
+               (gy === 176 && gx > 122 && gx < 344 && gx % 23 === 11) ||
+               (gy === 322 && gx > 122 && gx < 344 && gx % 23 === 11));
+            if (isManholeSpot) {
+              drawStreetUtilityMetal(ctx, p.x, p.y, 'manhole');
             }
           }
 
@@ -5848,6 +6025,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
               [wTile, 'w'],
             ];
             let bordersCobble = false;
+            let cobbleEdgeCount = 0;
             for (const [nb, edge] of neighbors) {
               if (!nb || nb === tile || nb === 'void' || nb === 'water') continue;
               if (nb === 'wall') {
@@ -5864,15 +6042,136 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
                 drawSeam(edge, 'rgba(104, 128, 144, 0.2)', 0.9);
               } else if (tile === 'stone' && nb === 'cobble') {
                 bordersCobble = true;
+                cobbleEdgeCount++;
                 // Raised 3D limestone sidewalk curb lip + dark wet asphalt gutter shadow
-                drawSeam(edge, 'rgba(8, 12, 18, 0.66)', 3.6);
-                drawSeam(edge, 'rgba(218, 210, 190, 0.44)', 1.8);
+                drawSeam(edge, 'rgba(8, 12, 18, 0.72)', 4.2);
+                drawSeam(edge, 'rgba(222, 214, 194, 0.50)', 1.9);
+                // Curbstone masonry joint tick at midpoint so curb reads as dressed stone blocks
+                const jx =
+                  edge === 'n' ? p.x + hw * 0.5 : edge === 'e' ? p.x + hw * 0.5 : edge === 's' ? p.x - hw * 0.5 : p.x - hw * 0.5;
+                const jy =
+                  edge === 'n' ? p.y - hh * 0.5 : edge === 'e' ? p.y + hh * 0.5 : edge === 's' ? p.y + hh * 0.5 : p.y - hh * 0.5;
+                ctx.strokeStyle = 'rgba(22, 24, 28, 0.55)';
+                ctx.lineWidth = 1.0;
+                ctx.beginPath();
+                ctx.moveTo(jx - 2, jy - 1);
+                ctx.lineTo(jx + 2, jy + 1);
+                ctx.stroke();
+              } else if (tile === 'cobble' && nb === 'stone' && !isMainBoulevardTile(gx, gy)) {
+                // Dark wet gutter edge beside neighborhood curbs
+                drawSeam(edge, 'rgba(8, 12, 18, 0.36)', 2.2);
               }
             }
-            if (tile === 'stone' && bordersCobble) {
+
+            // Cast-iron storm drain grates tucked right against cobblestone curbs
+            if (tile === 'cobble') {
+              const alongNS = (wTile === 'stone' || eTile === 'stone') && gy % 7 === 3;
+              const alongEW = (nTile === 'stone' || sTile === 'stone') && gx % 7 === 3;
+              if (alongNS && !alongEW) {
+                const shift = wTile === 'stone' ? -0.32 : 0.32;
+                drawStreetUtilityMetal(ctx, p.x + shift * hw, p.y - shift * hh, 'drain_ns');
+              } else if (alongEW && !alongNS) {
+                const shift = nTile === 'stone' ? -0.32 : 0.32;
+                drawStreetUtilityMetal(ctx, p.x + shift * hw, p.y + shift * hh, 'drain_ew');
+              }
+            }
+
+            const isOuterBoulevardSidewalk =
+              tile === 'stone' &&
+              ((gx === 244 || gx === 255) && gy >= 36 && gy <= 463 ||
+                (gy === 244 || gy === 255) && gx >= 36 && gx <= 380);
+
+            if (tile === 'stone' && (bordersCobble || isOuterBoulevardSidewalk)) {
               drawIsoDiamond(ctx, p.x, p.y);
-              ctx.fillStyle = 'rgba(218, 208, 184, 0.09)';
+              const slabShade = ((gx + gy) & 1) === 0 ? 0.11 : 0.06;
+              ctx.fillStyle = cobbleEdgeCount >= 2 ? 'rgba(226, 214, 186, 0.14)' : `rgba(218, 208, 184, ${slabShade})`;
               ctx.fill();
+
+              // Subtle staggered ashlar flagstone mortar courses matching 2:1 isometric axes
+              ctx.strokeStyle = 'rgba(18, 22, 26, 0.22)';
+              ctx.lineWidth = 0.7;
+              ctx.beginPath();
+              if (((gx + gy) & 1) === 0) {
+                ctx.moveTo(p.x - hw * 0.5, p.y - hh * 0.5);
+                ctx.lineTo(p.x + hw * 0.5, p.y + hh * 0.5);
+              } else {
+                ctx.moveTo(p.x + hw * 0.5, p.y - hh * 0.5);
+                ctx.lineTo(p.x - hw * 0.5, p.y + hh * 0.5);
+              }
+              ctx.stroke();
+
+              // Engraved ribbed granite curb-ramp apron slab at street corners
+              if (cobbleEdgeCount >= 2) {
+                ctx.strokeStyle = 'rgba(228, 216, 188, 0.30)';
+                ctx.lineWidth = 1.05;
+                for (const t of [-0.26, 0, 0.26]) {
+                  ctx.beginPath();
+                  ctx.moveTo(p.x + t * hw - 6, p.y + t * hh + 3);
+                  ctx.lineTo(p.x + t * hw + 6, p.y + t * hh - 3);
+                  ctx.stroke();
+                }
+              }
+
+              // Rhythmic woodcut Boulevard & Inner-Ring Greenery Belts (alternating hedges & flowerbeds)
+              const clearPlaza = gx >= 234 && gx <= 265 && gy >= 234 && gy <= 265;
+              const clearNSIntersections =
+                Math.abs(gy - 111.5) > 9 &&
+                Math.abs(gy - 176.5) > 6 &&
+                Math.abs(gy - 322.5) > 6 &&
+                Math.abs(gy - 387.5) > 9 &&
+                gy > 44 &&
+                gy < 454;
+              const clearEWIntersections =
+                Math.abs(gx - 111.5) > 9 &&
+                Math.abs(gx - 214) > 7 &&
+                gx > 44 &&
+                gx < 346;
+
+              if (!clearPlaza && !inCellarRoom) {
+                const onGrandNSBelt =
+                  (gx === 244 || gx === 255) &&
+                  clearNSIntersections &&
+                  (gy % 8 === 2 || gy % 8 === 5);
+                const onGrandEWBelt =
+                  (gy === 244 || gy === 255) &&
+                  clearEWIntersections &&
+                  (gx % 8 === 2 || gx % 8 === 5);
+                const onRingPocketNS =
+                  bordersCobble &&
+                  (gx === 107 || gx === 116) &&
+                  clearNSIntersections &&
+                  gy % 9 === 4 &&
+                  gy > 120 &&
+                  gy < 378;
+                const onRingPocketEW =
+                  bordersCobble &&
+                  (gy === 107 || gy === 116 || gy === 383 || gy === 392) &&
+                  clearEWIntersections &&
+                  gx % 9 === 4 &&
+                  gx > 120 &&
+                  gx < 342;
+                const onCrossAvePocket =
+                  bordersCobble &&
+                  (gy === 173 || gy === 180 || gy === 319 || gy === 326) &&
+                  Math.abs(gx - 249.5) > 10 &&
+                  Math.abs(gx - 111.5) > 9 &&
+                  gx > 120 &&
+                  gx < 344 &&
+                  gx % 10 === 5;
+
+                if (onGrandNSBelt) {
+                  // Alternate crisp long boxwood hedge medians with square fern/flowerbeds
+                  const compact = gy % 8 === 5;
+                  drawSidewalkGreeneryBed(ctx, p.x, p.y, 'ns', gx, gy, now, compact);
+                } else if (onGrandEWBelt) {
+                  const compact = gx % 8 === 5;
+                  drawSidewalkGreeneryBed(ctx, p.x, p.y, 'ew', gx, gy, now, compact);
+                } else if (onRingPocketNS) {
+                  drawSidewalkGreeneryBed(ctx, p.x, p.y, 'ns', gx, gy, now, true);
+                } else if (onRingPocketEW || onCrossAvePocket) {
+                  drawSidewalkGreeneryBed(ctx, p.x, p.y, 'ew', gx, gy, now, true);
+                }
+              }
             }
           }
 
@@ -6404,7 +6703,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             const depth = prop.gx + w - 0.1 + (prop.gy + d - 0.1);
             renderQueue.push({
               depth,
-              draw: (c, t) => drawProp(c, prop, t, atmo.lampIntensity),
+              draw: (c, t) => drawProp(c, prop, t, atmo.lampIntensity, atmo.rainIntensity),
             });
           }
         }
@@ -6531,13 +6830,13 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           );
           if (pHit && pHit.flashAlpha > 0.02) {
             const pp = gridToIso(sim.px + 0.5, sim.py + 0.5);
-            const fg = c.createRadialGradient(pp.x, pp.y - 38, 4, pp.x, pp.y - 38, 38);
+            const fg = c.createRadialGradient(pp.x, pp.y - 33, 4, pp.x, pp.y - 33, 34);
             fg.addColorStop(0, pHit.flashColor);
             fg.addColorStop(1, 'rgba(25,23,20,0)');
             c.globalAlpha = pHit.flashAlpha;
             c.fillStyle = fg;
             c.beginPath();
-            c.arc(pp.x, pp.y - 38, 38, 0, Math.PI * 2);
+            c.arc(pp.x, pp.y - 33, 34, 0, Math.PI * 2);
             c.fill();
           }
           c.restore();
@@ -6549,7 +6848,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
               c.strokeStyle = 'rgba(224, 184, 96, 0.72)';
               c.lineWidth = 2;
               c.beginPath();
-              c.ellipse(pp.x, pp.y + 1, 24 + Math.sin(t * 0.007) * 2, 12, 0, 0, Math.PI * 2);
+              c.ellipse(pp.x, pp.y + 1, 22 + Math.sin(t * 0.007) * 2, 11, 0, 0, Math.PI * 2);
               c.stroke();
               c.restore();
             }
@@ -6560,7 +6859,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
               for (let i = 0; i < 3; i++) {
                 const ang = t * 0.002 + (i * Math.PI * 2) / 3;
                 c.beginPath();
-                c.arc(pp.x + Math.cos(ang) * 18, pp.y - 24 + Math.sin(ang) * 8, 12, 0, Math.PI * 2);
+                c.arc(pp.x + Math.cos(ang) * 16, pp.y - 21 + Math.sin(ang) * 7, 11, 0, Math.PI * 2);
                 c.fill();
               }
               c.restore();
@@ -6588,7 +6887,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           draw: (c, t) => {
             const isElite = off.tier === 'elite';
             const rigKey: RiggedCharacterKey = isElite ? 'char_police_elite' : 'char_police';
-            const targetH = isElite ? 85 : 78;
+            const targetH = isElite ? 70 : 66;
             const rig = getRiggedCharacter(rigKey) ?? getRiggedCharacter('char_police');
             const p = gridToIso(pm.gx + 0.5, pm.gy + 0.5);
             if (!rig) return;
@@ -6703,7 +7002,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       for (const { off, pm } of visiblePolice) {
         const isElite = off.tier === 'elite';
         const rigKey: RiggedCharacterKey = isElite ? 'char_police_elite' : 'char_police';
-        const targetH = isElite ? 85 : 78;
+        const targetH = isElite ? 70 : 66;
         const policeRig = getRiggedCharacter(rigKey) ?? getRiggedCharacter('char_police');
         const pp = gridToIso(pm.gx + 0.5, pm.gy + 0.5);
         const strideSpread = Math.abs(Math.sin(pm.stridePhase)) * pm.walkBlend;
@@ -6711,8 +7010,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           ctx,
           pp.x,
           pp.y + 2,
-          (isElite ? 15.0 : 13.5) + strideSpread * 2.0,
-          (isElite ? 6.4 : 5.8) - strideSpread * 0.4,
+          (isElite ? 12.8 : 11.8) + strideSpread * 1.8,
+          (isElite ? 5.6 : 5.1) - strideSpread * 0.35,
           isElite ? 0.55 : 0.5
         );
         if (policeRig) {
@@ -6767,11 +7066,49 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         visibleLights
       );
 
+      // Enqueue Old Yard & Clocktower Ave living-city showcase (opposing vintage trams & ambient pedestrians)
+      const livingTramSprite = getIsoSprite('prop_tram_car');
+      const livingState = livingYardRef.current;
+      for (const tram of livingState.trams) {
+        const tp = gridToIso(tram.railX + 0.5, tram.gy + 0.5);
+        const sx = (tp.x - camCenterX) * z + viewW * 0.5;
+        const sy = (tp.y - camCenterY) * z + viewH * 0.5;
+        if (sx < -220 || sx > viewW + 220 || sy < -180 || sy > viewH + 180) continue;
+        renderQueue.push({
+          depth: tram.railX + 0.5 + tram.gy + 0.5 + 0.25,
+          draw: (c, t) =>
+            drawLivingTram(c, tram, livingTramSprite, t, curLampGlow, atmo.rainIntensity),
+        });
+      }
+      for (const ped of livingState.pedestrians) {
+        const pp = gridToIso(ped.gx, ped.gy);
+        const sx = (pp.x - camCenterX) * z + viewW * 0.5;
+        const sy = (pp.y - camCenterY) * z + viewH * 0.5;
+        if (sx < -140 || sx > viewW + 140 || sy < -120 || sy > viewH + 120) continue;
+        renderQueue.push({
+          depth: ped.gx + ped.gy,
+          draw: (c, t) => drawAmbientPedestrian(c, ped, t, curLampGlow, atmo.rainIntensity),
+        });
+      }
+
       // Pass 3E-OBJECTS: Y-sorted upright sprites, rigs, and architecture stand cleanly above shadows
       renderQueue.sort((a, b) => a.depth - b.depth);
       for (const item of renderQueue) {
         item.draw(ctx, now);
       }
+
+      // Localized ground-hugging mist banks pooling in Old Yard alleyways & Clocktower Ave corners
+      drawLocalizedYardMist(
+        ctx,
+        livingState.mistBanks,
+        now,
+        atmo.fogIntensity,
+        camCenterX,
+        camCenterY,
+        viewW,
+        viewH,
+        z
+      );
 
       // Pass 3E-VFX: 1940s woodcut tactical combat skill animations (projectiles, slashes, smoke plumes, dice & whistles)
       if (liveCombat && liveCombat.skillAnims.length > 0) {

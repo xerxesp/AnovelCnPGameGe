@@ -18,6 +18,7 @@ import interiorDecorAtlasUrl from '../assets/images/atlas_interior_decor_1798388
 import parkGardenAtlasUrl from '../assets/images/atlas_park_garden_1798390424966.jpg';
 import harborVesselsAtlasUrl from '../assets/images/atlas_harbor_vessels_1798390425700.jpg';
 import alleyAtmosphereAtlasUrl from '../assets/images/atlas_alley_atmosphere_1798390425449.jpg';
+import streetGreeneryAtlasUrl from '../assets/images/atlas_street_greenery_1798396767453.jpg';
 import {
   buildRiggedCharacterSprite,
   type CharacterRigSpec,
@@ -132,7 +133,12 @@ export type IsoSpriteKey =
   | 'prop_coal_shed'
   | 'prop_market_stall'
   | 'prop_stone_well'
-  | 'prop_alley_arch_gate';
+  | 'prop_alley_arch_gate'
+  // Street Greenery & Sidewalk Utility Woodcut Atlas (4 ground/curb details)
+  | 'prop_greenery_strip'
+  | 'prop_pocket_flowerbed'
+  | 'prop_iron_tree_grate'
+  | 'prop_manhole_cover';
 
 export interface ProcessedSprite {
   canvas: HTMLCanvasElement;
@@ -525,6 +531,20 @@ const SHEET_SPECS: SheetSpec[] = [
       { key: 'prop_market_stall', col: 1, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 90 },
       { key: 'prop_stone_well', col: 0, row: 1, defaultFacing: 1, removeAllInteriorWhite: true },
       { key: 'prop_alley_arch_gate', col: 1, row: 1, defaultFacing: 1, removeAllInteriorWhite: true },
+    ],
+  },
+  // atlas_street_greenery_1798396767453.jpg (2x2 clean borderless sheet — boulevard greenery strip, flowerbed, drain grate & manhole)
+  {
+    url: streetGreeneryAtlasUrl,
+    rect: { x: 0, y: 0, w: 1, h: 1 },
+    cols: 2,
+    rows: 2,
+    padInset: 4,
+    cells: [
+      { key: 'prop_greenery_strip', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 140 },
+      { key: 'prop_pocket_flowerbed', col: 1, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 140 },
+      { key: 'prop_iron_tree_grate', col: 0, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 120 },
+      { key: 'prop_manhole_cover', col: 1, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 120 },
     ],
   },
 ];

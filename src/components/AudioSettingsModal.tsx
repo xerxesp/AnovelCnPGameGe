@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import {
+  Bell,
   CloudRain,
   Disc3,
   Footprints,
@@ -11,6 +12,7 @@ import {
   RotateCcw,
   Volume2,
   VolumeX,
+  Waves,
   X,
 } from 'lucide-react';
 import {
@@ -26,7 +28,9 @@ import {
   playTruthUnlocked,
   previewAmbientRain,
   previewBgmTrack,
+  previewClocktowerChime,
   previewFootstep,
+  previewHarborWaves,
   previewUiClick,
   type AudioSettings,
   type BgmTrackId,
@@ -39,10 +43,12 @@ interface AudioSettingsModalProps {
   onClose: () => void;
 }
 
-type ChannelKey = 'ambientRain' | 'music' | 'footsteps' | 'uiClicks';
+type MainChannelKey = 'music' | 'footsteps' | 'uiClicks';
+type AmbienceChannelKey = 'ambientRain' | 'harborWaves' | 'clocktowerChimes' | 'musicRainMix';
+type ChannelKey = MainChannelKey | AmbienceChannelKey;
 
 interface ChannelDef {
-  key: ChannelKey;
+  key: MainChannelKey;
   code: string;
   label: string;
   subtitle: string;
@@ -56,23 +62,14 @@ const CHANNELS: ChannelDef[] = [
     key: 'music',
     code: '轨一',
     label: '背景配乐',
-    subtitle: '配乐',
+    subtitle: '交响',
     description: '随序幕、街区与战斗切换的交响管弦乐与立体声雨声混音',
     icon: Music2,
     onPreview: () => previewBgmTrack(getActiveBgmTrack()),
   },
   {
-    key: 'ambientRain',
-    code: '轨二',
-    label: '环境夜雨',
-    subtitle: '环境',
-    description: '雾钟镇持续夜雨、港口低频雾鸣与时序切换铜钟声',
-    icon: CloudRain,
-    onPreview: previewAmbientRain,
-  },
-  {
     key: 'footsteps',
-    code: '轨三',
+    code: '轨二',
     label: '脚步声',
     subtitle: '行走',
     description: '人物在湿润石板路与码头木栈道移动时的踏步声',
@@ -81,7 +78,7 @@ const CHANNELS: ChannelDef[] = [
   },
   {
     key: 'uiClicks',
-    code: '轨四',
+    code: '轨三',
     label: '交互拟音',
     subtitle: '拟音',
     description: '线索收录、案卷解锁、火漆印章、骰子检定、翻页与抵牾警报',
@@ -90,11 +87,63 @@ const CHANNELS: ChannelDef[] = [
   },
 ];
 
+interface AmbienceDef {
+  key: AmbienceChannelKey;
+  label: string;
+  previewLabel: string;
+  description: string;
+  icon: React.ComponentType<{ className?: string }>;
+  accentClass: string;
+  onPreview: () => void;
+}
+
+const AMBIENCE_CHANNELS: AmbienceDef[] = [
+  {
+    key: 'ambientRain',
+    label: '环境雨声',
+    previewLabel: '试听雨声',
+    description: '雾钟镇持续立体声夜雨与石板檐滴声场',
+    icon: CloudRain,
+    accentClass: 'text-[#9ec5e6]',
+    onPreview: previewAmbientRain,
+  },
+  {
+    key: 'harborWaves',
+    label: '码头浪涛声',
+    previewLabel: '试听浪涛',
+    description: '拍岸涌浪、木桩浪花嘶鸣与低频海雾共鸣',
+    icon: Waves,
+    accentClass: 'text-[#8ecdc2]',
+    onPreview: previewHarborWaves,
+  },
+  {
+    key: 'clocktowerChimes',
+    label: '远处钟楼报时',
+    previewLabel: '试听钟声',
+    description: '时序推进报时与远景青铜雾钟余韵',
+    icon: Bell,
+    accentClass: 'text-[#f0c775]',
+    onPreview: previewClocktowerChime,
+  },
+  {
+    key: 'musicRainMix',
+    label: '配乐环境雨声混音',
+    previewLabel: '试听雨声',
+    description: '随当前曲目声场自动联动的雨幕衬底',
+    icon: CloudRain,
+    accentClass: 'text-[#98d6b3]',
+    onPreview: previewAmbientRain,
+  },
+];
+
 interface AudioPreset {
   id: string;
   code: string;
   label: string;
-  values: Pick<AudioSettings, 'ambientRain' | 'music' | 'footsteps' | 'uiClicks'>;
+  values: Pick<
+    AudioSettings,
+    'ambientRain' | 'harborWaves' | 'clocktowerChimes' | 'music' | 'footsteps' | 'uiClicks'
+  >;
 }
 
 const PRESETS: AudioPreset[] = [
@@ -104,6 +153,8 @@ const PRESETS: AudioPreset[] = [
     label: '均衡默认',
     values: {
       ambientRain: DEFAULT_AUDIO_SETTINGS.ambientRain,
+      harborWaves: DEFAULT_AUDIO_SETTINGS.harborWaves,
+      clocktowerChimes: DEFAULT_AUDIO_SETTINGS.clocktowerChimes,
       music: DEFAULT_AUDIO_SETTINGS.music,
       footsteps: DEFAULT_AUDIO_SETTINGS.footsteps,
       uiClicks: DEFAULT_AUDIO_SETTINGS.uiClicks,
@@ -113,19 +164,40 @@ const PRESETS: AudioPreset[] = [
     id: 'gramophone',
     code: 'II',
     label: '留声机叙事',
-    values: { ambientRain: 0.45, music: 0.95, footsteps: 0.55, uiClicks: 0.8 },
+    values: {
+      ambientRain: 0.45,
+      harborWaves: 0.35,
+      clocktowerChimes: 0.68,
+      music: 0.95,
+      footsteps: 0.55,
+      uiClicks: 0.8,
+    },
   },
   {
     id: 'rain-immersive',
     code: 'III',
-    label: '夜雨沉浸',
-    values: { ambientRain: 1, music: 0.4, footsteps: 0.65, uiClicks: 0.55 },
+    label: '雨夜听涛',
+    values: {
+      ambientRain: 0.96,
+      harborWaves: 0.92,
+      clocktowerChimes: 0.88,
+      music: 0.42,
+      footsteps: 0.65,
+      uiClicks: 0.55,
+    },
   },
   {
     id: 'quiet-deduction',
     code: 'IV',
     label: '静谧推演',
-    values: { ambientRain: 0.25, music: 0.35, footsteps: 0.35, uiClicks: 0.9 },
+    values: {
+      ambientRain: 0.25,
+      harborWaves: 0.18,
+      clocktowerChimes: 0.48,
+      music: 0.35,
+      footsteps: 0.35,
+      uiClicks: 0.9,
+    },
   },
 ];
 
@@ -204,41 +276,19 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
 
   const lastNonZeroRef = useRef<Record<ChannelKey, number>>({
     ambientRain: settings.ambientRain > 0 ? settings.ambientRain : DEFAULT_AUDIO_SETTINGS.ambientRain,
+    harborWaves: settings.harborWaves > 0 ? settings.harborWaves : DEFAULT_AUDIO_SETTINGS.harborWaves,
+    clocktowerChimes:
+      settings.clocktowerChimes > 0
+        ? settings.clocktowerChimes
+        : DEFAULT_AUDIO_SETTINGS.clocktowerChimes,
     music: settings.music > 0 ? settings.music : DEFAULT_AUDIO_SETTINGS.music,
+    musicRainMix:
+      settings.musicRainMix > 0 ? settings.musicRainMix : DEFAULT_AUDIO_SETTINGS.musicRainMix,
     footsteps: settings.footsteps > 0 ? settings.footsteps : DEFAULT_AUDIO_SETTINGS.footsteps,
     uiClicks: settings.uiClicks > 0 ? settings.uiClicks : DEFAULT_AUDIO_SETTINGS.uiClicks,
   });
 
-  const lastRainMixRef = useRef<number>(
-    settings.musicRainMix > 0 ? settings.musicRainMix : DEFAULT_AUDIO_SETTINGS.musicRainMix,
-  );
-
-  const rainMixPct = Math.round(settings.musicRainMix * 100);
-  const rainMixSilent = settings.muted || rainMixPct === 0 || settings.music <= 0;
   const activeRainProfile = TRACK_RAIN_PROFILES[auditionTrack];
-
-  const handleRainMixChange = (rawPercent: number) => {
-    const normalized = Math.max(0, Math.min(1, Math.round(rawPercent) / 100));
-    if (normalized > 0) {
-      lastRainMixRef.current = normalized;
-    }
-    onChange({
-      musicRainMix: normalized,
-      ...(settings.muted && normalized > 0 ? { muted: false } : {}),
-    });
-  };
-
-  const handleToggleRainMix = () => {
-    if (settings.musicRainMix > 0) {
-      lastRainMixRef.current = settings.musicRainMix;
-      onChange({ musicRainMix: 0 });
-    } else {
-      onChange({
-        musicRainMix: lastRainMixRef.current || DEFAULT_AUDIO_SETTINGS.musicRainMix,
-        muted: false,
-      });
-    }
-  };
 
   const handleSliderChange = (key: ChannelKey, rawPercent: number) => {
     const normalized = Math.max(0, Math.min(1, Math.round(rawPercent) / 100));
@@ -257,7 +307,7 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
       lastNonZeroRef.current[key] = current;
       onChange({ [key]: 0 });
     } else {
-      const restore = lastNonZeroRef.current[key] || 0.72;
+      const restore = lastNonZeroRef.current[key] || DEFAULT_AUDIO_SETTINGS[key];
       onChange({ [key]: restore, muted: false });
       if (key === 'uiClicks') {
         window.setTimeout(() => previewUiClick(), 20);
@@ -265,6 +315,10 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
         window.setTimeout(() => previewFootstep(), 20);
       } else if (key === 'music') {
         window.setTimeout(() => previewBgmTrack(auditionTrack), 20);
+      } else if (key === 'harborWaves') {
+        window.setTimeout(() => previewHarborWaves(), 20);
+      } else if (key === 'clocktowerChimes') {
+        window.setTimeout(() => previewClocktowerChime(), 20);
       } else {
         window.setTimeout(() => previewAmbientRain(), 20);
       }
@@ -274,6 +328,9 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
   const isPresetActive = (preset: AudioPreset) =>
     !settings.muted &&
     Math.round(settings.ambientRain * 100) === Math.round(preset.values.ambientRain * 100) &&
+    Math.round(settings.harborWaves * 100) === Math.round(preset.values.harborWaves * 100) &&
+    Math.round(settings.clocktowerChimes * 100) ===
+      Math.round(preset.values.clocktowerChimes * 100) &&
     Math.round(settings.music * 100) === Math.round(preset.values.music * 100) &&
     Math.round(settings.footsteps * 100) === Math.round(preset.values.footsteps * 100) &&
     Math.round(settings.uiClicks * 100) === Math.round(preset.values.uiClicks * 100);
@@ -307,7 +364,7 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
                 音频与留声机
               </h2>
               <p className="text-xs font-medium tracking-[0.06em] leading-[1.45] text-[#c4b89f] truncate">
-                独立调节配乐、夜雨环境、脚步与界面拟音音量
+                独立调节配乐、雨声、码头浪涛、钟楼报时、脚步与界面拟音音量
               </p>
             </div>
           </div>
@@ -375,8 +432,8 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
             </div>
           </div>
 
-          {/* 4 Side-by-Side Sculpted Studio Channel Strips */}
-          <div className="p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-0 lg:divide-x lg:divide-[#c59b45]/25">
+          {/* 3 Side-by-Side Sculpted Main Studio Channel Strips */}
+          <div className="p-5 sm:p-6 pb-4 grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-0 sm:divide-x sm:divide-[#c59b45]/25">
             {CHANNELS.map((ch) => {
               const Icon = ch.icon;
               const pct = Math.round(settings[ch.key] * 100);
@@ -386,7 +443,7 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
               return (
                 <section
                   key={ch.key}
-                  className="lg:px-3.5 first:lg:pl-0 last:lg:pr-0 flex flex-col justify-between gap-3"
+                  className="sm:px-4 first:sm:pl-0 last:sm:pr-0 flex flex-col justify-between gap-3"
                 >
                   <div className="space-y-2">
                     <div className="flex items-center justify-between text-[10px] font-mono-num text-[#c59b45]">
@@ -429,7 +486,7 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
                       disabled={settings.muted}
                       onChange={(e) => handleSliderChange(ch.key, Number(e.target.value))}
                       onMouseUp={() => {
-                        if (!settings.muted && pct > 0 && ch.key !== 'ambientRain') {
+                        if (!settings.muted && pct > 0) {
                           ch.onPreview();
                         }
                       }}
@@ -475,83 +532,116 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
             })}
           </div>
 
-          {/* Dedicated Sub-Fader Strip: Symphonic Music Rain Mix */}
-          <div className="mx-5 sm:mx-6 mb-5 bg-[#1b1611] border border-[#c59b45]/40 px-4 py-3 shadow-[inset_0_2px_10px_rgba(0,0,0,0.45)] flex flex-col md:flex-row md:items-center gap-3 md:gap-5">
-            <div className="flex items-center gap-2.5 md:w-[270px] shrink-0 min-w-0">
-              <div className="w-8 h-8 shrink-0 bg-[#14100d] border border-[#c59b45]/45 flex items-center justify-center text-[#98d6b3]">
-                <CloudRain className="w-4 h-4" />
+          {/* Dedicated 2x2 Independent Environmental Soundscape Mixing Rack */}
+          <div className="mx-5 sm:mx-6 mb-5 bg-[#19140f] border border-[#c59b45]/45 shadow-[inset_0_2px_12px_rgba(0,0,0,0.5)]">
+            <div className="px-4 py-2 bg-[#211b15] border-b border-[#c59b45]/30 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CloudRain className="w-3.5 h-3.5 text-[#98d6b3]" />
+                <h3 className="font-display text-xs sm:text-sm font-bold text-[#f3ead6] tracking-wide">
+                  环境声景独立混音台
+                </h3>
               </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <label
-                    htmlFor="audio-slider-musicRainMix"
-                    className="font-display text-xs sm:text-sm font-bold text-[#f5eedc] whitespace-nowrap cursor-pointer"
-                  >
-                    配乐环境雨声混音
-                  </label>
-                  <span
-                    className={`font-mono-num text-[11px] font-bold shrink-0 ${
-                      rainMixSilent ? 'text-[#8c7e68]' : 'text-[#f3d48a]'
-                    }`}
-                  >
-                    {settings.muted ? 'MUTED' : `${rainMixPct}%`}
-                  </span>
-                </div>
-                <p
-                  className="text-[11px] text-[#b8ae99] truncate"
-                  title={activeRainProfile?.label ?? ''}
-                >
-                  当前曲目声场：{activeRainProfile?.label ?? '雾钟夜雨'}
-                </p>
-              </div>
+              <span className="text-[10px] font-mono-num text-[#b8ae99]">
+                雨声 · 码头浪涛 · 远处钟楼报时 · 配乐雨幕
+              </span>
             </div>
 
-            <div className="flex-1 flex items-center gap-3 min-w-0 bg-[#120f0c] border border-[#524637] px-3 py-2 shadow-[inset_0_2px_8px_rgba(0,0,0,0.65)]">
-              <input
-                id="audio-slider-musicRainMix"
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={rainMixPct}
-                disabled={settings.muted}
-                onChange={(e) => handleRainMixChange(Number(e.target.value))}
-                className="audio-range w-full"
-              />
-            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[#c59b45]/20">
+              {AMBIENCE_CHANNELS.map((ch, idx) => {
+                const Icon = ch.icon;
+                const pct = Math.round(settings[ch.key] * 100);
+                const effectivelySilent = settings.muted || pct === 0;
+                const sliderId = `audio-slider-${ch.key}`;
+                const desc =
+                  ch.key === 'musicRainMix'
+                    ? `当前曲目声场：${activeRainProfile?.label ?? '雾钟夜雨'}`
+                    : ch.description;
 
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={handleToggleRainMix}
-                className={`px-2.5 py-1.5 text-[11px] font-bold border transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
-                  settings.muted || rainMixPct === 0
-                    ? 'bg-[#2a1917] border-[#8c2e26] text-[#ef9b92]'
-                    : 'bg-[#251f19] border-[#6e5f4a] text-[#e8dcc2] hover:border-[#c59b45]'
-                }`}
-              >
-                {settings.muted || rainMixPct === 0 ? (
-                  <>
-                    <VolumeX className="w-3 h-3" />
-                    <span>恢复</span>
-                  </>
-                ) : (
-                  <>
-                    <Volume2 className="w-3 h-3 text-[#98d6b3]" />
-                    <span>归零</span>
-                  </>
-                )}
-              </button>
+                return (
+                  <div
+                    key={ch.key}
+                    className={`px-4 py-3 flex flex-col gap-2 ${
+                      idx >= 2 ? 'md:border-t md:border-[#c59b45]/20' : ''
+                    } ${idx % 2 === 1 ? 'md:border-l md:border-[#c59b45]/20' : ''}`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div
+                          className={`w-7 h-7 shrink-0 bg-[#120f0c] border border-[#c59b45]/35 flex items-center justify-center ${ch.accentClass}`}
+                        >
+                          <Icon className="w-3.5 h-3.5" />
+                        </div>
+                        <div className="min-w-0">
+                          <label
+                            htmlFor={sliderId}
+                            className="font-display text-xs sm:text-sm font-bold text-[#f5eedc] block leading-tight cursor-pointer whitespace-nowrap"
+                          >
+                            {ch.label}
+                          </label>
+                          <p className="text-[10.5px] text-[#b4a790] truncate" title={desc}>
+                            {desc}
+                          </p>
+                        </div>
+                      </div>
+                      <span
+                        className={`font-mono-num text-xs font-bold shrink-0 pt-0.5 ${
+                          effectivelySilent ? 'text-[#8c7e68]' : 'text-[#f3d48a]'
+                        }`}
+                      >
+                        {settings.muted ? 'MUTED' : `${pct}%`}
+                      </span>
+                    </div>
 
-              <button
-                type="button"
-                disabled={settings.muted}
-                onClick={previewAmbientRain}
-                className="px-2.5 py-1.5 text-[11px] font-bold border border-[#c59b45]/60 bg-[#262018] text-[#f3d48a] hover:bg-[#8c2e26] hover:text-[#faf3e3] disabled:opacity-40 cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
-              >
-                <Play className="w-3 h-3" />
-                <span>试听雨声</span>
-              </button>
+                    <div className="flex items-center gap-2">
+                      <div className="flex-1 bg-[#120f0c] border border-[#524637] px-2.5 py-1.5 shadow-[inset_0_2px_8px_rgba(0,0,0,0.65)]">
+                        <input
+                          id={sliderId}
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={1}
+                          value={pct}
+                          disabled={settings.muted}
+                          onChange={(e) => handleSliderChange(ch.key, Number(e.target.value))}
+                          className="audio-range w-full"
+                        />
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleToggleChannelMute(ch.key)}
+                        className={`px-2 py-1 text-[11px] font-bold border transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                          effectivelySilent
+                            ? 'bg-[#2a1917] border-[#8c2e26] text-[#ef9b92]'
+                            : 'bg-[#251f19] border-[#6e5f4a] text-[#e8dcc2] hover:border-[#c59b45]'
+                        }`}
+                      >
+                        {effectivelySilent ? (
+                          <>
+                            <VolumeX className="w-3 h-3" />
+                            <span>恢复</span>
+                          </>
+                        ) : (
+                          <>
+                            <Volume2 className="w-3 h-3 text-[#98d6b3]" />
+                            <span>归零</span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={effectivelySilent}
+                        onClick={ch.onPreview}
+                        className="px-2 py-1 text-[11px] font-bold border border-[#c59b45]/60 bg-[#262018] text-[#f3d48a] hover:bg-[#8c2e26] hover:text-[#faf3e3] disabled:opacity-40 cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                      >
+                        <Play className="w-3 h-3" />
+                        <span>{ch.previewLabel}</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
 

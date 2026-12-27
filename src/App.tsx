@@ -753,7 +753,7 @@ export default function App() {
     if (started) {
       setAmbienceEnabled(true, getTimePhase(minutes).rainIntensity);
     }
-    showNotice('已恢复默认音频混音设置（80% / 80% / 80%）');
+    showNotice('已恢复默认音频与环境声景混音设置');
   }, [minutes, started, showNotice]);
 
   const timePhase = useMemo(() => getTimePhase(minutes).id, [minutes]);

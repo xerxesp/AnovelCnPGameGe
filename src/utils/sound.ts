@@ -2,10 +2,12 @@
  * Phase 5+: 1940s European Noir Procedural Music & Foley Engine
  * Pure client-side Web Audio API synthesis (zero external audio files, offline/Pages compatible):
  * - Independent volume channels persisted in localStorage:
- *   1. ambientRain: Continuous rain ambience, harbor mist drone, and bronze Fogbell chimes
- *   2. music: 7 atmospheric 1940s noir procedural BGM tracks (felt piano, cello drone, muted brass, vinyl warmth)
- *   3. footsteps: Wet cobblestone / wooden deck footsteps with subtle gravel/creak texture
- *   4. uiClicks: Typewriter clicks, ivory dice rattle, paper rustle, coin chink, ink stamp, alerts & stingers
+ *   1. ambientRain: Continuous rain ambience and raindrop patter texture
+ *   2. harborWaves: Lapping harbor surf, crest foam hiss, and low sea mist drone
+ *   3. clocktowerChimes: Distant bronze Fogbell clocktower tolls & phase chimes
+ *   4. music: 13 atmospheric 1940s symphonic procedural BGM tracks (+ coupled musicRainMix bed)
+ *   5. footsteps: Wet cobblestone / wooden deck footsteps with subtle gravel/creak texture
+ *   6. uiClicks: Typewriter clicks, ivory dice rattle, paper rustle, coin chink, ink stamp, alerts & stingers
  */
 
 export type BgmTrackId =
@@ -168,7 +170,9 @@ export const TRACK_RAIN_PROFILES: Record<BgmTrackId, TrackRainProfile> = {
 
 export interface AudioSettings {
   muted: boolean;
-  ambientRain: number; // 0..1
+  ambientRain: number; // 0..1 independent world rain ambience
+  harborWaves: number; // 0..1 independent harbor wave surf & sea mist drone
+  clocktowerChimes: number; // 0..1 independent distant clocktower bell chimes
   music: number; // 0..1
   musicRainMix: number; // 0..1 dedicated rain bed mixed with orchestral music
   footsteps: number; // 0..1
@@ -182,6 +186,8 @@ export const AUDIO_SETTINGS_STORAGE_KEY = 'fogbell_audio_settings_v1';
 export const DEFAULT_AUDIO_SETTINGS: Readonly<AudioSettings> = {
   muted: false,
   ambientRain: 0.72,
+  harborWaves: 0.62,
+  clocktowerChimes: 0.76,
   music: 0.68,
   musicRainMix: 0.54,
   footsteps: 0.78,
@@ -208,6 +214,8 @@ function loadPersistedSettings(): AudioSettings {
     return {
       muted: typeof parsed.muted === 'boolean' ? parsed.muted : DEFAULT_AUDIO_SETTINGS.muted,
       ambientRain: clampUnit(parsed.ambientRain, DEFAULT_AUDIO_SETTINGS.ambientRain),
+      harborWaves: clampUnit(parsed.harborWaves, DEFAULT_AUDIO_SETTINGS.harborWaves),
+      clocktowerChimes: clampUnit(parsed.clocktowerChimes, DEFAULT_AUDIO_SETTINGS.clocktowerChimes),
       music: clampUnit(parsed.music, DEFAULT_AUDIO_SETTINGS.music),
       musicRainMix: clampUnit(parsed.musicRainMix, DEFAULT_AUDIO_SETTINGS.musicRainMix),
       footsteps: clampUnit(parsed.footsteps, DEFAULT_AUDIO_SETTINGS.footsteps),
@@ -245,6 +253,12 @@ let rainFilterNode: BiquadFilterNode | null = null;
 let droneGainNode: GainNode | null = null;
 let rainSourceNode: AudioBufferSourceNode | null = null;
 let droneOscNode: OscillatorNode | null = null;
+// Harbor waves independent stereo bus (swell + shoreline foam hiss)
+let wavesMasterGain: GainNode | null = null;
+let wavesSwellSource: AudioBufferSourceNode | null = null;
+let wavesFoamSource: AudioBufferSourceNode | null = null;
+// Periodic distant clocktower echo timer
+let clocktowerEchoTimer: number | null = null;
 
 // Music bus & procedural sequencer
 let musicMasterGain: GainNode | null = null;
@@ -566,15 +580,93 @@ function applyTrackRainProfile(trackId: BgmTrackId, timeConstant = 0.48): void {
   }
 }
 
+function ensureHarborWavesAmbience(ctx: AudioContext): void {
+  if (wavesMasterGain) return;
+  try {
+    const master = ctx.createGain();
+    master.gain.value = 0;
+    master.connect(ctx.destination);
+
+    // Layer 1: Rolling low-mid harbor surf swell modulated by slow dual-sine tides
+    const swellSrc = ctx.createBufferSource();
+    swellSrc.buffer = createStereoRainBuffer(ctx, 6.4, false);
+    swellSrc.loop = true;
+
+    const swellFilter = ctx.createBiquadFilter();
+    swellFilter.type = 'lowpass';
+    swellFilter.frequency.value = 290;
+    swellFilter.Q.value = 1.15;
+
+    const swellGain = ctx.createGain();
+    swellGain.gain.value = 0.085;
+
+    const swellLfo = ctx.createOscillator();
+    swellLfo.type = 'sine';
+    swellLfo.frequency.value = 0.115; // ~8.7s wave period
+    const swellFreqDepth = ctx.createGain();
+    swellFreqDepth.gain.value = 145;
+    swellLfo.connect(swellFreqDepth);
+    swellFreqDepth.connect(swellFilter.frequency);
+    const swellAmpDepth = ctx.createGain();
+    swellAmpDepth.gain.value = 0.048;
+    swellLfo.connect(swellAmpDepth);
+    swellAmpDepth.connect(swellGain.gain);
+    swellLfo.start();
+
+    swellSrc.connect(swellFilter);
+    swellFilter.connect(swellGain);
+    swellGain.connect(master);
+    swellSrc.start();
+
+    // Layer 2: Soft receding shoreline foam hiss sweeping slightly out of phase
+    const foamSrc = ctx.createBufferSource();
+    foamSrc.buffer = createStereoRainBuffer(ctx, 5.1, false);
+    foamSrc.loop = true;
+
+    const foamFilter = ctx.createBiquadFilter();
+    foamFilter.type = 'bandpass';
+    foamFilter.frequency.value = 780;
+    foamFilter.Q.value = 0.72;
+
+    const foamGain = ctx.createGain();
+    foamGain.gain.value = 0.022;
+
+    const foamLfo = ctx.createOscillator();
+    foamLfo.type = 'sine';
+    foamLfo.frequency.value = 0.082; // gentle secondary lap against timber pilings
+    const foamAmpDepth = ctx.createGain();
+    foamAmpDepth.gain.value = 0.017;
+    foamLfo.connect(foamAmpDepth);
+    foamAmpDepth.connect(foamGain.gain);
+    foamLfo.start();
+
+    foamSrc.connect(foamFilter);
+    foamFilter.connect(foamGain);
+    foamGain.connect(master);
+    foamSrc.start();
+
+    wavesMasterGain = master;
+    wavesSwellSource = swellSrc;
+    wavesFoamSource = foamSrc;
+  } catch {
+    // ignore Web Audio restrictions
+  }
+}
+
 function applyLiveAmbienceGain(timeConstant = 0.14): void {
   if (!audioCtx) return;
   const now = audioCtx.currentTime;
   const rainFactor = settings.muted || !ambienceActive ? 0 : settings.ambientRain;
+  const waveFactor = settings.muted || !ambienceActive ? 0 : settings.harborWaves;
   const targetRain = rainFactor > 0 ? (0.022 + currentRainIntensity * 0.044) * rainFactor : 0;
-  const targetDrone = rainFactor > 0 ? 0.011 * rainFactor : 0;
+  const targetDrone = waveFactor > 0 ? 0.013 * waveFactor : 0;
+  const targetWaves = waveFactor > 0 ? 0.72 * waveFactor : 0;
 
   if (rainGainNode) {
     rainGainNode.gain.setTargetAtTime(targetRain, now, timeConstant);
+  }
+  if (wavesMasterGain) {
+    wavesMasterGain.gain.setTargetAtTime(targetWaves, now, timeConstant + 0.06);
   }
   if (droneGainNode) {
     droneGainNode.gain.setTargetAtTime(targetDrone, now, timeConstant + 0.04);
@@ -616,6 +708,14 @@ export function updateAudioSettings(patch: Partial<AudioSettings>): AudioSetting
       patch.ambientRain !== undefined
         ? clampUnit(patch.ambientRain, settings.ambientRain)
         : settings.ambientRain,
+    harborWaves:
+      patch.harborWaves !== undefined
+        ? clampUnit(patch.harborWaves, settings.harborWaves)
+        : settings.harborWaves,
+    clocktowerChimes:
+      patch.clocktowerChimes !== undefined
+        ? clampUnit(patch.clocktowerChimes, settings.clocktowerChimes)
+        : settings.clocktowerChimes,
     music:
       patch.music !== undefined ? clampUnit(patch.music, settings.music) : settings.music,
     musicRainMix:
@@ -644,7 +744,12 @@ export function updateAudioSettings(patch: Partial<AudioSettings>): AudioSetting
     switchBgmTrack(nextTrack);
   }
 
-  if (!settings.muted && ambienceActive && settings.ambientRain > 0 && !rainSourceNode) {
+  if (
+    !settings.muted &&
+    ambienceActive &&
+    ((settings.ambientRain > 0 && !rainSourceNode) ||
+      (settings.harborWaves > 0 && (!wavesSwellSource || !wavesFoamSource)))
+  ) {
     setAmbienceEnabled(true, currentRainIntensity);
   }
 
@@ -668,7 +773,11 @@ export function isAudioMuted(): boolean {
 }
 
 export function isAmbienceRunning(): boolean {
-  return ambienceActive && !settings.muted && settings.ambientRain > 0;
+  return (
+    ambienceActive &&
+    !settings.muted &&
+    (settings.ambientRain > 0 || settings.harborWaves > 0)
+  );
 }
 
 export function setAudioMuted(nextMuted: boolean): void {
@@ -1682,7 +1791,8 @@ function scheduleTrackRainMicroEvents(
     Math.random() < profile.foghornChance
   ) {
     lastFoghornAt = ctx.currentTime;
-    playDistantFoghorn(ctx, rainGain, trackId === 'prologue_city' ? 36 : 34, when, 0.068);
+    const hornScale = Math.max(0.35, settings.harborWaves);
+    playDistantFoghorn(ctx, rainGain, trackId === 'prologue_city' ? 36 : 34, when, 0.068 * hornScale);
   }
 }
 
@@ -2655,6 +2765,10 @@ export function setAmbienceEnabled(enabled: boolean, rainIntensity = currentRain
   ambienceActive = enabled;
 
   if (!enabled) {
+    if (clocktowerEchoTimer !== null) {
+      window.clearInterval(clocktowerEchoTimer);
+      clocktowerEchoTimer = null;
+    }
     applyLiveAmbienceGain(0.2);
     return;
   }
@@ -2686,6 +2800,8 @@ export function setAmbienceEnabled(enabled: boolean, rainIntensity = currentRain
       rainGainNode = gain;
     }
 
+    ensureHarborWavesAmbience(ctx);
+
     if (!droneOscNode) {
       const osc = ctx.createOscillator();
       osc.type = 'sine';
@@ -2705,6 +2821,13 @@ export function setAmbienceEnabled(enabled: boolean, rainIntensity = currentRain
 
       droneOscNode = osc;
       droneGainNode = dGain;
+    }
+
+    if (clocktowerEchoTimer === null && typeof window !== 'undefined') {
+      clocktowerEchoTimer = window.setInterval(() => {
+        if (!ambienceActive || settings.muted || settings.clocktowerChimes <= 0.01) return;
+        playDistantClocktowerEcho();
+      }, 62000);
     }
 
     if (!settings.muted && settings.music > 0.001 && bgmSchedulerTimer === null) {
@@ -2769,6 +2892,58 @@ export function previewAmbientRain(): void {
     gain.connect(ctx.destination);
     src.start(now);
     src.stop(now + duration + 0.02);
+  } catch {
+    // ignore
+  }
+}
+
+/** Audition rolling harbor surf & receding pier foam hiss */
+export function previewHarborWaves(): void {
+  if (settings.muted || settings.harborWaves <= 0.001) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+
+  try {
+    const now = ctx.currentTime;
+    const duration = 2.6;
+    const src = ctx.createBufferSource();
+    src.buffer = createStereoRainBuffer(ctx, duration, false);
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(160, now);
+    lp.frequency.linearRampToValueAtTime(480, now + 0.95);
+    lp.frequency.exponentialRampToValueAtTime(185, now + duration);
+    lp.Q.value = 1.1;
+
+    const gain = ctx.createGain();
+    const peak = 0.145 * settings.harborWaves;
+    gain.gain.setValueAtTime(0.0005, now);
+    gain.gain.linearRampToValueAtTime(peak, now + 0.9);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
+
+    src.connect(lp);
+    lp.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(now);
+    src.stop(now + duration + 0.05);
+
+    // Subtle sea mist foam shimmer right after wave crest
+    const foamSrc = ctx.createBufferSource();
+    foamSrc.buffer = createStereoRainBuffer(ctx, 1.9, false);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(920, now + 0.65);
+    bp.Q.value = 0.7;
+    const fGain = ctx.createGain();
+    fGain.gain.setValueAtTime(0.0001, now);
+    fGain.gain.linearRampToValueAtTime(0.036 * settings.harborWaves, now + 1.1);
+    fGain.gain.exponentialRampToValueAtTime(0.0005, now + duration);
+    foamSrc.connect(bp);
+    bp.connect(fGain);
+    fGain.connect(ctx.destination);
+    foamSrc.start(now + 0.45);
+    foamSrc.stop(now + duration + 0.05);
   } catch {
     // ignore
   }
@@ -2921,34 +3096,121 @@ export function playDistrictGate(): void {
   }
 }
 
-/** Deep bronze harbor Fogbell chime when crossing into a new nocturnal time phase */
-export function playFogbellChime() {
-  if (settings.muted || settings.ambientRain <= 0.001) return;
+function playClocktowerBellStrike(
+  ctx: AudioContext,
+  when: number,
+  volScale: number,
+  distanceMuffleHz: number,
+  pitchMult = 1.0
+): void {
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.setValueAtTime(distanceMuffleHz, when);
+  lp.Q.value = 0.85;
+  lp.connect(ctx.destination);
+
+  const partials = [
+    { freq: 110 * pitchMult, amp: 0.08, dur: 3.4 },
+    { freq: 220 * pitchMult, amp: 0.042, dur: 2.5 },
+    { freq: 261.63 * pitchMult, amp: 0.026, dur: 2.0 },
+    { freq: 329.63 * pitchMult, amp: 0.02, dur: 1.65 },
+    { freq: 440 * pitchMult, amp: 0.011, dur: 1.15 },
+  ];
+  partials.forEach(({ freq, amp, dur }) => {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, when);
+    g.gain.setValueAtTime(0.0004, when);
+    g.gain.linearRampToValueAtTime(amp * volScale, when + 0.032);
+    g.gain.exponentialRampToValueAtTime(0.0004, when + dur);
+    osc.connect(g);
+    g.connect(lp);
+    osc.start(when);
+    osc.stop(when + dur + 0.08);
+  });
+}
+
+/** Subtle ambient distant clocktower toll echoing through fog */
+function playDistantClocktowerEcho(): void {
+  if (settings.muted || settings.clocktowerChimes <= 0.001) return;
   const ctx = getCtx();
   if (!ctx) return;
   try {
-    const vol = settings.ambientRain;
+    const vol = settings.clocktowerChimes * 0.42;
     const now = ctx.currentTime;
-    const partials = [
-      { freq: 110, amp: 0.075, dur: 3.1 },
-      { freq: 220, amp: 0.04, dur: 2.3 },
-      { freq: 261.63, amp: 0.024, dur: 1.85 },
-      { freq: 329.63, amp: 0.02, dur: 1.6 },
-      { freq: 440, amp: 0.011, dur: 1.1 },
-    ];
-    partials.forEach(({ freq, amp, dur }) => {
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, now);
-      g.gain.setValueAtTime(0.0005, now);
-      g.gain.linearRampToValueAtTime(amp * vol, now + 0.03);
-      g.gain.exponentialRampToValueAtTime(0.0004, now + dur);
-      osc.connect(g);
-      g.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + dur + 0.06);
-    });
+    playClocktowerBellStrike(ctx, now, vol, 560, 0.94);
+    playClocktowerBellStrike(ctx, now + 2.35, vol * 0.58, 420, 0.94);
+  } catch {
+    // ignore
+  }
+}
+
+/** Deep bronze harbor Fogbell chime when crossing into a new nocturnal time phase */
+export function playFogbellChime() {
+  if (settings.muted || settings.clocktowerChimes <= 0.001) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const vol = settings.clocktowerChimes;
+    const now = ctx.currentTime;
+    playClocktowerBellStrike(ctx, now, vol, 1400, 1.0);
+  } catch {
+    // ignore
+  }
+}
+
+/** Audition distant Fogbell clocktower chime (double toll echoing across town) */
+export function previewClocktowerChime(): void {
+  if (settings.muted || settings.clocktowerChimes <= 0.001) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const vol = settings.clocktowerChimes;
+    const now = ctx.currentTime;
+    playClocktowerBellStrike(ctx, now, vol * 0.92, 920, 1.0);
+    playClocktowerBellStrike(ctx, now + 1.45, vol * 0.52, 540, 0.89);
+  } catch {
+    // ignore
+  }
+}
+
+/** Gentle vintage 1940s streetcar brass foot-bell double-ding (proximity-scaled) */
+export function playTramBellDing(proximity = 0.75): void {
+  if (settings.muted || settings.uiClicks <= 0.001) return;
+  const p = Math.max(0.15, Math.min(1, proximity));
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const vol = settings.uiClicks * p * 0.42;
+    const now = ctx.currentTime;
+    const ring = (offsetSec: number) => {
+      const t0 = now + offsetSec;
+      const partials = [
+        { freq: 988, amp: 0.09, dur: 0.85 },
+        { freq: 2046, amp: 0.045, dur: 0.52 },
+        { freq: 3110, amp: 0.02, dur: 0.3 },
+      ];
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(1600 + p * 1800, t0);
+      lp.connect(ctx.destination);
+      for (const { freq, amp, dur } of partials) {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, t0);
+        g.gain.setValueAtTime(0.0004, t0);
+        g.gain.linearRampToValueAtTime(amp * vol, t0 + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0003, t0 + dur);
+        osc.connect(g);
+        g.connect(lp);
+        osc.start(t0);
+        osc.stop(t0 + dur + 0.04);
+      }
+    };
+    ring(0);
+    ring(0.24);
   } catch {
     // ignore
   }
