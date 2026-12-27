@@ -157,6 +157,8 @@ export type SaveSlotId = 'auto' | 'slot_1' | 'slot_2' | 'slot_3';
 
 export interface SavedCrpgSnapshot {
   version: 3 | 4;
+  /** World map district footprint layout version (2 = asymmetrically expanded core districts) */
+  worldLayoutVersion?: number;
   savedAt: number;
   currentMap: MapId;
   unlockedMaps: MapId[];

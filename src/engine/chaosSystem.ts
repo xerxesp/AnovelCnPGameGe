@@ -132,7 +132,7 @@ export const SOCIAL_CONFLICTS: SocialConflictDef[] = [
     },
     affectedOfficerIds: ['police_yard', 'police_yard_north'],
     collateralFloorKind: 'broken_glass',
-    collateralOffsetLocal: { x: 10, y: 12 },
+    collateralOffsetLocal: { x: 15, y: 19 },
   },
   {
     id: 'conflict_cellar',
@@ -152,7 +152,7 @@ export const SOCIAL_CONFLICTS: SocialConflictDef[] = [
     },
     affectedOfficerIds: ['police_cellar_elite'],
     collateralFloorKind: 'acid_ink',
-    collateralOffsetLocal: { x: 15, y: 13 },
+    collateralOffsetLocal: { x: 21, y: 18 },
   },
   {
     id: 'conflict_park',
@@ -172,7 +172,7 @@ export const SOCIAL_CONFLICTS: SocialConflictDef[] = [
     },
     affectedOfficerIds: ['police_park', 'police_park_elite'],
     collateralFloorKind: 'gloom_steam',
-    collateralOffsetLocal: { x: 12, y: 14 },
+    collateralOffsetLocal: { x: 23, y: 26 },
   },
   {
     id: 'conflict_harbor',
@@ -192,7 +192,7 @@ export const SOCIAL_CONFLICTS: SocialConflictDef[] = [
     },
     affectedOfficerIds: ['police_harbor_quay', 'police_harbor', 'police_harbor_elite'],
     collateralFloorKind: 'oil_slick',
-    collateralOffsetLocal: { x: 12, y: 12 },
+    collateralOffsetLocal: { x: 26, y: 22 },
   },
 ];
 
@@ -213,7 +213,7 @@ export const SABOTAGE_PROPS: SabotagePropSpec[] = [
     floorKind: 'broken_glass',
     difficulty: 'easy',
     district: 'yard',
-    localTile: { x: 9, y: 13 },
+    localTile: { x: 23, y: 20 },
     prompt: '掀翻车棚边的酒瓶与铁架，在巷口铺开碎玻璃瓦砾。',
   },
   {
@@ -222,7 +222,7 @@ export const SABOTAGE_PROPS: SabotagePropSpec[] = [
     floorKind: 'oil_slick',
     difficulty: 'easy',
     district: 'yard',
-    localTile: { x: 13, y: 11 },
+    localTile: { x: 16, y: 21 },
     prompt: '踢翻灯油与融蜡，让石板路滑得站不住脚。',
   },
   {
@@ -231,7 +231,7 @@ export const SABOTAGE_PROPS: SabotagePropSpec[] = [
     floorKind: 'gloom_steam',
     difficulty: 'medium',
     district: 'cellar',
-    localTile: { x: 16, y: 12 },
+    localTile: { x: 17, y: 8 },
     prompt: '击碎老式黑白电视机并拉爆保险丝，制造昏暗浓雾区。',
   },
   {
@@ -240,7 +240,7 @@ export const SABOTAGE_PROPS: SabotagePropSpec[] = [
     floorKind: 'acid_ink',
     difficulty: 'medium',
     district: 'cellar',
-    localTile: { x: 17, y: 13 },
+    localTile: { x: 9, y: 11 },
     prompt: '撬倒铁柜里的腐蚀油墨桶，溶穿暗探的铁血大衣。',
   },
   {
@@ -249,7 +249,7 @@ export const SABOTAGE_PROPS: SabotagePropSpec[] = [
     floorKind: 'broken_glass',
     difficulty: 'medium',
     district: 'park',
-    localTile: { x: 12, y: 13 },
+    localTile: { x: 22, y: 24 },
     prompt: '借裂痕敲下尖锐石片与碎屑，压制巡警挥棍力度。',
   },
   {
@@ -258,8 +258,8 @@ export const SABOTAGE_PROPS: SabotagePropSpec[] = [
     floorKind: 'gloom_steam',
     difficulty: 'hard',
     district: 'park',
-    localTile: { x: 13, y: 17 },
-    prompt: '强行撬松检修闸阀，白雾灌满南道封锁线。',
+    localTile: { x: 39, y: 22 },
+    prompt: '强行撬松检修闸阀，白雾灌满东侧暗渠封锁线。',
   },
   {
     entityId: 'ent_puz_park_watch',
@@ -267,7 +267,7 @@ export const SABOTAGE_PROPS: SabotagePropSpec[] = [
     floorKind: 'gloom_steam',
     difficulty: 'medium',
     district: 'park',
-    localTile: { x: 11, y: 16 },
+    localTile: { x: 27, y: 24 },
     prompt: '切断南侧路灯供电，让特别督察陷入视野盲区。',
   },
   {
@@ -276,7 +276,7 @@ export const SABOTAGE_PROPS: SabotagePropSpec[] = [
     floorKind: 'oil_slick',
     difficulty: 'hard',
     district: 'harbor',
-    localTile: { x: 11, y: 12 },
+    localTile: { x: 27, y: 22 },
     prompt: '将润滑油桶泼满木栈桥，让格雷铁腕寸步难行。',
   },
   {
@@ -285,7 +285,7 @@ export const SABOTAGE_PROPS: SabotagePropSpec[] = [
     floorKind: 'acid_ink',
     difficulty: 'hard',
     district: 'harbor',
-    localTile: { x: 15, y: 13 },
+    localTile: { x: 35, y: 18 },
     prompt: '泼洒电台蓄电池酸液，腐蚀港务总警长的铁甲大衣。',
   },
 ];

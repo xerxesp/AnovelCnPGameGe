@@ -13,6 +13,11 @@ import cityStreetPropsAAtlasUrl from '../assets/images/atlas_city_street_props_a
 import cityStreetPropsBAtlasUrl from '../assets/images/atlas_city_street_props_b_1798302824006.jpg';
 import cityStorefrontsAtlasUrl from '../assets/images/atlas_city_storefronts_1798341129834.jpg';
 import citySignsLampsAtlasUrl from '../assets/images/atlas_city_signs_lamps_1798341127646.jpg';
+import shopFacadesExtraAtlasUrl from '../assets/images/atlas_shop_facades_extra_1798388831318.jpg';
+import interiorDecorAtlasUrl from '../assets/images/atlas_interior_decor_1798388827689.jpg';
+import parkGardenAtlasUrl from '../assets/images/atlas_park_garden_1798390424966.jpg';
+import harborVesselsAtlasUrl from '../assets/images/atlas_harbor_vessels_1798390425700.jpg';
+import alleyAtmosphereAtlasUrl from '../assets/images/atlas_alley_atmosphere_1798390425449.jpg';
 import {
   buildRiggedCharacterSprite,
   type CharacterRigSpec,
@@ -105,7 +110,29 @@ export type IsoSpriteKey =
   | 'prop_hanging_sign'
   | 'prop_poster_kiosk'
   | 'prop_triple_lamp'
-  | 'prop_street_clock';
+  | 'prop_street_clock'
+  // Expanded Core District Shopfront Facades & Interior Decor (8)
+  | 'prop_tailor_shop'
+  | 'prop_clockmaker_shop'
+  | 'prop_tavern_pub'
+  | 'prop_antique_shop'
+  | 'prop_cellar_bookshelf'
+  | 'prop_wood_stove'
+  | 'prop_map_table'
+  | 'prop_gramophone_stand'
+  // Scene Atmosphere Enrichment Atlases (Park, Harbor, Alley — 12 props)
+  | 'prop_park_gazebo'
+  | 'prop_willow_tree'
+  | 'prop_garden_urn'
+  | 'prop_park_balustrade'
+  | 'prop_moored_rowboat'
+  | 'prop_tarp_cargo'
+  | 'prop_steam_winch'
+  | 'prop_fishing_net_rack'
+  | 'prop_coal_shed'
+  | 'prop_market_stall'
+  | 'prop_stone_well'
+  | 'prop_alley_arch_gate';
 
 export interface ProcessedSprite {
   canvas: HTMLCanvasElement;
@@ -428,6 +455,76 @@ const SHEET_SPECS: SheetSpec[] = [
       { key: 'prop_poster_kiosk', col: 1, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 80 },
       { key: 'prop_triple_lamp', col: 0, row: 1, defaultFacing: 1, removeAllInteriorWhite: true },
       { key: 'prop_street_clock', col: 1, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 80 },
+    ],
+  },
+  // atlas_shop_facades_extra_1798388831318.jpg (2x2 clean white sheet — 4 new 1940s shopfront facades)
+  {
+    url: shopFacadesExtraAtlasUrl,
+    rect: { x: 0, y: 0, w: 1, h: 1 },
+    cols: 2,
+    rows: 2,
+    padInset: 4,
+    cells: [
+      { key: 'prop_tailor_shop', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 120 },
+      { key: 'prop_clockmaker_shop', col: 1, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 110 },
+      { key: 'prop_tavern_pub', col: 0, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 120 },
+      { key: 'prop_antique_shop', col: 1, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 110 },
+    ],
+  },
+  // atlas_interior_decor_1798388827689.jpg (2x2 hairline-divided sheet — 4 new cellar interior decor props)
+  {
+    url: interiorDecorAtlasUrl,
+    rect: { x: 0, y: 0, w: 1, h: 1 },
+    cols: 2,
+    rows: 2,
+    padInset: 14,
+    cells: [
+      { key: 'prop_cellar_bookshelf', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 90 },
+      { key: 'prop_wood_stove', col: 1, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 80 },
+      { key: 'prop_map_table', col: 0, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 80 },
+      { key: 'prop_gramophone_stand', col: 1, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 80 },
+    ],
+  },
+  // atlas_park_garden_1798390424966.jpg (2x2 clean borderless sheet — Victorian park gazebo, willow, urn & balustrade)
+  {
+    url: parkGardenAtlasUrl,
+    rect: { x: 0, y: 0, w: 1, h: 1 },
+    cols: 2,
+    rows: 2,
+    padInset: 4,
+    cells: [
+      { key: 'prop_park_gazebo', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: true },
+      { key: 'prop_willow_tree', col: 1, row: 0, defaultFacing: 1, removeAllInteriorWhite: true },
+      { key: 'prop_garden_urn', col: 0, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 90 },
+      { key: 'prop_park_balustrade', col: 1, row: 1, defaultFacing: 1, removeAllInteriorWhite: true },
+    ],
+  },
+  // atlas_harbor_vessels_1798390425700.jpg (2x2 black hairline-divided sheet — rowboat, tarp cargo, steam winch & net rack)
+  {
+    url: harborVesselsAtlasUrl,
+    rect: { x: 0, y: 0, w: 1, h: 1 },
+    cols: 2,
+    rows: 2,
+    padInset: 14,
+    cells: [
+      { key: 'prop_moored_rowboat', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 90 },
+      { key: 'prop_tarp_cargo', col: 1, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 80 },
+      { key: 'prop_steam_winch', col: 0, row: 1, defaultFacing: 1, removeAllInteriorWhite: true },
+      { key: 'prop_fishing_net_rack', col: 1, row: 1, defaultFacing: 1, removeAllInteriorWhite: true },
+    ],
+  },
+  // atlas_alley_atmosphere_1798390425449.jpg (2x2 clean borderless sheet — coal shed, market stall, stone well & alley arch gate)
+  {
+    url: alleyAtmosphereAtlasUrl,
+    rect: { x: 0, y: 0, w: 1, h: 1 },
+    cols: 2,
+    rows: 2,
+    padInset: 4,
+    cells: [
+      { key: 'prop_coal_shed', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 100 },
+      { key: 'prop_market_stall', col: 1, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 90 },
+      { key: 'prop_stone_well', col: 0, row: 1, defaultFacing: 1, removeAllInteriorWhite: true },
+      { key: 'prop_alley_arch_gate', col: 1, row: 1, defaultFacing: 1, removeAllInteriorWhite: true },
     ],
   },
 ];

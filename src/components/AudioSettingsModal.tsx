@@ -16,6 +16,7 @@ import {
 import {
   BGM_TRACKS,
   DEFAULT_AUDIO_SETTINGS,
+  TRACK_RAIN_PROFILES,
   getActiveBgmTrack,
   playBranchSpawned,
   playClueAcquired,
@@ -56,7 +57,7 @@ const CHANNELS: ChannelDef[] = [
     code: '轨一',
     label: '背景配乐',
     subtitle: '配乐',
-    description: '随街区、图谱与战斗切换的毛毡钢琴、大提琴与夜雨配乐',
+    description: '随序幕、街区与战斗切换的交响管弦乐与立体声雨声混音',
     icon: Music2,
     onPreview: () => previewBgmTrack(getActiveBgmTrack()),
   },
@@ -207,6 +208,37 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
     footsteps: settings.footsteps > 0 ? settings.footsteps : DEFAULT_AUDIO_SETTINGS.footsteps,
     uiClicks: settings.uiClicks > 0 ? settings.uiClicks : DEFAULT_AUDIO_SETTINGS.uiClicks,
   });
+
+  const lastRainMixRef = useRef<number>(
+    settings.musicRainMix > 0 ? settings.musicRainMix : DEFAULT_AUDIO_SETTINGS.musicRainMix,
+  );
+
+  const rainMixPct = Math.round(settings.musicRainMix * 100);
+  const rainMixSilent = settings.muted || rainMixPct === 0 || settings.music <= 0;
+  const activeRainProfile = TRACK_RAIN_PROFILES[auditionTrack];
+
+  const handleRainMixChange = (rawPercent: number) => {
+    const normalized = Math.max(0, Math.min(1, Math.round(rawPercent) / 100));
+    if (normalized > 0) {
+      lastRainMixRef.current = normalized;
+    }
+    onChange({
+      musicRainMix: normalized,
+      ...(settings.muted && normalized > 0 ? { muted: false } : {}),
+    });
+  };
+
+  const handleToggleRainMix = () => {
+    if (settings.musicRainMix > 0) {
+      lastRainMixRef.current = settings.musicRainMix;
+      onChange({ musicRainMix: 0 });
+    } else {
+      onChange({
+        musicRainMix: lastRainMixRef.current || DEFAULT_AUDIO_SETTINGS.musicRainMix,
+        muted: false,
+      });
+    }
+  };
 
   const handleSliderChange = (key: ChannelKey, rawPercent: number) => {
     const normalized = Math.max(0, Math.min(1, Math.round(rawPercent) / 100));
@@ -443,13 +475,93 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
             })}
           </div>
 
-          {/* 1940s Gramophone Track Selector Deck (7 Noir Compositions) */}
+          {/* Dedicated Sub-Fader Strip: Symphonic Music Rain Mix */}
+          <div className="mx-5 sm:mx-6 mb-5 bg-[#1b1611] border border-[#c59b45]/40 px-4 py-3 shadow-[inset_0_2px_10px_rgba(0,0,0,0.45)] flex flex-col md:flex-row md:items-center gap-3 md:gap-5">
+            <div className="flex items-center gap-2.5 md:w-[270px] shrink-0 min-w-0">
+              <div className="w-8 h-8 shrink-0 bg-[#14100d] border border-[#c59b45]/45 flex items-center justify-center text-[#98d6b3]">
+                <CloudRain className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor="audio-slider-musicRainMix"
+                    className="font-display text-xs sm:text-sm font-bold text-[#f5eedc] whitespace-nowrap cursor-pointer"
+                  >
+                    配乐环境雨声混音
+                  </label>
+                  <span
+                    className={`font-mono-num text-[11px] font-bold shrink-0 ${
+                      rainMixSilent ? 'text-[#8c7e68]' : 'text-[#f3d48a]'
+                    }`}
+                  >
+                    {settings.muted ? 'MUTED' : `${rainMixPct}%`}
+                  </span>
+                </div>
+                <p
+                  className="text-[11px] text-[#b8ae99] truncate"
+                  title={activeRainProfile?.label ?? ''}
+                >
+                  当前曲目声场：{activeRainProfile?.label ?? '雾钟夜雨'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex-1 flex items-center gap-3 min-w-0 bg-[#120f0c] border border-[#524637] px-3 py-2 shadow-[inset_0_2px_8px_rgba(0,0,0,0.65)]">
+              <input
+                id="audio-slider-musicRainMix"
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={rainMixPct}
+                disabled={settings.muted}
+                onChange={(e) => handleRainMixChange(Number(e.target.value))}
+                className="audio-range w-full"
+              />
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleToggleRainMix}
+                className={`px-2.5 py-1.5 text-[11px] font-bold border transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap ${
+                  settings.muted || rainMixPct === 0
+                    ? 'bg-[#2a1917] border-[#8c2e26] text-[#ef9b92]'
+                    : 'bg-[#251f19] border-[#6e5f4a] text-[#e8dcc2] hover:border-[#c59b45]'
+                }`}
+              >
+                {settings.muted || rainMixPct === 0 ? (
+                  <>
+                    <VolumeX className="w-3 h-3" />
+                    <span>恢复</span>
+                  </>
+                ) : (
+                  <>
+                    <Volume2 className="w-3 h-3 text-[#98d6b3]" />
+                    <span>归零</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                disabled={settings.muted}
+                onClick={previewAmbientRain}
+                className="px-2.5 py-1.5 text-[11px] font-bold border border-[#c59b45]/60 bg-[#262018] text-[#f3d48a] hover:bg-[#8c2e26] hover:text-[#faf3e3] disabled:opacity-40 cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
+              >
+                <Play className="w-3 h-3" />
+                <span>试听雨声</span>
+              </button>
+            </div>
+          </div>
+
+          {/* 1940s Gramophone Track Selector Deck */}
           <div className="px-5 sm:px-6 pb-5 space-y-3 border-t border-[#c59b45]/25 pt-4 bg-[#16120e]">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Disc3 className="w-4 h-4 text-[#c59b45]" />
                 <h3 className="font-display text-sm font-bold text-[#f3ead6] tracking-wide">
-                  留声机唱片盒 · 7 首雾钟镇原声配乐
+                  留声机唱片盒 · {BGM_TRACKS.length} 首雾钟镇原声配乐
                 </h3>
               </div>
 

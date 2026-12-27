@@ -28,6 +28,7 @@ import {
   CITY_TRAM_STATIONS,
   DISTRICT_BLUEPRINTS,
   DISTRICT_ORIGINS,
+  DISTRICT_SIZES,
   UNIFIED_WORLD_BLUEPRINT,
   computeTramTravelMinutes,
   computeUnifiedWalkable,
@@ -61,6 +62,13 @@ import {
   ensureMapArtLoaded,
   getIsoTerrainTile,
 } from '../engine/mapTextures';
+import {
+  ensureGroundTexturesLoaded,
+  getGroundDiamondVariant,
+  isCentralCrossroadsPlaza,
+  isMainBoulevardTile,
+  resolveGroundTextureKey,
+} from '../engine/groundTextures';
 import {
   SKY_SHADOW_PRESETS,
   drawContactAo,
@@ -223,6 +231,78 @@ function rgbCss(rgb: [number, number, number], alpha = 1): string {
   const g = Math.round(rgb[1]);
   const b = Math.round(rgb[2]);
   return alpha >= 0.999 ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+}
+
+let cachedArchivalGrainCanvas: HTMLCanvasElement | null = null;
+function getArchivalGrainCanvas(): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  if (cachedArchivalGrainCanvas) return cachedArchivalGrainCanvas;
+  const size = 192;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  const img = g.createImageData(size, size);
+  const data = img.data;
+  let seed = 19471109;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let i = 0; i < data.length; i += 4) {
+    const v = 108 + Math.floor((rand() - 0.5) * 90);
+    data[i] = v + 6;
+    data[i + 1] = v + 2;
+    data[i + 2] = v - 6;
+    data[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  // Subtle diagonal copperplate woodcut etching hatching
+  g.strokeStyle = 'rgba(22, 18, 14, 0.22)';
+  g.lineWidth = 0.7;
+  for (let x = -size; x < size * 2; x += 12) {
+    g.beginPath();
+    g.moveTo(x, 0);
+    g.lineTo(x + size * 0.45, size);
+    g.stroke();
+  }
+  cachedArchivalGrainCanvas = c;
+  return c;
+}
+
+/** Soft drifting 1940s woodcut-style smoke / steam plume rising from chimneys, winches & stoves. */
+function drawRisingSmokePlume(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  now: number,
+  seed: number,
+  opts: { count?: number; rise?: number; radius?: number; color?: string; alpha?: number } = {}
+) {
+  const count = opts.count ?? 4;
+  const rise = opts.rise ?? 42;
+  const baseR = opts.radius ?? 6.5;
+  const color = opts.color ?? '196, 208, 220';
+  const maxAlpha = opts.alpha ?? 0.26;
+  ctx.save();
+  for (let i = 0; i < count; i++) {
+    const t = ((now * 0.00028 + seed * 0.37 + i / count) % 1 + 1) % 1;
+    const sway = Math.sin(now * 0.0014 + seed * 2.1 + i * 1.7) * (4 + t * 14) + t * 16;
+    const px = x + sway;
+    const py = y - t * rise;
+    const r = baseR * (0.65 + t * 1.55);
+    const a = maxAlpha * Math.sin(t * Math.PI);
+    if (a <= 0.01) continue;
+    const pg = ctx.createRadialGradient(px, py, 1, px, py, r);
+    pg.addColorStop(0, `rgba(${color}, ${a.toFixed(3)})`);
+    pg.addColorStop(1, `rgba(${color}, 0)`);
+    ctx.fillStyle = pg;
+    ctx.beginPath();
+    ctx.ellipse(px, py, r * 1.15, r * 0.85, -0.25, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 interface RenderItem {
@@ -685,6 +765,10 @@ function drawPropShadow(
       bakery_cafe: 'prop_bakery_cafe',
       bookshop_facade: 'prop_bookshop_facade',
       tobacco_corner: 'prop_tobacco_corner',
+      tailor_shop: 'prop_tailor_shop',
+      clockmaker_shop: 'prop_clockmaker_shop',
+      tavern_pub: 'prop_tavern_pub',
+      antique_shop: 'prop_antique_shop',
     };
     const sprite = getIsoSprite(keyMap[variant]);
     if (sprite) {
@@ -931,6 +1015,224 @@ function drawPropShadow(
         alphaScale: 0.62,
       });
     }
+    return;
+  }
+
+  if (prop.kind === 'cellar_bookshelf') {
+    const sprite = getIsoSprite('prop_cellar_bookshelf');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    drawContactAo(ctx, p.x, p.y + 4, 24, 11, 0.52);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, Math.max(82, h * 1.15), {
+        targetH: Math.max(82, h * 1.15),
+        reactToLamps: true,
+        lenScale: cellarLen * 0.85,
+      });
+    }
+    return;
+  }
+
+  if (prop.kind === 'wood_stove') {
+    const sprite = getIsoSprite('prop_wood_stove');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    drawContactAo(ctx, p.x, p.y + 3, 17, 8, 0.5);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, Math.max(88, h * 1.22), {
+        targetH: Math.max(88, h * 1.22),
+        reactToLamps: true,
+        lenScale: cellarLen * 0.78,
+      });
+    }
+    return;
+  }
+
+  if (prop.kind === 'map_table') {
+    const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
+    drawContactAo(ctx, anchor.cx, anchor.by + 2, Math.max(36, anchor.footprintW * 0.44), 17, 0.52);
+    if (getIsoSprite('prop_map_table')) {
+      drawDualSpriteShadow(getIsoSprite('prop_map_table')!, anchor.cx, anchor.by + 2, Math.max(76, h * 1.5), {
+        targetW: Math.max(106, anchor.footprintW * 0.94),
+        reactToLamps: true,
+        lenScale: cellarLen * 0.75,
+      });
+    }
+    return;
+  }
+
+  if (prop.kind === 'gramophone_stand') {
+    const sprite = getIsoSprite('prop_gramophone_stand');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    drawContactAo(ctx, p.x, p.y + 3, 15, 7, 0.48);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, Math.max(66, h * 1.15), {
+        targetH: Math.max(66, h * 1.15),
+        reactToLamps: true,
+        lenScale: cellarLen * 0.8,
+      });
+    }
+    return;
+  }
+
+  // --- EXPANDED SCENE ATMOSPHERE PROPS (Park, Harbor, Alley) ---
+  if (prop.kind === 'park_gazebo') {
+    const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
+    const sprite = getIsoSprite('prop_park_gazebo');
+    drawContactAo(ctx, anchor.cx, anchor.by + 2, Math.max(46, anchor.footprintW * 0.48), 22, 0.48);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, anchor.cx, anchor.by + 2, Math.max(122, h * 1.32), {
+        targetW: Math.max(122, anchor.footprintW * 0.98),
+        reactToLamps: true,
+        lenScale: 1.05,
+      });
+    }
+    return;
+  }
+
+  if (prop.kind === 'willow_tree') {
+    const sprite = getIsoSprite('prop_willow_tree');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    const swayRad = Math.sin(now * 0.0011 + prop.gx * 1.5) * 0.022;
+    const treeH = Math.max(108, h * 1.48);
+    drawContactAo(ctx, p.x, p.y + 4, 28, 12, 0.42);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, treeH, {
+        targetH: treeH,
+        flipX: (Math.round(prop.gy) % 2) === 1,
+        tiltRad: swayRad,
+        reactToLamps: true,
+        lenScale: 1.1,
+      });
+    }
+    return;
+  }
+
+  if (prop.kind === 'garden_urn') {
+    const sprite = getIsoSprite('prop_garden_urn');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    drawContactAo(ctx, p.x, p.y + 4, 15, 7, 0.44);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, Math.max(58, h * 1.32), {
+        targetH: Math.max(58, h * 1.32),
+        reactToLamps: true,
+        lenScale: 0.92,
+      });
+    }
+    return;
+  }
+
+  if (prop.kind === 'park_balustrade') {
+    const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
+    const sprite = getIsoSprite('prop_park_balustrade');
+    drawContactAo(ctx, anchor.cx, anchor.by + 2, Math.max(30, anchor.footprintW * 0.42), 12, 0.42);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, anchor.cx, anchor.by + 2, Math.max(48, h * 1.35), {
+        targetW: Math.max(66, anchor.footprintW * 0.95),
+        reactToLamps: true,
+        lenScale: 0.85,
+      });
+    }
+    return;
+  }
+
+  if (prop.kind === 'tarp_cargo') {
+    const sprite = getIsoSprite('prop_tarp_cargo');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    drawContactAo(ctx, p.x, p.y + 4, 28, 13, 0.5);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, Math.max(66, h * 1.85), {
+        targetH: Math.max(66, h * 1.85),
+        reactToLamps: true,
+        lenScale: 0.88,
+      });
+    }
+    return;
+  }
+
+  if (prop.kind === 'steam_winch') {
+    const sprite = getIsoSprite('prop_steam_winch');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    drawContactAo(ctx, p.x, p.y + 4, 24, 11, 0.5);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, Math.max(76, h * 1.3), {
+        targetH: Math.max(76, h * 1.3),
+        reactToLamps: true,
+        lenScale: 0.96,
+      });
+    }
+    return;
+  }
+
+  if (prop.kind === 'fishing_net_rack') {
+    const sprite = getIsoSprite('prop_fishing_net_rack');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    drawContactAo(ctx, p.x, p.y + 4, 26, 11, 0.36);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, Math.max(62, h * 1.38), {
+        targetH: Math.max(62, h * 1.38),
+        reactToLamps: true,
+        lenScale: 0.94,
+      });
+    }
+    return;
+  }
+
+  if (prop.kind === 'coal_shed') {
+    const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
+    const sprite = getIsoSprite('prop_coal_shed');
+    drawContactAo(ctx, anchor.cx, anchor.by + 2, Math.max(40, anchor.footprintW * 0.45), 18, 0.52);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, anchor.cx, anchor.by + 2, Math.max(96, h * 1.4), {
+        targetW: Math.max(100, anchor.footprintW * 0.94),
+        reactToLamps: true,
+        lenScale: 1.0,
+      });
+    }
+    return;
+  }
+
+  if (prop.kind === 'market_stall') {
+    const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
+    const sprite = getIsoSprite('prop_market_stall');
+    drawContactAo(ctx, anchor.cx, anchor.by + 2, Math.max(36, anchor.footprintW * 0.44), 16, 0.46);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, anchor.cx, anchor.by + 2, Math.max(82, h * 1.38), {
+        targetW: Math.max(86, anchor.footprintW * 0.92),
+        reactToLamps: true,
+        lenScale: 0.92,
+      });
+    }
+    return;
+  }
+
+  if (prop.kind === 'stone_well') {
+    const sprite = getIsoSprite('prop_stone_well');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    drawContactAo(ctx, p.x, p.y + 4, 24, 11, 0.48);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, Math.max(76, h * 1.32), {
+        targetH: Math.max(76, h * 1.32),
+        reactToLamps: true,
+        lenScale: 0.95,
+      });
+    }
+    return;
+  }
+
+  if (prop.kind === 'alley_arch_gate') {
+    const sprite = getIsoSprite('prop_alley_arch_gate');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    drawContactAo(ctx, p.x, p.y + 4, 28, 12, 0.44);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, Math.max(86, h * 1.32), {
+        targetH: Math.max(86, h * 1.32),
+        reactToLamps: true,
+        lenScale: 1.0,
+      });
+    }
+    return;
+  }
+
+  if (prop.kind === 'moored_rowboat') {
     return;
   }
 
@@ -1629,6 +1931,10 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
       bakery_cafe: 'prop_bakery_cafe',
       bookshop_facade: 'prop_bookshop_facade',
       tobacco_corner: 'prop_tobacco_corner',
+      tailor_shop: 'prop_tailor_shop',
+      clockmaker_shop: 'prop_clockmaker_shop',
+      tavern_pub: 'prop_tavern_pub',
+      antique_shop: 'prop_antique_shop',
     };
     const sprite = getIsoSprite(keyMap[variant]);
 
@@ -1687,7 +1993,11 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
         (variant === 'apothecary_shop' ||
           variant === 'bakery_cafe' ||
           variant === 'bookshop_facade' ||
-          variant === 'tobacco_corner') &&
+          variant === 'tobacco_corner' ||
+          variant === 'tailor_shop' ||
+          variant === 'clockmaker_shop' ||
+          variant === 'tavern_pub' ||
+          variant === 'antique_shop') &&
         lampGlow > 0.14
       ) {
         const flick = 0.92 + Math.sin(now * 0.005 + prop.gx * 1.9 + prop.gy * 0.7) * 0.08;
@@ -1703,12 +2013,33 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
         ctx.fill();
       }
 
-      // Rotating coastal beacon pulse atop the Fogbell Lighthouse
+      // Rotating coastal beacon pulse & volumetric sweeping light beam atop the Fogbell Lighthouse
       if (variant === 'lighthouse') {
         const estH = (sprite.height / sprite.width) * targetW;
         const pulse = 0.78 + Math.sin(now * 0.0032) * 0.22;
         const lx = anchor.cx;
         const ly = anchor.by - estH * 0.74;
+        const sweepAngle = Math.sin(now * 0.00055) * 0.75 + 0.35;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const beamLen = 290;
+        const spread = 0.14;
+        const bx1 = lx + Math.cos(sweepAngle - spread) * beamLen;
+        const by1 = ly + Math.sin(sweepAngle - spread) * beamLen * 0.52;
+        const bx2 = lx + Math.cos(sweepAngle + spread) * beamLen;
+        const by2 = ly + Math.sin(sweepAngle + spread) * beamLen * 0.52;
+        const bg = ctx.createLinearGradient(lx, ly, (bx1 + bx2) * 0.5, (by1 + by2) * 0.5);
+        bg.addColorStop(0, `rgba(255, 232, 162, ${(0.28 * Math.max(0.4, lampGlow)).toFixed(3)})`);
+        bg.addColorStop(1, 'rgba(255, 232, 162, 0)');
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.moveTo(lx, ly);
+        ctx.lineTo(bx1, by1);
+        ctx.lineTo(bx2, by2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
         const lg = ctx.createRadialGradient(lx, ly, 3, lx, ly, 96 * pulse);
         lg.addColorStop(0, `rgba(255, 236, 170, ${(0.68 * Math.max(0.45, lampGlow)).toFixed(2)})`);
         lg.addColorStop(1, 'rgba(235, 192, 96, 0)');
@@ -1716,6 +2047,19 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
         ctx.beginPath();
         ctx.arc(lx, ly, 96 * pulse, 0, Math.PI * 2);
         ctx.fill();
+      }
+
+      // Soft woodcut chimney smoke drifting from cozy town facades & freighters
+      if (variant === 'tavern_pub' || variant === 'bakery_cafe' || variant === 'freighter') {
+        const estH = (sprite.height / sprite.width) * targetW;
+        drawRisingSmokePlume(
+          ctx,
+          anchor.cx + (variant === 'freighter' ? targetW * 0.08 : -targetW * 0.16),
+          anchor.by - estH * (variant === 'freighter' ? 0.88 : 0.92),
+          now,
+          prop.gx * 1.3 + prop.gy * 0.7,
+          { count: 4, rise: 48, radius: variant === 'freighter' ? 9.5 : 7, alpha: variant === 'freighter' ? 0.28 : 0.19 }
+        );
       }
 
       // Subtle warm nocturnal pulse over clocktower clock face / lit windows
@@ -2310,6 +2654,276 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: IsoProp, now: number, lam
         ctx.fillStyle = g;
         ctx.beginPath();
         ctx.arc(p.x, p.y - targetH * 0.68, 26, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return;
+    }
+  }
+
+  // --- EXPANDED 1940s CELLAR & INTERIOR DECOR PROPS ---
+  if (prop.kind === 'cellar_bookshelf') {
+    const sprite = getIsoSprite('prop_cellar_bookshelf');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    if (sprite) {
+      drawHarmonizedSprite(ctx, sprite, p.x, p.y + 8, { targetH: Math.max(84, h * 1.18) }, SPRITE_PRINT_FILTERS.cellarBrick);
+      return;
+    }
+  }
+
+  if (prop.kind === 'wood_stove') {
+    const sprite = getIsoSprite('prop_wood_stove');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    if (sprite) {
+      const targetH = Math.max(90, h * 1.25);
+      drawHarmonizedSprite(ctx, sprite, p.x, p.y + 8, { targetH }, SPRITE_PRINT_FILTERS.printBase);
+      if (lampGlow > 0.1) {
+        const flick = 0.84 + Math.sin(now * 0.009 + prop.gx * 2.1) * 0.16;
+        const eg = ctx.createRadialGradient(p.x - 4, p.y - targetH * 0.28, 2, p.x - 4, p.y - targetH * 0.28, 36);
+        eg.addColorStop(0, `rgba(255, 166, 76, ${(0.44 * flick).toFixed(3)})`);
+        eg.addColorStop(0.55, `rgba(218, 96, 36, ${(0.16 * flick).toFixed(3)})`);
+        eg.addColorStop(1, 'rgba(218, 96, 36, 0)');
+        ctx.fillStyle = eg;
+        ctx.beginPath();
+        ctx.arc(p.x - 4, p.y - targetH * 0.28, 36, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return;
+    }
+  }
+
+  if (prop.kind === 'map_table') {
+    const sprite = getIsoSprite('prop_map_table');
+    const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
+    if (sprite) {
+      const targetW = Math.max(108, anchor.footprintW * 0.96);
+      drawHarmonizedSprite(ctx, sprite, anchor.cx, anchor.by + 10, { targetW }, SPRITE_PRINT_FILTERS.printBase);
+      if (lampGlow > 0.12) {
+        const lg = ctx.createRadialGradient(anchor.cx - targetW * 0.18, anchor.by - targetW * 0.34, 2, anchor.cx - targetW * 0.18, anchor.by - targetW * 0.34, 34);
+        lg.addColorStop(0, `rgba(176, 232, 162, ${(0.32 * lampGlow).toFixed(3)})`);
+        lg.addColorStop(1, 'rgba(130, 200, 120, 0)');
+        ctx.fillStyle = lg;
+        ctx.beginPath();
+        ctx.arc(anchor.cx - targetW * 0.18, anchor.by - targetW * 0.34, 34, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return;
+    }
+  }
+
+  if (prop.kind === 'gramophone_stand') {
+    const sprite = getIsoSprite('prop_gramophone_stand');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    if (sprite) {
+      drawHarmonizedSprite(ctx, sprite, p.x, p.y + 8, { targetH: Math.max(68, h * 1.18) }, SPRITE_PRINT_FILTERS.printBase);
+      return;
+    }
+  }
+
+  // --- EXPANDED 1940s PARK, HARBOR & ALLEY ATMOSPHERE PROPS ---
+  if (prop.kind === 'park_gazebo') {
+    const sprite = getIsoSprite('prop_park_gazebo');
+    const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
+    if (sprite) {
+      const targetW = Math.max(128, anchor.footprintW * 1.02);
+      drawHarmonizedSprite(ctx, sprite, anchor.cx, anchor.by + 12, { targetW }, SPRITE_PRINT_FILTERS.printBase);
+      if (lampGlow > 0.14) {
+        const estH = (sprite.height / sprite.width) * targetW;
+        const g = ctx.createRadialGradient(anchor.cx, anchor.by - estH * 0.36, 3, anchor.cx, anchor.by - estH * 0.36, 46);
+        g.addColorStop(0, `rgba(244, 194, 108, ${(0.22 * lampGlow).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(244, 194, 108, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(anchor.cx, anchor.by - estH * 0.36, 46, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return;
+    }
+  }
+
+  if (prop.kind === 'willow_tree') {
+    const sprite = getIsoSprite('prop_willow_tree');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    if (sprite) {
+      const swayRad = Math.sin(now * 0.0011 + prop.gx * 1.5) * 0.022;
+      drawHarmonizedSprite(
+        ctx,
+        sprite,
+        p.x,
+        p.y + 8,
+        {
+          targetH: Math.max(108, h * 1.5),
+          flipX: (Math.round(prop.gy) % 2) === 1,
+          tiltRad: swayRad,
+        },
+        SPRITE_PRINT_FILTERS.printBase
+      );
+      return;
+    }
+  }
+
+  if (prop.kind === 'garden_urn') {
+    const sprite = getIsoSprite('prop_garden_urn');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    if (sprite) {
+      drawHarmonizedSprite(ctx, sprite, p.x, p.y + 8, { targetH: Math.max(58, h * 1.32) }, SPRITE_PRINT_FILTERS.printBase);
+      return;
+    }
+  }
+
+  if (prop.kind === 'park_balustrade') {
+    const sprite = getIsoSprite('prop_park_balustrade');
+    const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
+    if (sprite) {
+      drawHarmonizedSprite(
+        ctx,
+        sprite,
+        anchor.cx,
+        anchor.by + 8,
+        { targetW: Math.max(70, anchor.footprintW * 0.98) },
+        SPRITE_PRINT_FILTERS.printBase
+      );
+      return;
+    }
+  }
+
+  if (prop.kind === 'moored_rowboat') {
+    const sprite = getIsoSprite('prop_moored_rowboat');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    if (sprite) {
+      const bobY = Math.sin(now * 0.0019 + prop.gx * 1.4) * 2.2;
+      const tilt = Math.sin(now * 0.0014 + prop.gy * 1.1) * 0.025;
+      // Expanding hull water ripple ellipse
+      const rip = ((now * 0.0005 + prop.gx * 0.37) % 1 + 1) % 1;
+      ctx.save();
+      ctx.strokeStyle = `rgba(176, 214, 232, ${(0.34 * (1 - rip)).toFixed(3)})`;
+      ctx.lineWidth = 1.15;
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y + 2, 24 + rip * 18, 10 + rip * 8, -0.18, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      const targetW = 74;
+      drawHarmonizedSprite(ctx, sprite, p.x, p.y + 10 + bobY, { targetW, tiltRad: tilt }, SPRITE_PRINT_FILTERS.printBase);
+      if (lampGlow > 0.1) {
+        const flick = 0.85 + Math.sin(now * 0.008 + prop.gx) * 0.15;
+        const lg = ctx.createRadialGradient(p.x - 21, p.y - 6 + bobY, 2, p.x - 21, p.y - 6 + bobY, 34);
+        lg.addColorStop(0, `rgba(255, 198, 96, ${(0.52 * lampGlow * flick).toFixed(3)})`);
+        lg.addColorStop(1, 'rgba(255, 178, 72, 0)');
+        ctx.fillStyle = lg;
+        ctx.beginPath();
+        ctx.arc(p.x - 21, p.y - 6 + bobY, 34, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return;
+    }
+  }
+
+  if (prop.kind === 'tarp_cargo') {
+    const sprite = getIsoSprite('prop_tarp_cargo');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    if (sprite) {
+      drawHarmonizedSprite(ctx, sprite, p.x, p.y + 10, { targetH: Math.max(66, h * 1.88) }, SPRITE_PRINT_FILTERS.printBase);
+      if (lampGlow > 0.1) {
+        const flick = 0.86 + Math.sin(now * 0.007 + prop.gx * 1.9) * 0.14;
+        const lg = ctx.createRadialGradient(p.x + 14, p.y - 10, 2, p.x + 14, p.y - 10, 32);
+        lg.addColorStop(0, `rgba(250, 190, 92, ${(0.44 * lampGlow * flick).toFixed(3)})`);
+        lg.addColorStop(1, 'rgba(240, 152, 58, 0)');
+        ctx.fillStyle = lg;
+        ctx.beginPath();
+        ctx.arc(p.x + 14, p.y - 10, 32, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return;
+    }
+  }
+
+  if (prop.kind === 'steam_winch') {
+    const sprite = getIsoSprite('prop_steam_winch');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    if (sprite) {
+      const targetH = Math.max(76, h * 1.32);
+      drawHarmonizedSprite(ctx, sprite, p.x, p.y + 8, { targetH }, SPRITE_PRINT_FILTERS.printBase);
+      drawRisingSmokePlume(ctx, p.x + 14, p.y - targetH * 0.88, now, prop.gx + prop.gy, {
+        count: 4,
+        rise: 44,
+        radius: 6.5,
+        color: '214, 224, 232',
+        alpha: 0.28,
+      });
+      return;
+    }
+  }
+
+  if (prop.kind === 'fishing_net_rack') {
+    const sprite = getIsoSprite('prop_fishing_net_rack');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    if (sprite) {
+      drawHarmonizedSprite(ctx, sprite, p.x, p.y + 8, { targetH: Math.max(62, h * 1.38) }, SPRITE_PRINT_FILTERS.printBase);
+      return;
+    }
+  }
+
+  if (prop.kind === 'coal_shed') {
+    const sprite = getIsoSprite('prop_coal_shed');
+    const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
+    if (sprite) {
+      const targetW = Math.max(102, anchor.footprintW * 0.96);
+      const estH = (sprite.height / sprite.width) * targetW;
+      drawHarmonizedSprite(ctx, sprite, anchor.cx, anchor.by + 10, { targetW }, SPRITE_PRINT_FILTERS.cellarBrick);
+      drawRisingSmokePlume(ctx, anchor.cx - targetW * 0.22, anchor.by - estH * 0.82, now, prop.gx * 1.7 + prop.gy, {
+        count: 3,
+        rise: 38,
+        radius: 5.5,
+        color: '188, 194, 204',
+        alpha: 0.22,
+      });
+      return;
+    }
+  }
+
+  if (prop.kind === 'market_stall') {
+    const sprite = getIsoSprite('prop_market_stall');
+    const anchor = getFootprintAnchor(prop.gx, prop.gy, w, d);
+    if (sprite) {
+      const targetW = Math.max(88, anchor.footprintW * 0.94);
+      drawHarmonizedSprite(ctx, sprite, anchor.cx, anchor.by + 10, { targetW }, SPRITE_PRINT_FILTERS.printBase);
+      if (lampGlow > 0.1) {
+        const flick = 0.88 + Math.sin(now * 0.008 + prop.gx) * 0.12;
+        const lg = ctx.createRadialGradient(anchor.cx + targetW * 0.24, anchor.by - targetW * 0.36, 2, anchor.cx + targetW * 0.24, anchor.by - targetW * 0.36, 36);
+        lg.addColorStop(0, `rgba(255, 198, 98, ${(0.48 * lampGlow * flick).toFixed(3)})`);
+        lg.addColorStop(1, 'rgba(240, 162, 62, 0)');
+        ctx.fillStyle = lg;
+        ctx.beginPath();
+        ctx.arc(anchor.cx + targetW * 0.24, anchor.by - targetW * 0.36, 36, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return;
+    }
+  }
+
+  if (prop.kind === 'stone_well') {
+    const sprite = getIsoSprite('prop_stone_well');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    if (sprite) {
+      drawHarmonizedSprite(ctx, sprite, p.x, p.y + 8, { targetH: Math.max(78, h * 1.35) }, SPRITE_PRINT_FILTERS.printBase);
+      return;
+    }
+  }
+
+  if (prop.kind === 'alley_arch_gate') {
+    const sprite = getIsoSprite('prop_alley_arch_gate');
+    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    if (sprite) {
+      const targetH = Math.max(88, h * 1.35);
+      drawHarmonizedSprite(ctx, sprite, p.x, p.y + 10, { targetH }, SPRITE_PRINT_FILTERS.printBase);
+      if (lampGlow > 0.1) {
+        const flick = 0.87 + Math.sin(now * 0.0075 + prop.gx * 1.5) * 0.13;
+        const lg = ctx.createRadialGradient(p.x + 2, p.y - targetH * 0.62, 2, p.x + 2, p.y - targetH * 0.62, 42);
+        lg.addColorStop(0, `rgba(255, 202, 102, ${(0.52 * lampGlow * flick).toFixed(3)})`);
+        lg.addColorStop(1, 'rgba(244, 168, 66, 0)');
+        ctx.fillStyle = lg;
+        ctx.beginPath();
+        ctx.arc(p.x + 2, p.y - targetH * 0.62, 42, 0, Math.PI * 2);
         ctx.fill();
       }
       return;
@@ -3674,10 +4288,11 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     }, 6000);
   }, []);
 
-  // Preload & slice all 1940s woodcut character sprites, scene props, terrain textures & district backdrops
+  // Preload & slice all 1940s woodcut character sprites, scene props, terrain textures, ground atlases & district backdrops
   useEffect(() => {
     ensureIsoSpritesLoaded();
     ensureMapArtLoaded();
+    ensureGroundTexturesLoaded();
   }, []);
 
   const worldBlueprint: UnifiedWorldBlueprint = UNIFIED_WORLD_BLUEPRINT;
@@ -4893,7 +5508,23 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           const sy = (p.y - camCenterY) * z + viewH * 0.5;
           if (sx < -120 || sx > viewW + 120 || sy < -100 || sy > viewH + 100) continue;
 
-          const texTile = getIsoTerrainTile(tile, gx, gy);
+          // District-aware woodcut ground textures across ALL quarters, core story zones & main boulevards
+          const yOrig = DISTRICT_ORIGINS.yard;
+          const ySize = DISTRICT_SIZES.yard;
+          const pOrig = DISTRICT_ORIGINS.park;
+          const pSize = DISTRICT_SIZES.park;
+          const hOrig = DISTRICT_ORIGINS.harbor;
+          const hSize = DISTRICT_SIZES.harbor;
+          const inYardBlock = gx >= yOrig.x && gx < yOrig.x + ySize.w && gy >= yOrig.y && gy < yOrig.y + ySize.h;
+          const inCellarRoom = isInsideCellarInterior(gx, gy);
+          const inParkBlock = gx >= pOrig.x && gx < pOrig.x + pSize.w && gy >= pOrig.y && gy < pOrig.y + pSize.h;
+          const inHarborZone =
+            (gx >= hOrig.x && gx < hOrig.x + hSize.w && gy >= hOrig.y && gy < hOrig.y + hSize.h) ||
+            (tile === 'wood' && gx >= 376);
+          const quarterId = resolveCityQuarter(gx, gy).id;
+          const groundKey = resolveGroundTextureKey(gx, gy, tile, quarterId, inCellarRoom);
+          const districtTile = groundKey ? getGroundDiamondVariant(groundKey, gx, gy) : null;
+          const texTile = districtTile ?? getIsoTerrainTile(tile, gx, gy);
 
           if (texTile) {
             ctx.drawImage(
@@ -4908,23 +5539,13 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             ctx.fill();
           }
 
-          // Distinct district-specific woodcut ground washes derived from each separated district's real origin
-          const yOrig = DISTRICT_ORIGINS.yard;
-          const pOrig = DISTRICT_ORIGINS.park;
-          const hOrig = DISTRICT_ORIGINS.harbor;
-          const inYardBlock = gx >= yOrig.x && gx <= yOrig.x + 23 && gy >= yOrig.y && gy <= yOrig.y + 23;
-          const inCellarRoom = isInsideCellarInterior(gx, gy);
-          const inParkBlock = gx >= pOrig.x && gx <= pOrig.x + 23 && gy >= pOrig.y && gy <= pOrig.y + 23;
-          const inHarborZone =
-            (gx >= hOrig.x && gx <= hOrig.x + 23 && gy >= hOrig.y && gy <= hOrig.y + 23) ||
-            (tile === 'wood' && gx >= 376);
-
+          // Subtle procedural weathering, mortar seams & quarter-tuned surface glazes layered over woodcut plates
           if (inCellarRoom && (tile === 'stone' || tile === 'cobble' || tile === 'carpet')) {
             drawIsoDiamond(ctx, p.x, p.y);
-            ctx.fillStyle = 'rgba(42, 26, 18, 0.24)';
+            ctx.fillStyle = 'rgba(38, 22, 14, 0.24)';
             ctx.fill();
             if (((gx + gy) & 1) === 0) {
-              ctx.strokeStyle = 'rgba(18, 12, 8, 0.26)';
+              ctx.strokeStyle = 'rgba(14, 10, 8, 0.30)';
               ctx.lineWidth = 0.85;
               ctx.beginPath();
               ctx.moveTo(p.x - 10, p.y - 3);
@@ -4933,30 +5554,122 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             }
           } else if (inYardBlock && (tile === 'stone' || tile === 'cobble')) {
             drawIsoDiamond(ctx, p.x, p.y);
-            ctx.fillStyle = tile === 'stone' ? 'rgba(176, 146, 98, 0.11)' : 'rgba(128, 102, 72, 0.08)';
+            ctx.fillStyle = tile === 'stone' ? 'rgba(176, 142, 92, 0.11)' : 'rgba(128, 98, 66, 0.08)';
             ctx.fill();
-          } else if (inParkBlock) {
+          } else if (quarterId === 'q_cathedral' || quarterId === 'q_civic') {
+            if (tile === 'stone') {
+              drawIsoDiamond(ctx, p.x, p.y);
+              ctx.fillStyle = 'rgba(182, 194, 210, 0.07)';
+              ctx.fill();
+              // Delicate geometric ashlar border every 4th tile along civic/cathedral plazas
+              if (gx % 4 === 0 || gy % 4 === 0) {
+                ctx.strokeStyle = 'rgba(218, 214, 200, 0.14)';
+                ctx.lineWidth = 0.7;
+                ctx.stroke();
+              }
+            }
+          } else if (quarterId === 'q_market' && (tile === 'stone' || tile === 'cobble')) {
+            drawIsoDiamond(ctx, p.x, p.y);
+            ctx.fillStyle = ((gx + gy) & 1) === 0
+              ? 'rgba(168, 94, 52, 0.09)'
+              : 'rgba(116, 76, 48, 0.05)';
+            ctx.fill();
+          } else if (quarterId === 'q_railyard' && (tile === 'stone' || tile === 'cobble' || tile === 'mud')) {
+            drawIsoDiamond(ctx, p.x, p.y);
+            ctx.fillStyle = tileHash(gx, gy, 19) > 0.65
+              ? 'rgba(98, 48, 30, 0.14)'
+              : 'rgba(24, 20, 18, 0.12)';
+            ctx.fill();
+          } else if (inParkBlock || quarterId === 'q_cemetery') {
             if (tile === 'mud') {
               drawIsoDiamond(ctx, p.x, p.y);
-              ctx.fillStyle = 'rgba(54, 98, 72, 0.18)';
+              ctx.fillStyle = quarterId === 'q_cemetery'
+                ? 'rgba(44, 78, 66, 0.20)'
+                : 'rgba(54, 98, 72, 0.18)';
               ctx.fill();
             } else if (tile === 'stone') {
               drawIsoDiamond(ctx, p.x, p.y);
-              ctx.fillStyle = 'rgba(198, 190, 166, 0.12)';
+              ctx.fillStyle = quarterId === 'q_cemetery'
+                ? 'rgba(154, 170, 162, 0.10)'
+                : 'rgba(182, 184, 160, 0.10)';
               ctx.fill();
             }
-          } else if (inHarborZone && (tile === 'wood' || tile === 'stone')) {
-            drawIsoDiamond(ctx, p.x, p.y);
-            ctx.fillStyle = tile === 'wood' ? 'rgba(44, 98, 104, 0.14)' : 'rgba(58, 96, 108, 0.11)';
-            ctx.fill();
+          } else if (inHarborZone || quarterId === 'q_outer_harbor') {
+            if (tile === 'wood' || tile === 'stone') {
+              drawIsoDiamond(ctx, p.x, p.y);
+              ctx.fillStyle = tile === 'wood' ? 'rgba(42, 92, 102, 0.15)' : 'rgba(44, 76, 92, 0.13)';
+              ctx.fill();
+              // Faint iron deck nail/plank joints on harbor wood piers
+              if (tile === 'wood' && tileHash(gx, gy, 11) > 0.55) {
+                ctx.strokeStyle = 'rgba(12, 20, 26, 0.34)';
+                ctx.lineWidth = 0.85;
+                ctx.beginPath();
+                ctx.moveTo(p.x - 12, p.y - 2);
+                ctx.lineTo(p.x + 12, p.y + 6);
+                ctx.stroke();
+              }
+            }
           }
 
-          // 1940s European street readability: clear wet-slate road vs pale-limestone sidewalk contrast,
+          // Central Crossroads Plaza concentric limestone compass banding
+          if (tile === 'stone' && isCentralCrossroadsPlaza(gx, gy)) {
+            const distFromHub = Math.max(Math.abs(gx - 249.5), Math.abs(gy - 249.5));
+            if (distFromHub >= 9.5 && distFromHub <= 11.5) {
+              drawIsoDiamond(ctx, p.x, p.y);
+              ctx.fillStyle = 'rgba(218, 204, 172, 0.14)';
+              ctx.fill();
+              ctx.strokeStyle = 'rgba(222, 206, 166, 0.24)';
+              ctx.lineWidth = 0.85;
+              ctx.stroke();
+            }
+          }
+
+          // Subtle animated etched wave-crest lines & sky sheen on harbor bays, canals & park ponds
+          if (tile === 'water') {
+            const h = tileHash(gx, gy, 37);
+            if (h > 0.42) {
+              const drift = Math.sin(now * 0.0014 + gx * 0.9 + gy * 0.6) * 5;
+              const crestAlpha = 0.14 + Math.sin(now * 0.002 + gx * 1.3 + gy * 1.1) * 0.06;
+              ctx.strokeStyle = `rgba(176, 212, 232, ${crestAlpha.toFixed(3)})`;
+              ctx.lineWidth = 1.0;
+              ctx.beginPath();
+              ctx.moveTo(p.x - 10 + drift, p.y - 2 + (h - 0.7) * 10);
+              ctx.quadraticCurveTo(
+                p.x + drift,
+                p.y - 5 + (h - 0.7) * 10,
+                p.x + 11 + drift,
+                p.y - 1 + (h - 0.7) * 10
+              );
+              ctx.stroke();
+            }
+            if (h > 0.84) {
+              const glintA = Math.max(0, Math.sin(now * 0.0028 + gx * 2.1 + gy * 1.7)) * 0.2;
+              if (glintA > 0.03) {
+                ctx.fillStyle = `rgba(232, 206, 152, ${(glintA * atmo.lampIntensity).toFixed(3)})`;
+                ctx.beginPath();
+                ctx.ellipse(p.x, p.y + 3, 5.5, 1.5, 0, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
+          }
+
+          // 1940s European street readability: clear wet-basalt avenue vs quarter sidewalk contrast,
           // raised curbs, dashed center lane markings, intersection zebra crosswalks & steel tram rails.
           if (tile === 'cobble') {
+            const onBoulevard = isMainBoulevardTile(gx, gy);
             drawIsoDiamond(ctx, p.x, p.y);
-            ctx.fillStyle = 'rgba(14, 22, 36, 0.16)';
+            ctx.fillStyle = onBoulevard ? 'rgba(10, 18, 32, 0.22)' : 'rgba(16, 20, 28, 0.10)';
             ctx.fill();
+
+            // Subtle rain-slick sheen streaks catching gaslamp light along primary basalt boulevards
+            if (onBoulevard && tileHash(gx, gy, 29) > 0.62) {
+              ctx.strokeStyle = 'rgba(166, 194, 218, 0.11)';
+              ctx.lineWidth = 1.0;
+              ctx.beginPath();
+              ctx.moveTo(p.x - 10, p.y - 2);
+              ctx.lineTo(p.x + 9, p.y + 3);
+              ctx.stroke();
+            }
 
             const hw = ISO_TILE_W * 0.5;
             const hh = ISO_TILE_H * 0.5;
@@ -5239,8 +5952,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       // 3A-2. District Environmental Accent Framing (Harbor Mooring Ropes & Park Police Tape at World Offsets)
       {
         const harborRopePairs: Array<[GridPoint, GridPoint]> = [
-          [localToWorldGrid('harbor', { x: 12.8, y: 9.6 }), localToWorldGrid('harbor', { x: 14.3, y: 9.2 })],
-          [localToWorldGrid('harbor', { x: 12.8, y: 14.6 }), localToWorldGrid('harbor', { x: 14.3, y: 15.2 })],
+          [localToWorldGrid('harbor', { x: 28.8, y: 16.5 }), localToWorldGrid('harbor', { x: 31.3, y: 16.0 })],
+          [localToWorldGrid('harbor', { x: 28.8, y: 26.8 }), localToWorldGrid('harbor', { x: 31.3, y: 27.6 })],
         ];
         ctx.strokeStyle = 'rgba(198, 166, 112, 0.65)';
         ctx.lineWidth = 2;
@@ -5261,16 +5974,16 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           ctx.fill();
         }
 
-        const pC0 = localToWorldGrid('park', { x: 10.2, y: 10.2 });
-        const pCenterIso = gridToIso(pC0.x + 1.8, pC0.y + 1.8);
+        const pC0 = localToWorldGrid('park', { x: 20.5, y: 18.5 });
+        const pCenterIso = gridToIso(pC0.x + 2.5, pC0.y + 2.5);
         const psx = (pCenterIso.x - camCenterX) * z + viewW * 0.5;
         const psy = (pCenterIso.y - camCenterY) * z + viewH * 0.5;
         if (psx >= -300 && psx <= viewW + 300 && psy >= -240 && psy <= viewH + 240) {
           const corners = [
             gridToIso(pC0.x, pC0.y),
-            gridToIso(pC0.x + 3.6, pC0.y),
-            gridToIso(pC0.x + 3.6, pC0.y + 3.6),
-            gridToIso(pC0.x, pC0.y + 3.6),
+            gridToIso(pC0.x + 5.0, pC0.y),
+            gridToIso(pC0.x + 5.0, pC0.y + 5.0),
+            gridToIso(pC0.x, pC0.y + 5.0),
           ];
           ctx.save();
           ctx.strokeStyle = 'rgba(178, 66, 56, 0.72)';
@@ -5322,16 +6035,41 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
               const sy = (p.y - camCenterY) * z + viewH * 0.5;
               if (sx < -120 || sx > viewW + 120 || sy < -100 || sy > viewH + 100) continue;
               const shim = 0.75 + Math.sin(now * 0.0035 + prop.gx * 1.7) * 0.25;
-              const pGrad = ctx.createRadialGradient(p.x - 4, p.y - 2, 2, p.x, p.y, 26);
-              pGrad.addColorStop(0, `rgba(218, 174, 102, ${(0.22 * atmo.lampIntensity * shim).toFixed(3)})`);
-              pGrad.addColorStop(0.55, 'rgba(18, 34, 52, 0.82)');
-              pGrad.addColorStop(1, 'rgba(10, 20, 32, 0.68)');
+              // Secondary organic lobe gives rainwater puddles a natural stone-basin silhouette
+              const pGrad = ctx.createRadialGradient(p.x - 5, p.y - 2, 2, p.x, p.y, 28);
+              pGrad.addColorStop(0, `rgba(226, 184, 110, ${(0.24 * atmo.lampIntensity * shim).toFixed(3)})`);
+              pGrad.addColorStop(0.5, 'rgba(18, 36, 56, 0.84)');
+              pGrad.addColorStop(1, 'rgba(10, 20, 32, 0.56)');
               ctx.fillStyle = pGrad;
               ctx.beginPath();
-              ctx.ellipse(p.x, p.y, 27, 11.5, 0, 0, Math.PI * 2);
+              ctx.ellipse(p.x, p.y, 27, 11.5, -0.06, 0, Math.PI * 2);
+              ctx.ellipse(p.x + 15, p.y + 4, 13, 6.2, 0.24, 0, Math.PI * 2);
               ctx.fill();
-              ctx.strokeStyle = `rgba(226, 184, 112, ${(0.24 * shim).toFixed(3)})`;
-              ctx.lineWidth = 1;
+
+              // Vertical shimmering gaslamp reflection streak inside the wet puddle
+              if (atmo.lampIntensity > 0.2) {
+                const refGrad = ctx.createLinearGradient(p.x - 6, p.y - 8, p.x - 6, p.y + 9);
+                refGrad.addColorStop(0, `rgba(248, 204, 118, ${(0.22 * atmo.lampIntensity * shim).toFixed(3)})`);
+                refGrad.addColorStop(0.5, `rgba(248, 204, 118, ${(0.08 * atmo.lampIntensity * shim).toFixed(3)})`);
+                refGrad.addColorStop(1, 'rgba(248, 204, 118, 0)');
+                ctx.fillStyle = refGrad;
+                ctx.fillRect(p.x - 9, p.y - 7, 7, 15);
+              }
+
+              // Expanding concentric raindrop ripple ring
+              if (!reducedMotion && atmo.rainIntensity > 0.14) {
+                const rT = ((now * 0.00095 + prop.gx * 0.41 + prop.gy * 0.29) % 1 + 1) % 1;
+                ctx.strokeStyle = `rgba(202, 224, 240, ${((1 - rT) * 0.32 * atmo.rainIntensity).toFixed(3)})`;
+                ctx.lineWidth = 0.9;
+                ctx.beginPath();
+                ctx.ellipse(p.x - 3, p.y + 1, 3 + rT * 13, 1.3 + rT * 5.2, 0, 0, Math.PI * 2);
+                ctx.stroke();
+              }
+
+              ctx.strokeStyle = `rgba(226, 184, 112, ${(0.22 * shim).toFixed(3)})`;
+              ctx.lineWidth = 0.95;
+              ctx.beginPath();
+              ctx.ellipse(p.x, p.y, 27, 11.5, -0.06, 0, Math.PI * 2);
               ctx.stroke();
             }
           }
@@ -6221,7 +6959,40 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         ctx.restore();
       }
 
-      // 5B. Subtle 1940s Printmaking Archival Vignette Framing
+      // 5A. Subtle drifting 1940s autumn leaves (warm ochre / burnt sienna silhouettes)
+      if (!reducedMotion) {
+        ctx.save();
+        for (let i = 0; i < 14; i++) {
+          const speed = 18 + (i % 5) * 6;
+          const rawX = (viewW * 1.4 - ((now * 0.001 * speed + i * 197) % (viewW + 180)));
+          const lx = rawX - 90;
+          const ly = ((i * 113 + now * 0.022 * (0.7 + (i % 3) * 0.25) + Math.sin(now * 0.0018 + i) * 26) % (viewH + 60)) - 30;
+          const rot = now * 0.002 + i * 1.3;
+          ctx.save();
+          ctx.translate(lx, ly);
+          ctx.rotate(rot);
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(178, 112, 52, 0.56)' : 'rgba(146, 86, 44, 0.48)';
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 4.6, 2.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+
+      // 5B. Subtle 1940s Archival Lithograph Paper Grain & Printmaking Vignette Framing
+      const grainCanvas = getArchivalGrainCanvas();
+      if (grainCanvas) {
+        const pat = ctx.createPattern(grainCanvas, 'repeat');
+        if (pat) {
+          ctx.save();
+          ctx.globalAlpha = 0.055;
+          ctx.globalCompositeOperation = 'overlay';
+          ctx.fillStyle = pat;
+          ctx.fillRect(0, 0, viewW, viewH);
+          ctx.restore();
+        }
+      }
       const vig = ctx.createRadialGradient(
         viewW * 0.5,
         viewH * 0.5,
@@ -6231,7 +7002,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         Math.max(viewW, viewH) * 0.72
       );
       vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
-      vig.addColorStop(1, 'rgba(8, 10, 14, 0.44)');
+      vig.addColorStop(1, 'rgba(8, 10, 14, 0.46)');
       ctx.fillStyle = vig;
       ctx.fillRect(0, 0, viewW, viewH);
 

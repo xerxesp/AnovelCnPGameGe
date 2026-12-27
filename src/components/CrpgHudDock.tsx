@@ -25,7 +25,6 @@ import {
   CrpgDossierIcon,
   CrpgQuestIcon,
   CrpgRosterIcon,
-  CrpgSatchelIcon,
   CrpgTruthWebIcon,
 } from './CrpgIcons';
 
@@ -486,7 +485,6 @@ interface CrpgHudDockProps {
   onOpenDossiers: () => void;
   onOpenCharacter: () => void;
   onOpenTasks: () => void;
-  onOpenShop: () => void;
   onOpenDictionary: () => void;
   onOpenSaves: () => void;
   onOpenAudio: () => void;
@@ -516,7 +514,6 @@ export const CrpgHudDock: React.FC<CrpgHudDockProps> = ({
   onOpenDossiers,
   onOpenCharacter,
   onOpenTasks,
-  onOpenShop,
   onOpenDictionary,
   onOpenSaves,
   onOpenAudio,
@@ -555,15 +552,13 @@ export const CrpgHudDock: React.FC<CrpgHudDockProps> = ({
         <div className="hidden md:flex items-center gap-2.5 shrink-0 pr-0.5">
           <MiniChronometer day={day} minutes={minutes} size={40} />
           <div className="flex flex-col gap-0.5 font-mono-num text-[10.5px] text-[#ded3be] leading-tight">
-            <button
-              type="button"
-              onClick={onOpenShop}
-              title="铜币 · 打开商铺"
-              className="inline-flex items-center gap-1 hover:text-[#f2d694] transition-colors whitespace-nowrap cursor-pointer"
+            <div
+              title="持有铜币 · 需与线索商人沟通开启商铺"
+              className="inline-flex items-center gap-1 whitespace-nowrap"
             >
               <CrpgCoinIcon className="w-3 h-3 text-[#d5b166] shrink-0" />
               <span className="font-semibold text-[#f3e9d4]">{coins}</span>
-            </button>
+            </div>
             <div className="flex items-center gap-2 text-[10px] text-[#b9ae98]">
               <button
                 type="button"
@@ -632,13 +627,6 @@ export const CrpgHudDock: React.FC<CrpgHudDockProps> = ({
             title="分歧任务 [J]"
             onClick={onOpenTasks}
             icon={<CrpgQuestIcon className="w-[17px] h-[17px] text-[#dcd0b6]" />}
-          />
-          <DockKey
-            label="商铺"
-            hotkey="B"
-            title="装备与黑市情报 [B]"
-            onClick={onOpenShop}
-            icon={<CrpgSatchelIcon className="w-[17px] h-[17px] text-[#dcd0b6]" />}
           />
           <DockKey
             label="人物"

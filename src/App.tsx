@@ -43,6 +43,7 @@ import {
 import { ConfigStudioModal } from './components/ConfigStudioModal';
 import { CrpgCaseTracker, CrpgHudDock } from './components/CrpgHudDock';
 import { MainMenuScreen } from './components/MainMenuScreen';
+import { PrologueSlideshow } from './components/PrologueSlideshow';
 import { DossierInspectorModal } from './components/DossierInspectorModal';
 import { TacticalCombatHud } from './components/TacticalCombatHud';
 import {
@@ -81,12 +82,18 @@ import {
 } from './engine/clockSchedule';
 import {
   DISTRICT_BLUEPRINTS,
+  DISTRICT_ORIGINS,
+  DISTRICT_SIZES,
+  LEGACY_CITY_CORE_ORIGINS_V1,
+  LEGACY_CITY_CORE_SIZE_V1,
   UNIFIED_GRID_SIZE,
+  WORLD_LAYOUT_VERSION,
   computeUnifiedWalkable,
   localToWorldGrid,
   type CityTramStation,
   type CorridorGate,
 } from './engine/districtMaps';
+import { findNearestWalkable } from './engine/pathfinding';
 import {
   applyBrewDrink,
   applyDistraction,
@@ -432,6 +439,8 @@ export default function App() {
   const [noticeText, setNoticeText] = useState('');
   const [acquisitionAlerts, setAcquisitionAlerts] = useState<AcquisitionAlertItem[]>([]);
   const [sealedEnding, setSealedEnding] = useState<SynthesizedEnding | null>(null);
+  const [prologueOpen, setPrologueOpen] = useState(false);
+  const [prologueSource, setPrologueSource] = useState<'new_game' | 'replay'>('new_game');
 
   // Act 1 interactive onboarding & contextual field manual state
   const [tutorialState, setTutorialState] = useState<TutorialPersistedState>(() =>
@@ -510,8 +519,9 @@ export default function App() {
     [dismissAcquisitionAlert]
   );
 
-  // Automatic 1940s noir BGM context switching based on Title / Combat / Truth Board / District / Ending
+  // Automatic 1940s noir BGM context switching based on Title / Prologue / Combat / Truth Board / District / Ending
   useEffect(() => {
+    if (prologueOpen) return;
     if (sealedEnding) {
       setSceneMusicContext('ending_seal');
       return;
@@ -537,7 +547,7 @@ export default function App() {
       harbor: 'harbor_smuggler',
     };
     setSceneMusicContext(mapTrack[currentMap] ?? 'yard_dusk');
-  }, [started, sealedEnding, combatState, activeWindow, currentMap]);
+  }, [prologueOpen, started, sealedEnding, combatState, activeWindow, currentMap]);
 
   const bondSummary = useMemo(
     () => evaluateTruthBonds(truthDrafts, unlockedTruths, debugTierOverrides),
@@ -1073,6 +1083,7 @@ export default function App() {
   const buildCurrentSnapshot = useCallback(
     (): SavedCrpgSnapshot => ({
       version: 4,
+      worldLayoutVersion: WORLD_LAYOUT_VERSION,
       savedAt: Date.now(),
       currentMap,
       unlockedMaps: [...unlockedMaps],
@@ -1190,6 +1201,8 @@ export default function App() {
       setActiveWindow(null);
       setCurrentMap(snap.currentMap);
       setUnlockedMaps(new Set(snap.unlockedMaps || ['yard']));
+      const nextUnlockedMaps = new Set(snap.unlockedMaps || ['yard']);
+      const nextUnlockedTruths = new Set(snap.unlockedTruths || []);
       const savedPos = snap.playerPos;
       const fallbackWorldPos = localToWorldGrid(
         snap.currentMap,
@@ -1197,6 +1210,29 @@ export default function App() {
       );
       let validGridPos = fallbackWorldPos;
       const isV4CitySave = (snap.version ?? 0) >= 4;
+      const needsLayoutMigration = (snap.worldLayoutVersion ?? 1) < WORLD_LAYOUT_VERSION;
+      const mapLegacyV1Point = (pt: { x: number; y: number }): { x: number; y: number } => {
+        for (const id of ['yard', 'cellar', 'park', 'harbor'] as MapId[]) {
+          const oldO = LEGACY_CITY_CORE_ORIGINS_V1[id];
+          if (
+            pt.x >= oldO.x &&
+            pt.x <= oldO.x + LEGACY_CITY_CORE_SIZE_V1 - 1 &&
+            pt.y >= oldO.y &&
+            pt.y <= oldO.y + LEGACY_CITY_CORE_SIZE_V1 - 1
+          ) {
+            const lx = pt.x - oldO.x;
+            const ly = pt.y - oldO.y;
+            const newO = DISTRICT_ORIGINS[id];
+            const newSz = DISTRICT_SIZES[id];
+            return {
+              x: Math.round(newO.x + (lx / (LEGACY_CITY_CORE_SIZE_V1 - 1)) * (newSz.w - 1)),
+              y: Math.round(newO.y + (ly / (LEGACY_CITY_CORE_SIZE_V1 - 1)) * (newSz.h - 1)),
+            };
+          }
+        }
+        return pt;
+      };
+      let migratedFromLegacy = false;
       if (
         isV4CitySave &&
         savedPos &&
@@ -1205,8 +1241,26 @@ export default function App() {
         savedPos.y >= 0 &&
         savedPos.y < UNIFIED_GRID_SIZE
       ) {
-        validGridPos = savedPos;
+        validGridPos = needsLayoutMigration ? mapLegacyV1Point(savedPos) : savedPos;
+        if (needsLayoutMigration) {
+          migratedFromLegacy = true;
+          const walkable = computeUnifiedWalkable(nextUnlockedMaps, nextUnlockedTruths);
+          validGridPos =
+            findNearestWalkable(walkable, validGridPos, validGridPos, 10) ?? fallbackWorldPos;
+        }
       }
+      const hydratedChaos = hydrateChaosState(snap.chaosState);
+      const nextChaos = needsLayoutMigration
+        ? {
+            ...hydratedChaos,
+            floorTiles: hydratedChaos.floorTiles.map((tile) => {
+              const mapped = mapLegacyV1Point({ x: tile.gx, y: tile.gy });
+              return mapped.x === tile.gx && mapped.y === tile.gy
+                ? tile
+                : { ...tile, gx: mapped.x, gy: mapped.y };
+            }),
+          }
+        : hydratedChaos;
       setPlayerPos(validGridPos);
       setTeleportNonce((n) => n + 1);
       setDay(snap.day ?? 1);
@@ -1218,7 +1272,7 @@ export default function App() {
       setCollectedClues(new Set(snap.collectedClues || []));
       setCollectedDossiers(new Set(snap.collectedDossiers || []));
       setExtractedPassages(new Set(snap.extractedPassages || []));
-      setUnlockedTruths(new Set(snap.unlockedTruths || []));
+      setUnlockedTruths(nextUnlockedTruths);
       setTruthDrafts({ ...createInitialTruthDrafts(), ...snap.truthDrafts });
       setRelationDrafts({ ...createInitialRelationDrafts(), ...snap.relationDrafts });
       setRewardedTruths(new Set(snap.rewardedTruths || []));
@@ -1234,7 +1288,7 @@ export default function App() {
       setWorldScars(snap.worldScars || []);
       setResolvedPoliceIds(new Set(snap.resolvedPoliceIds || []));
       setSolvedPuzzleIds(new Set(snap.solvedPuzzleIds || []));
-      setChaosState(hydrateChaosState(snap.chaosState));
+      setChaosState(nextChaos);
       setPendingQte(null);
       setActivePuzzleId(null);
       pendingHarborUnlockRef.current = false;
@@ -1243,7 +1297,7 @@ export default function App() {
       closeDialogue();
       setStarted(true);
       setAmbienceEnabled(true, getTimePhase(snap.minutes ?? 1140).rainIntensity);
-      showNotice(label);
+      showNotice(migratedFromLegacy ? `${label}（已平滑迁入扩容后新街区坐标）` : label);
     },
     [closeDialogue, showNotice]
   );
@@ -1251,13 +1305,20 @@ export default function App() {
   const startNewGame = () => {
     playClick(600);
     setAmbienceEnabled(true, getTimePhase(1140).rainIntensity);
-    setStarted(true);
+    setStarted(false);
     setSealedEnding(null);
     setActiveWindow(null);
     setCurrentMap('yard');
     setUnlockedMaps(new Set(['yard']));
-    setPlayerPos(localToWorldGrid('yard', DISTRICT_BLUEPRINTS.yard.spawn));
+    const spawnPos = localToWorldGrid('yard', DISTRICT_BLUEPRINTS.yard.spawn);
+    initialSpawnRef.current = spawnPos;
+    setPlayerPos(spawnPos);
     setTeleportNonce((n) => n + 1);
+    setTutorialState((prev) => ({
+      ...DEFAULT_TUTORIAL_STATE,
+      autoContextTips: prev.autoContextTips,
+      seenContexts: {},
+    }));
     setDay(1);
     setMinutes(1140);
     setCoins(8);
@@ -1296,8 +1357,18 @@ export default function App() {
         text: '细雨打湿了北巷的石板路。你刚准备骑车前往无名者地库，却发现脚踏车蹊跷地歪倒在路沿，公用电话亭正响个不停。',
       }),
     ]);
-    showNotice('细雨笼罩北巷，请先走近检查路沿「损毁的脚踏车」展开调查');
+    setPrologueSource('new_game');
+    setPrologueOpen(true);
   };
+
+  const handlePrologueComplete = useCallback(() => {
+    setPrologueOpen(false);
+    if (prologueSource === 'new_game') {
+      setStarted(true);
+      setAmbienceEnabled(true, getTimePhase(1140).rainIntensity);
+      showNotice('细雨笼罩北巷，请先走近检查路沿「损毁的脚踏车」展开调查');
+    }
+  }, [prologueSource, showNotice]);
 
   const resumeSavedGame = () => {
     const latest = getLatestSaveSnapshot();
@@ -2091,6 +2162,7 @@ export default function App() {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
       if (e.key === 'Escape') {
+        if (prologueOpen) return;
         if (tutorialGuideOpen) {
           setTutorialGuideOpen(false);
         } else if (activeWindow) {
@@ -2101,7 +2173,7 @@ export default function App() {
         return;
       }
 
-      if (!started || sealedEnding || activeWindow === 'config-studio') return;
+      if (!started || sealedEnding || prologueOpen || activeWindow === 'config-studio') return;
 
       const key = e.key.toLowerCase();
       const windowShortcuts: Record<string, ActiveWindow> = {
@@ -2109,7 +2181,6 @@ export default function App() {
         d: 'dossiers',
         c: 'character',
         j: 'tasks',
-        b: 'clue-shop',
         n: 'dictionary',
       };
 
@@ -2122,7 +2193,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [tutorialGuideOpen, activeWindow, activeDialogueId, closeDialogue, started, sealedEnding]);
+  }, [prologueOpen, tutorialGuideOpen, activeWindow, activeDialogueId, closeDialogue, started, sealedEnding]);
 
   // Persist Act 1 tutorial preferences & progress milestones
   useEffect(() => {
@@ -2631,10 +2702,6 @@ export default function App() {
               playClick(520);
               setActiveWindow('tasks');
             }}
-            onOpenShop={() => {
-              playClick(520);
-              setActiveWindow('clue-shop');
-            }}
             onOpenDictionary={() => {
               playClick(520);
               setActiveWindow('dictionary');
@@ -2754,15 +2821,19 @@ export default function App() {
         />
 
       {/* Full-Bleed 1948 Nocturnal CRPG Title Screen */}
-      {!started && !sealedEnding && (
+      {!started && !sealedEnding && !prologueOpen && (
         <MainMenuScreen
           latestSave={latestSave}
           totalClues={CLUES.length}
           audioMuted={audioMuted}
           hasCustomConfig={isUsingCustomContentConfig()}
-          isTopInteractive={activeWindow === null}
+          isTopInteractive={activeWindow === null && !prologueOpen}
           onResumeSave={resumeSavedGame}
           onStartNewGame={startNewGame}
+          onReplayPrologue={() => {
+            setPrologueSource('replay');
+            setPrologueOpen(true);
+          }}
           onOpenSaves={() => {
             setSaveSlots(readAllSaveSlots());
             setActiveWindow('saves');
@@ -2772,6 +2843,13 @@ export default function App() {
           onEnsureUnmutedForAutoplay={() => handleUpdateAudioSettings({ muted: false })}
         />
       )}
+
+      {/* Animated 1940s Woodcut Storyboard Prologue PPT before Act 1 */}
+      <PrologueSlideshow
+        open={prologueOpen}
+        mode={prologueSource}
+        onComplete={handlePrologueComplete}
+      />
 
       {/* Preserved Core Truth Tree Canvas Modal (Auto-Verify + Sub-Truth / Extended-Truth Expansion) */}
       <TruthCanvasModal

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Disc3,
   FileJson,
+  Film,
   Play,
   Save,
   Volume2,
@@ -549,6 +550,7 @@ interface MainMenuScreenProps {
   isTopInteractive: boolean;
   onResumeSave: () => void;
   onStartNewGame: () => void;
+  onReplayPrologue?: () => void;
   onOpenSaves: () => void;
   onOpenAudio: () => void;
   onOpenConfigStudio: () => void;
@@ -563,6 +565,7 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
   isTopInteractive,
   onResumeSave,
   onStartNewGame,
+  onReplayPrologue,
   onOpenSaves,
   onOpenAudio,
   onOpenConfigStudio,
@@ -658,8 +661,8 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
   const savedCluesCount = latestSave?.collectedClues?.length ?? 0;
   const isGramophoneOn = autoplayEnabled && !audioMuted;
 
-  const secondaryItems: Array<{
-    numeral: string;
+  const romanNumerals = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
+  const rawSecondaryItems: Array<{
     label: string;
     meta?: string;
     icon: React.ReactNode;
@@ -669,7 +672,6 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
     ...(latestSave
       ? [
           {
-            numeral: 'II',
             label: '新开调查夜',
             icon: <CrpgFogbellIcon className="w-[15px] h-[15px] text-[#cfa758] shrink-0" />,
             onClick: () => {
@@ -679,8 +681,21 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
           },
         ]
       : []),
+    ...(onReplayPrologue
+      ? [
+          {
+            label: '重看序幕',
+            icon: (
+              <Film className="w-[15px] h-[15px] text-[#b9a478] group-hover:text-[#ead08f] shrink-0 transition-colors" />
+            ),
+            onClick: () => {
+              playClick(540);
+              onReplayPrologue();
+            },
+          },
+        ]
+      : []),
     {
-      numeral: latestSave ? 'III' : 'II',
       label: '档案存读档',
       icon: (
         <Save className="w-[15px] h-[15px] text-[#b9a478] group-hover:text-[#ead08f] shrink-0 transition-colors" />
@@ -691,7 +706,6 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
       },
     },
     {
-      numeral: latestSave ? 'IV' : 'III',
       label: '音频与留声机',
       meta: audioMuted ? '静音' : undefined,
       tone: audioMuted ? 'alert' : 'default',
@@ -706,7 +720,6 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
       },
     },
     {
-      numeral: latestSave ? 'V' : 'IV',
       label: '配置工坊',
       meta: hasCustomConfig ? '覆写' : undefined,
       icon: (
@@ -718,6 +731,10 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
       },
     },
   ];
+  const secondaryItems = rawSecondaryItems.map((item, idx) => ({
+    ...item,
+    numeral: romanNumerals[idx + 1] ?? String(idx + 2),
+  }));
 
   return (
     <div

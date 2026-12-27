@@ -195,19 +195,38 @@ export interface CitySpatialIndex {
   tramChunks: CityTramStation[][];
 }
 
+/** Layout schema version for smooth save coordinate migration */
+export const WORLD_LAYOUT_VERSION = 2;
+
+export const LEGACY_CITY_CORE_SIZE_V1 = 24;
+export const LEGACY_CITY_CORE_ORIGINS_V1: Record<MapId, GridPoint> = {
+  yard: { x: 202, y: 126 },
+  cellar: { x: 64, y: 274 },
+  park: { x: 268, y: 268 },
+  harbor: { x: 374, y: 256 },
+};
+
+/** Asymmetric functional footprints for the 4 historic story districts (6,784 total tiles vs 2,304 before) */
+export const CITY_CORE_SIZES: Record<MapId, { w: number; h: number }> = {
+  yard: { w: 36, h: 36 },   // 1,296 tiles (2.25x)
+  cellar: { w: 34, h: 32 }, // 1,088 tiles (1.89x)
+  park: { w: 48, h: 44 },   // 2,112 tiles (3.67x)
+  harbor: { w: 52, h: 44 }, // 2,288 tiles (3.97x)
+};
+
 /**
  * Core 4 historic story districts are distributed across distinct, geographically
- * sensible quarters of the 500x500 Fogbell Metropolis:
- *   yard   (202, 126)  — NW Old Town residential alley next to Cathedral Plaza
- *   cellar ( 64, 274)  — SW Industrial printshop near West Gate & Rail Yard
- *   park   (268, 268)  — Central-SE civic park north of Silent Cemetery
- *   harbor (374, 256)  — Far-East deepwater seafront pier between Pier 242 & Pier 290
+ * sensible quarters of the 500x500 Fogbell Metropolis with ≥8-tile road buffers:
+ *   yard   (196, 124) 36x36 — NW Old Town alley next to Cathedral Plaza
+ *   cellar ( 58, 274) 34x32 — SW Industrial printshop near West Gate & Rail Yard
+ *   park   (266, 262) 48x44 — Central-SE grand civic park north of Silent Cemetery
+ *   harbor (374, 256) 52x44 — Far-East deepwater seafront pier & freighter basin
  */
 export const CITY_CORE_ORIGINS: Record<MapId, GridPoint> = {
-  yard: { x: 202, y: 126 },   // 202..225, 126..149
-  cellar: { x: 64, y: 274 },  //  64.. 87, 274..297
-  park: { x: 268, y: 268 },   // 268..291, 268..291
-  harbor: { x: 374, y: 256 }, // 374..397, 256..279
+  yard: { x: 196, y: 124 },   // 196..231, 124..159
+  cellar: { x: 58, y: 274 },  //  58.. 91, 274..305
+  park: { x: 266, y: 262 },   // 266..313, 262..305
+  harbor: { x: 374, y: 256 }, // 374..425, 256..299
 };
 
 export const CITY_QUARTERS: CityQuarterDef[] = [
@@ -215,52 +234,64 @@ export const CITY_QUARTERS: CityQuarterDef[] = [
     id: 'core_yard',
     name: '旧院与雾钟街角',
     shortName: '旧院北巷',
-    subtitle: '毗邻大教堂广场与钟楼北大道的起步院落与暗巷情报摊。',
+    subtitle: '毗邻大教堂广场与钟楼北大道的起步院落、商铺巷道与暗巷情报摊。',
     coreMapId: 'yard',
-    x0: 202,
-    y0: 126,
-    x1: 225,
-    y1: 149,
-    center: { x: 213, y: 137 },
+    x0: CITY_CORE_ORIGINS.yard.x,
+    y0: CITY_CORE_ORIGINS.yard.y,
+    x1: CITY_CORE_ORIGINS.yard.x + CITY_CORE_SIZES.yard.w - 1,
+    y1: CITY_CORE_ORIGINS.yard.y + CITY_CORE_SIZES.yard.h - 1,
+    center: {
+      x: Math.round(CITY_CORE_ORIGINS.yard.x + CITY_CORE_SIZES.yard.w * 0.5),
+      y: Math.round(CITY_CORE_ORIGINS.yard.y + CITY_CORE_SIZES.yard.h * 0.5),
+    },
     accent: '#c59b45',
   },
   {
     id: 'core_cellar',
     name: '无名者地库',
     shortName: '无名者地库',
-    subtitle: '藏于西城工坊区旧印书坊铁门之下的秘密集会密室。',
+    subtitle: '藏于西城工坊区旧印书坊铁门之下的宽阔印刷大厅、档案间与议事密室。',
     coreMapId: 'cellar',
-    x0: 64,
-    y0: 274,
-    x1: 87,
-    y1: 297,
-    center: { x: 75, y: 285 },
+    x0: CITY_CORE_ORIGINS.cellar.x,
+    y0: CITY_CORE_ORIGINS.cellar.y,
+    x1: CITY_CORE_ORIGINS.cellar.x + CITY_CORE_SIZES.cellar.w - 1,
+    y1: CITY_CORE_ORIGINS.cellar.y + CITY_CORE_SIZES.cellar.h - 1,
+    center: {
+      x: Math.round(CITY_CORE_ORIGINS.cellar.x + CITY_CORE_SIZES.cellar.w * 0.5),
+      y: Math.round(CITY_CORE_ORIGINS.cellar.y + CITY_CORE_SIZES.cellar.h * 0.5),
+    },
     accent: '#b85a4f',
   },
   {
     id: 'core_park',
     name: '钟楼公园与下水道口',
     shortName: '钟楼公园',
-    subtitle: '中央十字大道东南侧、静默墓园北端的古树公园与暗渠闸口。',
+    subtitle: '中央十字大道东南侧的宏大林荫公园、喷泉广场与东侧暗渠检修闸口。',
     coreMapId: 'park',
-    x0: 268,
-    y0: 268,
-    x1: 291,
-    y1: 291,
-    center: { x: 279, y: 279 },
+    x0: CITY_CORE_ORIGINS.park.x,
+    y0: CITY_CORE_ORIGINS.park.y,
+    x1: CITY_CORE_ORIGINS.park.x + CITY_CORE_SIZES.park.w - 1,
+    y1: CITY_CORE_ORIGINS.park.y + CITY_CORE_SIZES.park.h - 1,
+    center: {
+      x: Math.round(CITY_CORE_ORIGINS.park.x + CITY_CORE_SIZES.park.w * 0.5),
+      y: Math.round(CITY_CORE_ORIGINS.park.y + CITY_CORE_SIZES.park.h * 0.5),
+    },
     accent: '#5ca385',
   },
   {
     id: 'core_harbor',
     name: '雾海码头与走私货船',
     shortName: '雾海码头',
-    subtitle: '东岸深水港主栈桥旁直面外海的泊位与黑色走私货轮。',
+    subtitle: '东岸深水港宽阔石堤货栈、双木栈桥泊位与远海黑色走私货轮。',
     coreMapId: 'harbor',
-    x0: 374,
-    y0: 256,
-    x1: 397,
-    y1: 279,
-    center: { x: 385, y: 267 },
+    x0: CITY_CORE_ORIGINS.harbor.x,
+    y0: CITY_CORE_ORIGINS.harbor.y,
+    x1: CITY_CORE_ORIGINS.harbor.x + CITY_CORE_SIZES.harbor.w - 1,
+    y1: CITY_CORE_ORIGINS.harbor.y + CITY_CORE_SIZES.harbor.h - 1,
+    center: {
+      x: Math.round(CITY_CORE_ORIGINS.harbor.x + CITY_CORE_SIZES.harbor.w * 0.5),
+      y: Math.round(CITY_CORE_ORIGINS.harbor.y + CITY_CORE_SIZES.harbor.h * 0.5),
+    },
     accent: '#5f9cb8',
   },
   {
@@ -507,6 +538,10 @@ export function generateOuterMetropolis(
     'bakery_cafe',
     'bookshop_facade',
     'tobacco_corner',
+    'tailor_shop',
+    'clockmaker_shop',
+    'tavern_pub',
+    'antique_shop',
     'gabled_shop',
     'townhouse',
   ];
@@ -628,18 +663,18 @@ export function generateOuterMetropolis(
   setTileRect(tileCodes, 254, 174, 352, 179, 'cobble');
   setTileRect(tileCodes, 254, 320, 386, 325, 'cobble');
 
-  // Dedicated feeder streets linking each of the 4 relocated core districts to the main grid
-  // (A) yard (202..225, 126..149) -> Cathedral Plaza, Clocktower Ave, North Ring & Cross Ave
-  setTileRect(tileCodes, 185, 135, 245, 140, 'cobble');
-  setTileRect(tileCodes, 211, 115, 216, 174, 'cobble');
-  // (B) cellar (64..87, 274..297) -> Harbor West Ave, West Inner-Ring & Rail Yard
-  setTileRect(tileCodes, 71, 254, 76, 336, 'cobble');
-  setTileRect(tileCodes, 42, 284, 108, 288, 'cobble');
-  // (C) park (268..291, 268..291) -> Harbor East Ave, Clocktower Ave, Cemetery & East Quay
-  setTileRect(tileCodes, 254, 278, 340, 282, 'cobble');
-  setTileRect(tileCodes, 276, 254, 282, 320, 'cobble');
-  // (D) harbor (374..397, 256..279) -> Harbor East Ave & Quay Promenade
-  setTileRect(tileCodes, 366, 254, 376, 282, 'cobble');
+  // Dedicated feeder streets linking each of the 4 asymmetrically expanded core districts to the main grid
+  // (A) yard (196..231, 124..159) -> Cathedral Plaza, Clocktower Ave, North Ring & Cross Ave
+  setTileRect(tileCodes, 185, 138, 245, 145, 'cobble');
+  setTileRect(tileCodes, 211, 115, 217, 174, 'cobble');
+  // (B) cellar (58..91, 274..305) -> Harbor West Ave, West Inner-Ring & Rail Yard
+  setTileRect(tileCodes, 71, 254, 77, 336, 'cobble');
+  setTileRect(tileCodes, 42, 286, 108, 292, 'cobble');
+  // (C) park (266..313, 262..305) -> Harbor East Ave, Clocktower Ave, Cemetery & East Quay
+  setTileRect(tileCodes, 254, 281, 340, 286, 'cobble');
+  setTileRect(tileCodes, 287, 254, 293, 320, 'cobble');
+  // (D) harbor (374..425, 256..299) -> Harbor East Ave & Quay Promenade
+  setTileRect(tileCodes, 366, 254, 376, 304, 'cobble');
 
   // Grand Boulevard Twin Tram Rail Tracks (continuous right across the city!)
   setTileRect(tileCodes, 247, 36, 247, 463, 'grate');
@@ -710,8 +745,8 @@ export function generateOuterMetropolis(
   props.push({ id: nextPropId('br_h_brz'), kind: 'brazier', gx: 366, gy: 212, h: 32 });
   props.push({ id: nextPropId('br_h_bol'), kind: 'bollard', gx: 352, gy: 216, h: 30 });
 
-  // 6. Deepwater Harbor Stone Piers, Breakwaters & Moored Freighters
-  const pierYs = [242, 290, 342, 392];
+  // 6. Deepwater Harbor Stone Piers, Breakwaters & Moored Freighters (clear of expanded harbor basin y=256..299)
+  const pierYs = [240, 308, 348, 396];
   for (const py of pierYs) {
     setTileRect(tileCodes, 386, py, 444, py + 7, 'wood');
     setTileRect(tileCodes, 386, py, 391, py + 7, 'stone');
@@ -722,6 +757,10 @@ export function generateOuterMetropolis(
     props.push({ id: nextPropId('pier_bar'), kind: 'barrel_cluster', gx: 416, gy: py + 5, h: 24 });
     props.push({ id: nextPropId('pier_cask'), kind: 'cask_rack', gx: 394, gy: py + 5, h: 42 });
     props.push({ id: nextPropId('pier_brz'), kind: 'brazier', gx: 434, gy: py + 6, h: 32 });
+    props.push({ id: nextPropId('pier_tarp'), kind: 'tarp_cargo', gx: 400, gy: py + 2, h: 34 });
+    props.push({ id: nextPropId('pier_net'), kind: 'fishing_net_rack', gx: 424, gy: py + 5, h: 42 });
+    props.push({ id: nextPropId('pier_winch'), kind: 'steam_winch', gx: 390, gy: py + 1, h: 58 });
+    props.push({ id: nextPropId('pier_boat'), kind: 'moored_rowboat', gx: 432, gy: py - 2, h: 28 });
     addLamp(396, py + 1, '#589c8a', 175, false);
     addLamp(438, py + 6, '#e6a84c', 185, false);
     lights.push({ id: nextLightId(), gx: 434.5, gy: py + 6.5, radius: 130, color: '#ef9a48', intensity: 0.72, flicker: true });
@@ -918,13 +957,30 @@ export function generateOuterMetropolis(
   props.push({ id: nextPropId('mkt_clk'), kind: 'street_clock', gx: 182, gy: 238, h: 72 });
   // Merchant stall rows across Market Square + bustling cargo clutter
   for (let mx = 132; mx <= 176; mx += 14) {
-    props.push({ id: nextPropId('mkt_st1'), kind: 'merchant_stall', gx: mx, gy: 230, h: 62, label: '市集货摊' });
-    props.push({ id: nextPropId('mkt_st2'), kind: 'merchant_stall', gx: mx, gy: 266, h: 62, label: '织坊布摊' });
+    const isRainStall = ((mx - 132) / 14) % 2 === 1;
+    props.push({
+      id: nextPropId('mkt_st1'),
+      kind: isRainStall ? 'market_stall' : 'merchant_stall',
+      gx: mx,
+      gy: 230,
+      h: 60,
+      label: isRainStall ? '雨棚杂货摊' : '市集货摊',
+    });
+    props.push({
+      id: nextPropId('mkt_st2'),
+      kind: isRainStall ? 'merchant_stall' : 'market_stall',
+      gx: mx,
+      gy: 266,
+      h: 60,
+      label: isRainStall ? '织坊布摊' : '旧街商摊',
+    });
     props.push({ id: nextPropId('mkt_hc'), kind: 'handcart', gx: mx + 4, gy: 224, h: 32 });
     props.push({ id: nextPropId('mkt_cr'), kind: 'crate', gx: mx + 5, gy: 272, h: 22 });
     props.push({ id: nextPropId('mkt_br'), kind: 'barrel_cluster', gx: mx - 4, gy: 272, h: 24 });
     addLamp(mx - 2, 232, '#e6a84c', 170, false);
   }
+  props.push({ id: nextPropId('mkt_well'), kind: 'stone_well', gx: 138, gy: 256, h: 54 });
+  props.push({ id: nextPropId('mkt_arch'), kind: 'alley_arch_gate', gx: 123, gy: 220, h: 64 });
   props.push({ id: nextPropId('mkt_fnt'), kind: 'fountain', gx: 154, gy: 248, w: 2, d: 2, h: 46 });
   props.push({ id: nextPropId('mkt_news'), kind: 'newsstand', gx: 126, gy: 246, h: 68 });
   props.push({ id: nextPropId('mkt_cask'), kind: 'cask_rack', gx: 126, gy: 260, h: 42 });
@@ -986,6 +1042,10 @@ export function generateOuterMetropolis(
     }
   }
   props.push({ id: nextPropId('cem_mon'), kind: 'statue', gx: 274, gy: 362, h: 72 });
+  props.push({ id: nextPropId('cem_urn1'), kind: 'garden_urn', gx: 268, gy: 362, h: 42 });
+  props.push({ id: nextPropId('cem_urn2'), kind: 'garden_urn', gx: 280, gy: 362, h: 42 });
+  props.push({ id: nextPropId('cem_bal1'), kind: 'park_balustrade', gx: 264, gy: 360, w: 2, d: 1, h: 30 });
+  props.push({ id: nextPropId('cem_bal2'), kind: 'park_balustrade', gx: 282, gy: 360, w: 2, d: 1, h: 30 });
   props.push({ id: nextPropId('cem_pl1'), kind: 'planter_box', gx: 268, gy: 368, h: 22 });
   props.push({ id: nextPropId('cem_pl2'), kind: 'planter_box', gx: 280, gy: 368, h: 22 });
   props.push({ id: nextPropId('cem_bn1'), kind: 'bench', gx: 260, gy: 372, h: 14 });
@@ -995,7 +1055,9 @@ export function generateOuterMetropolis(
   for (let gy = 328; gy <= 432; gy += 14) {
     for (let gx = 218; gx <= 322; gx += 14) {
       if (Math.abs(gx - 249) < 10 || Math.abs(gy - 373) < 8) continue;
-      if (hash2(gx, gy, 41) > 0.68) {
+      if (hash2(gx, gy, 41) > 0.78) {
+        props.push({ id: nextPropId('cem_wil'), kind: 'willow_tree', gx, gy, h: 86 });
+      } else if (hash2(gx, gy, 41) > 0.64) {
         addTree(gx, gy, gx + gy);
       } else if (hash2(gx, gy, 43) > 0.25) {
         props.push({ id: nextPropId('cem_gv'), kind: 'gravestone', gx, gy, h: 36 });
@@ -1024,10 +1086,10 @@ export function generateOuterMetropolis(
   props.push({ id: nextPropId('cc_ph_sw'), kind: 'phone_booth', gx: 242, gy: 259, h: 68 });
   props.push({ id: nextPropId('cc_mail_se'), kind: 'mail_pillar', gx: 257, gy: 258, h: 48 });
   props.push({ id: nextPropId('cc_nt_se'), kind: 'notice_board', gx: 260, gy: 258, h: 52 });
-  props.push({ id: nextPropId('cc_pl1'), kind: 'planter_box', gx: 243, gy: 238, h: 22 });
-  props.push({ id: nextPropId('cc_pl2'), kind: 'planter_box', gx: 255, gy: 238, h: 22 });
-  props.push({ id: nextPropId('cc_pl3'), kind: 'planter_box', gx: 238, gy: 243, h: 22 });
-  props.push({ id: nextPropId('cc_pl4'), kind: 'planter_box', gx: 260, gy: 243, h: 22 });
+  props.push({ id: nextPropId('cc_pl1'), kind: 'garden_urn', gx: 243, gy: 238, h: 42 });
+  props.push({ id: nextPropId('cc_pl2'), kind: 'garden_urn', gx: 255, gy: 238, h: 42 });
+  props.push({ id: nextPropId('cc_pl3'), kind: 'garden_urn', gx: 238, gy: 243, h: 42 });
+  props.push({ id: nextPropId('cc_pl4'), kind: 'garden_urn', gx: 260, gy: 243, h: 42 });
   props.push({ id: nextPropId('cc_bn1'), kind: 'bench', gx: 241, gy: 243, h: 14 });
   props.push({ id: nextPropId('cc_bn2'), kind: 'bench', gx: 256, gy: 242, h: 14 });
   props.push({ id: nextPropId('cc_brz1'), kind: 'brazier', gx: 238, gy: 255, h: 32 });
@@ -1175,11 +1237,13 @@ export function generateOuterMetropolis(
   // Courtyards stay in paler dressed 'stone' so dark wet 'cobble' streets pop dramatically!
   const blockSize = 32;
   const blockOverlapsCore = (bx0: number, by0: number, bx1: number, by1: number): boolean => {
-    for (const origin of Object.values(CITY_CORE_ORIGINS)) {
+    for (const id of Object.keys(CITY_CORE_ORIGINS) as MapId[]) {
+      const origin = CITY_CORE_ORIGINS[id];
+      const sz = CITY_CORE_SIZES[id];
       const ox0 = origin.x - 4;
       const oy0 = origin.y - 4;
-      const ox1 = origin.x + 27;
-      const oy1 = origin.y + 27;
+      const ox1 = origin.x + sz.w + 3;
+      const oy1 = origin.y + sz.h + 3;
       if (bx0 <= ox1 && bx1 >= ox0 && by0 <= oy1 && by1 >= oy0) return true;
     }
     return false;
@@ -1270,6 +1334,11 @@ export function generateOuterMetropolis(
       if (variant === 'warehouse') {
         props.push({ id: nextPropId('m_cr'), kind: 'crate', gx: bx + 12, gy: by + 12, h: 24 });
         props.push({ id: nextPropId('m_bar'), kind: 'barrel_cluster', gx: bx + 14, gy: by + 14, h: 24 });
+        if (fRoll > 0.62) {
+          props.push({ id: nextPropId('m_tarp'), kind: 'tarp_cargo', gx: bx + 18, gy: by + 15, h: 34 });
+        } else if (fRoll > 0.35) {
+          props.push({ id: nextPropId('m_winch'), kind: 'steam_winch', gx: bx + 18, gy: by + 15, h: 56 });
+        }
         if (fRoll > 0.48) {
           props.push({ id: nextPropId('m_hc'), kind: 'handcart', gx: bx + 24, gy: by + 19, h: 32 });
         }
@@ -1277,8 +1346,17 @@ export function generateOuterMetropolis(
           props.push({ id: nextPropId('m_brz'), kind: 'brazier', gx: bx + 13, gy: by + 25, h: 32 });
         }
       } else {
-        props.push({ id: nextPropId('m_pl'), kind: 'planter_box', gx: bx + 13, gy: by + 6, h: 22 });
+        props.push({ id: nextPropId('m_pl'), kind: fRoll > 0.5 ? 'garden_urn' : 'planter_box', gx: bx + 13, gy: by + 6, h: fRoll > 0.5 ? 40 : 22 });
         props.push({ id: nextPropId('m_bn'), kind: 'bench', gx: bx + 12, gy: by + 13, h: 14 });
+        if (fRoll > 0.82) {
+          props.push({ id: nextPropId('m_gazebo'), kind: 'park_gazebo', gx: bx + 18, gy: by + 16, w: 2, d: 2, h: 86 });
+        } else if (fRoll > 0.64) {
+          props.push({ id: nextPropId('m_shed'), kind: 'coal_shed', gx: bx + 18, gy: by + 16, w: 2, d: 2, h: 64 });
+        } else if (fRoll > 0.46) {
+          props.push({ id: nextPropId('m_well'), kind: 'stone_well', gx: bx + 19, gy: by + 17, h: 54 });
+        } else if (fRoll > 0.28) {
+          props.push({ id: nextPropId('m_mstall'), kind: 'market_stall', gx: bx + 18, gy: by + 17, w: 2, d: 1, h: 58 });
+        }
         if (fRoll > 0.78) {
           props.push({ id: nextPropId('m_pk'), kind: 'poster_kiosk', gx: bx + 25, gy: by + 20, h: 66 });
         } else if (fRoll > 0.62) {
@@ -1289,6 +1367,9 @@ export function generateOuterMetropolis(
           props.push({ id: nextPropId('m_ph'), kind: 'phone_booth', gx: bx + 26, gy: by + 19, h: 68 });
         } else {
           props.push({ id: nextPropId('m_nt'), kind: 'notice_board', gx: bx + 25, gy: by + 19, h: 52 });
+        }
+        if (hash2(bx, by, 721) > 0.56) {
+          props.push({ id: nextPropId('m_arch'), kind: 'alley_arch_gate', gx: bx + 14, gy: by + 26, h: 60 });
         }
         props.push({ id: nextPropId('m_hyd'), kind: 'hydrant', gx: bx + 3, gy: by + 26, h: 24 });
         if (hash2(bx, by, 718) > 0.52) {
@@ -1344,19 +1425,19 @@ export function generateOuterMetropolis(
   const pO = CITY_CORE_ORIGINS.park;
   const hO = CITY_CORE_ORIGINS.harbor;
   props.push(
-    { id: nextPropId('ap_yard_hs'), kind: 'hanging_sign', gx: yO.x - 4, gy: yO.y + 8, h: 68 },
-    { id: nextPropId('ap_yard_pk'), kind: 'poster_kiosk', gx: yO.x + 15, gy: yO.y - 4, h: 66 },
-    { id: nextPropId('ap_cel_hs'), kind: 'hanging_sign', gx: cO.x + 6, gy: cO.y - 6, h: 68 },
-    { id: nextPropId('ap_cel_pk'), kind: 'poster_kiosk', gx: cO.x + 12, gy: cO.y - 4, h: 66 },
-    { id: nextPropId('ap_park_clk'), kind: 'street_clock', gx: pO.x + 7, gy: pO.y - 3, h: 74 },
-    { id: nextPropId('ap_park_hs'), kind: 'hanging_sign', gx: pO.x - 3, gy: pO.y + 9, h: 68 },
-    { id: nextPropId('ap_harb_hs'), kind: 'hanging_sign', gx: hO.x - 3, gy: hO.y + 9, h: 68 },
+    { id: nextPropId('ap_yard_hs'), kind: 'hanging_sign', gx: yO.x - 4, gy: yO.y + 14, h: 68 },
+    { id: nextPropId('ap_yard_pk'), kind: 'poster_kiosk', gx: yO.x + 22, gy: yO.y - 4, h: 66 },
+    { id: nextPropId('ap_cel_hs'), kind: 'hanging_sign', gx: cO.x + 11, gy: cO.y - 6, h: 68 },
+    { id: nextPropId('ap_cel_pk'), kind: 'poster_kiosk', gx: cO.x + 20, gy: cO.y - 4, h: 66 },
+    { id: nextPropId('ap_park_clk'), kind: 'street_clock', gx: pO.x + 18, gy: pO.y - 3, h: 74 },
+    { id: nextPropId('ap_park_hs'), kind: 'hanging_sign', gx: pO.x - 3, gy: pO.y + 18, h: 68 },
+    { id: nextPropId('ap_harb_hs'), kind: 'hanging_sign', gx: hO.x - 3, gy: hO.y + 14, h: 68 },
     { id: nextPropId('ap_harb_pk'), kind: 'poster_kiosk', gx: hO.x - 4, gy: hO.y - 2, h: 66 }
   );
-  addLamp(yO.x - 3, yO.y + 14, '#f0ba60', 225, 'triple');
-  addLamp(cO.x + 11, cO.y - 8, '#f0ba60', 225, 'triple');
-  addLamp(pO.x + 15, pO.y - 3, '#f0ba60', 235, 'triple');
-  addLamp(hO.x - 3, hO.y + 15, '#5fa091', 235, 'triple');
+  addLamp(yO.x - 3, yO.y + 20, '#f0ba60', 225, 'triple');
+  addLamp(cO.x + 16, cO.y - 8, '#f0ba60', 225, 'triple');
+  addLamp(pO.x + 25, pO.y - 3, '#f0ba60', 235, 'triple');
+  addLamp(hO.x - 3, hO.y + 22, '#5fa091', 235, 'triple');
   for (let i = 112; i <= 194; i += 22) {
     addLamp(379, i, '#5f9e8e', 170, false);
     addLamp(388, i + 10, '#e3a54c', 170, false);
