@@ -1228,6 +1228,13 @@ body,
     radial-gradient(ellipse 96% 96% at 50% 52%, rgba(17, 18, 15, 0.99) 0%, rgba(17, 18, 15, 0.97) 66%, rgba(17, 18, 15, 0.72) 86%, rgba(17, 18, 15, 0) 100%);
 }
 
+.woodcut-menu-mask-ring {
+  inset: -26px -34px;
+  border-radius: 18px;
+  background:
+    radial-gradient(ellipse 76% 74% at 50% 50%, rgba(17, 18, 15, 0.96) 0%, rgba(17, 18, 15, 0.82) 56%, rgba(17, 18, 15, 0.34) 80%, rgba(17, 18, 15, 0) 100%);
+}
+
 .woodcut-stamp-btn {
   background-color: #853824;
   background-image:

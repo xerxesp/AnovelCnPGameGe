@@ -36,7 +36,7 @@ function writeTitleAutoplayPref(enabled: boolean): void {
 const WoodcutFiligree: React.FC<{ className?: string }> = ({ className = '' }) => (
   <svg
     viewBox="0 0 180 28"
-    className={`w-full max-w-[168px] h-auto ${className}`}
+    className={`w-full max-w-[164px] h-auto ${className}`}
     fill="none"
     aria-hidden="true"
   >
@@ -73,7 +73,7 @@ const WoodcutFiligree: React.FC<{ className?: string }> = ({ className = '' }) =
 /**
  * Full-bleed lightweight ambient atmosphere canvas:
  * drifting fog wisps, slanted fine rain streaks, and slow warm floating dust motes.
- * Runs completely behind the static menu panel.
+ * Density scales smoothly with viewport area so ultrawide and mobile feel equally balanced.
  */
 const AtmosphericRainCanvas: React.FC<{ className?: string }> = ({ className = '' }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -88,6 +88,59 @@ const AtmosphericRainCanvas: React.FC<{ className?: string }> = ({ className = '
     let width = 0;
     let height = 0;
 
+    let drops: Array<{
+      x: number;
+      y: number;
+      len: number;
+      speed: number;
+      alpha: number;
+      w: number;
+    }> = [];
+    let motes: Array<{
+      x: number;
+      y: number;
+      r: number;
+      vx: number;
+      vy: number;
+      phase: number;
+      alpha: number;
+    }> = [];
+
+    const seedParticles = (w: number, h: number) => {
+      const areaRatio = Math.max(0.45, Math.min(1.65, (w * h) / (1440 * 900)));
+      const dropCount = Math.round(76 * areaRatio);
+      const moteCount = Math.round(28 * areaRatio);
+
+      drops = Array.from({ length: dropCount }, (_, i) => {
+        const s1 = Math.sin(i * 12.9898) * 43758.5453;
+        const s2 = Math.sin(i * 78.233) * 19341.1234;
+        const r1 = s1 - Math.floor(s1);
+        const r2 = s2 - Math.floor(s2);
+        return {
+          x: r1 * w,
+          y: r2 * h,
+          len: 26 + (i % 5) * 10,
+          speed: 195 + (i % 7) * 44,
+          alpha: 0.08 + (i % 4) * 0.03,
+          w: i % 3 === 0 ? 1.15 : 0.75,
+        };
+      });
+
+      motes = Array.from({ length: moteCount }, (_, i) => {
+        const r1 = Math.abs(Math.sin(i * 45.164));
+        const r2 = Math.abs(Math.cos(i * 23.719));
+        return {
+          x: r1 * w,
+          y: r2 * h,
+          r: 1.3 + (i % 4) * 0.85,
+          vx: -8 - (i % 5) * 4.2,
+          vy: -4.5 + (i % 3) * 3.8,
+          phase: i * 0.85,
+          alpha: 0.16 + (i % 4) * 0.055,
+        };
+      });
+    };
+
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -96,6 +149,7 @@ const AtmosphericRainCanvas: React.FC<{ className?: string }> = ({ className = '
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      seedParticles(width, height);
     };
     resize();
 
@@ -103,39 +157,10 @@ const AtmosphericRainCanvas: React.FC<{ className?: string }> = ({ className = '
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    const drops = Array.from({ length: 78 }, (_, i) => {
-      const s1 = Math.sin(i * 12.9898) * 43758.5453;
-      const s2 = Math.sin(i * 78.233) * 19341.1234;
-      const r1 = s1 - Math.floor(s1);
-      const r2 = s2 - Math.floor(s2);
-      return {
-        x: r1 * width,
-        y: r2 * height,
-        len: 26 + (i % 5) * 11,
-        speed: 190 + (i % 7) * 48,
-        alpha: 0.08 + (i % 4) * 0.032,
-        w: i % 3 === 0 ? 1.15 : 0.75,
-      };
-    });
-
-    const motes = Array.from({ length: 28 }, (_, i) => {
-      const r1 = Math.abs(Math.sin(i * 45.164));
-      const r2 = Math.abs(Math.cos(i * 23.719));
-      return {
-        x: r1 * width,
-        y: r2 * height,
-        r: 1.4 + (i % 4) * 0.9,
-        vx: -8 - (i % 5) * 4.5,
-        vy: -5 + (i % 3) * 4,
-        phase: i * 0.85,
-        alpha: 0.16 + (i % 4) * 0.06,
-      };
-    });
-
     const fogBands = [
-      { baseY: 0.3, speed: 0.16, amp: 0.08, rx: 0.44, ry: 0.24, alpha: 0.22, color: '240,226,202' },
-      { baseY: 0.56, speed: -0.11, amp: 0.1, rx: 0.48, ry: 0.26, alpha: 0.18, color: '188,194,184' },
-      { baseY: 0.76, speed: 0.14, amp: 0.09, rx: 0.4, ry: 0.22, alpha: 0.15, color: '226,206,174' },
+      { baseY: 0.28, speed: 0.15, amp: 0.07, rx: 0.42, ry: 0.23, alpha: 0.22, color: '242,228,204' },
+      { baseY: 0.56, speed: -0.11, amp: 0.09, rx: 0.48, ry: 0.26, alpha: 0.18, color: '188,194,184' },
+      { baseY: 0.78, speed: 0.13, amp: 0.08, rx: 0.38, ry: 0.21, alpha: 0.15, color: '226,206,174' },
     ];
 
     let lastTime = performance.now();
@@ -147,11 +172,10 @@ const AtmosphericRainCanvas: React.FC<{ className?: string }> = ({ className = '
 
       ctx.clearRect(0, 0, width, height);
 
-      // Slow drifting atmospheric fog puffs
       for (let i = 0; i < fogBands.length; i++) {
         const f = fogBands[i];
-        const cx = width * (0.5 + Math.sin(t * f.speed + i * 2.1) * 0.26);
-        const cy = height * (f.baseY + Math.cos(t * f.speed * 0.8 + i) * f.amp * 0.35);
+        const cx = width * (0.52 + Math.sin(t * f.speed + i * 2.1) * 0.24);
+        const cy = height * (f.baseY + Math.cos(t * f.speed * 0.8 + i) * f.amp * 0.32);
         const rx = width * f.rx;
         const ry = height * f.ry;
         const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(rx, ry));
@@ -169,7 +193,6 @@ const AtmosphericRainCanvas: React.FC<{ className?: string }> = ({ className = '
         ctx.restore();
       }
 
-      // Soft angled rain streaks
       ctx.lineCap = 'round';
       for (const d of drops) {
         if (!prefersReduced) {
@@ -177,7 +200,7 @@ const AtmosphericRainCanvas: React.FC<{ className?: string }> = ({ className = '
           d.y += d.speed * dt;
           if (d.y > height + d.len) {
             d.y = -d.len;
-            d.x = ((d.x + width * 1.3) % (width * 1.25));
+            d.x = (d.x + width * 1.3) % (width * 1.25);
           }
           if (d.x < -d.len) {
             d.x = width + d.len * 0.5;
@@ -191,11 +214,10 @@ const AtmosphericRainCanvas: React.FC<{ className?: string }> = ({ className = '
         ctx.stroke();
       }
 
-      // Floating warm dust/pollen motes drifting through the ochre haze
       for (const m of motes) {
         if (!prefersReduced) {
           m.x += m.vx * dt;
-          m.y += (m.vy + Math.sin(t * 1.1 + m.phase) * 9) * dt;
+          m.y += (m.vy + Math.sin(t * 1.1 + m.phase) * 8) * dt;
           if (m.x < -12) m.x = width + 12;
           if (m.y < -12) m.y = height + 12;
           if (m.y > height + 12) m.y = -12;
@@ -426,9 +448,7 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
   const renderMenuButtons = (compact: boolean) => (
     <nav
       aria-label="主菜单目录"
-      className={`w-full flex flex-col items-center ${
-        compact ? 'gap-1.5' : 'gap-[3px] xl:gap-[5px]'
-      }`}
+      className={`w-full flex flex-col items-center ${compact ? 'gap-1.5' : 'gap-1'}`}
     >
       {menuEntries.map((entry) => {
         const isPrimary = Boolean(entry.isPrimary);
@@ -441,8 +461,8 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
             onClick={entry.onClick}
             className={`w-full flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e2be74] font-display font-semibold tracking-[0.2em] leading-none rounded-[1px] ${
               compact
-                ? 'min-h-[42px] px-5 py-2 text-[16px]'
-                : 'px-2.5 py-[5px] xl:py-[7px] min-h-[26px] xl:min-h-[34px] text-[clamp(12px,1.15vw,17px)]'
+                ? 'min-h-[44px] px-5 py-2.5 text-[16px]'
+                : 'min-h-[34px] xl:min-h-[38px] px-4 py-2 text-[clamp(13.5px,1.05vw,16.5px)]'
             } ${
               isPrimary
                 ? 'woodcut-stamp-static-btn text-[#f3ead6]'
@@ -451,7 +471,7 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
           >
             <span>{entry.label}</span>
             {entry.suffix && (
-              <span className="text-[10px] tracking-[0.1em] text-[#e6c580] font-normal">
+              <span className="text-[10.5px] tracking-[0.1em] text-[#e6c580] font-normal">
                 ·{entry.suffix}
               </span>
             )}
@@ -461,11 +481,6 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
     </nav>
   );
 
-  const stageStyle: React.CSSProperties = {
-    width: 'max(100vw, 177.7778vh)',
-    height: 'max(100vh, 56.25vw)',
-  };
-
   return (
     <div
       className="fixed inset-0 z-40 overflow-hidden bg-[#141310] text-[#efe3cc] select-none"
@@ -473,15 +488,14 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
       aria-label="无名者：雾钟档案 主菜单"
     >
       {/* ================================================================= */}
-      {/* DESKTOP & LANDSCAPE: Live Animated Backdrop + Completely Static Menu */}
+      {/* DESKTOP & LANDSCAPE: Viewport-Adaptive Layout (No Clipping Ever)  */}
       {/* ================================================================= */}
-      <div className="hidden md:flex absolute inset-0 items-center justify-start overflow-hidden bg-[#191714]">
-        {/* LAYER 1: Full-Viewport Animated Background (always moving smoothly from frame 1) */}
+      <div className="hidden md:block absolute inset-0 overflow-hidden bg-[#191714]">
+        {/* LAYER 1: Full-Viewport Live Animated Atmosphere */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 overflow-hidden woodcut-bg-fade-in"
         >
-          {/* Drifting radial parchment/ochre/slate gradient canvas */}
           <div
             className="absolute -inset-[8%] woodcut-bg-drift"
             style={{
@@ -490,16 +504,23 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
             }}
           />
 
-          {/* Breathing golden orb in upper-right sky */}
+          {/* Soft feathered parchment lift behind the upper-left title across all aspect ratios */}
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                'radial-gradient(ellipse 46% 52% at 18% 30%, rgba(238,223,196,0.44) 0%, rgba(228,209,182,0.14) 55%, transparent 80%)',
+            }}
+          />
+
+          {/* Breathing golden orb anchored proportionally to the upper-right sky */}
           <div
             className="absolute rounded-full woodcut-orb-live"
             style={{
-              right: '14%',
-              top: '3%',
-              width: '28vw',
-              height: '28vw',
-              maxWidth: '460px',
-              maxHeight: '460px',
+              right: 'clamp(4%, 13vw, 18%)',
+              top: 'clamp(1%, 4vh, 9%)',
+              width: 'clamp(220px, 28vw, 480px)',
+              height: 'clamp(220px, 28vw, 480px)',
               background:
                 'radial-gradient(circle, rgba(244,200,104,0.68) 0%, rgba(196,144,64,0.28) 46%, transparent 74%)',
             }}
@@ -513,67 +534,73 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
           <div className="absolute -inset-[4%] crpg-archival-grain" />
         </div>
 
-        {/* LAYER 2: Title Only (independent gentle float + smooth traveling ink sheen) */}
+        {/* LAYER 2 + 3: Responsive Safe-Zone Foreground (Zero Overflow on 4:3, 16:9, 21:9, Short Laptops) */}
         <div
-          className="pointer-events-none absolute left-0 top-1/2 -translate-y-1/2"
-          style={stageStyle}
+          className="relative z-10 h-full w-full flex flex-col justify-between pointer-events-none"
+          style={{
+            paddingInline: 'clamp(36px, 6.2vw, 112px)',
+            paddingBlock: 'clamp(24px, 5.5vh, 64px)',
+          }}
         >
-          <div
-            className="absolute flex items-center woodcut-title-live"
-            style={{ left: '6.1%', top: '28.2%' }}
+          {/* Animated Title Lockup (upper-left parchment field) */}
+          <header
+            className="self-start max-w-full"
+            style={{ marginTop: 'clamp(8px, 12vh, 140px)' }}
           >
-            <h1 className="font-display font-semibold tracking-[0.24em] text-[clamp(15px,1.48vw,22px)] whitespace-nowrap leading-none woodcut-title-shimmer">
-              无名者 · 雾钟档案 · 1948
-            </h1>
-          </div>
-
-          {latestSave && savedDistrictName && (
-            <div
-              className="absolute text-[#3a3026]/88 font-mono-num text-[clamp(10px,0.82vw,12.5px)] tracking-[0.06em] whitespace-nowrap woodcut-title-enter"
-              style={{ left: '6.2%', top: '33.1%' }}
-            >
-              {savedDistrictName} · 线索 {savedCluesCount}/{totalClues}
+            <div className="woodcut-title-live">
+              <h1 className="font-display font-semibold tracking-[0.22em] text-[clamp(16px,1.45vw,22px)] whitespace-nowrap leading-none woodcut-title-shimmer">
+                无名者 · 雾钟档案 · 1948
+              </h1>
             </div>
-          )}
-        </div>
 
-        {/* LAYER 3: 100% Static Menu Panel & Buttons (ZERO animation, ZERO transform) */}
-        <div
-          className="pointer-events-none absolute left-0 top-1/2 -translate-y-1/2"
-          style={stageStyle}
-        >
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute woodcut-poster-menu-mask"
-            style={{ left: '4.0%', top: '59.2%', width: '19.8%', height: '37.2%' }}
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute bg-[#12120f]"
-            style={{
-              left: '6.4%',
-              top: '61.5%',
-              width: '15.2%',
-              height: '32.6%',
-              borderRadius: '2px',
-            }}
-          />
+            {latestSave && savedDistrictName && (
+              <p className="mt-3 font-mono-num text-[clamp(11px,0.85vw,12.5px)] tracking-[0.06em] text-[#3a3026]/88 whitespace-nowrap woodcut-title-enter">
+                {savedDistrictName} · 线索 {savedCluesCount}/{totalClues}
+              </p>
+            )}
+          </header>
 
-          <main
-            className="pointer-events-auto absolute flex flex-col items-center justify-between"
-            style={{ left: '6.6%', top: '62.2%', width: '14.8%', height: '32.2%' }}
-          >
-            <div className="w-full my-auto">{renderMenuButtons(false)}</div>
-            <WoodcutFiligree className="text-[#d6c8ad]/78 shrink-0 mt-1" />
-          </main>
+          {/* Bottom Row: 100% Static Menu Panel + Quiet Atmospheric Colophon */}
+          <div className="flex items-end justify-between gap-8 mt-auto pt-4">
+            {/* Static Dark Woodcut Menu Panel — mask & backing concentrically locked */}
+            <div className="relative pointer-events-auto shrink-0">
+              {/* Feathered dark halo mask mathematically centered around the menu card */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute woodcut-menu-mask-ring"
+              />
+
+              <main
+                className="relative flex flex-col items-center justify-between bg-[#12120f] rounded-[2px] border border-[#d6c8ad]/10"
+                style={{
+                  width: 'clamp(204px, 16vw, 248px)',
+                  paddingInline: 'clamp(12px, 1vw, 18px)',
+                  paddingBlock: 'clamp(14px, 2vh, 22px)',
+                  gap: 'clamp(10px, 1.8vh, 18px)',
+                }}
+              >
+                {renderMenuButtons(false)}
+                <WoodcutFiligree className="text-[#d6c8ad]/76 shrink-0" />
+              </main>
+            </div>
+
+            {/* Quiet Edition Imprint balancing wide & ultrawide viewports */}
+            <div
+              aria-hidden="true"
+              className="hidden lg:block pb-1 text-right font-display tracking-[0.26em] text-[#efe3cc]/58 text-[11px] leading-relaxed whitespace-nowrap"
+            >
+              <div>FOGBELL ARCHIVE</div>
+              <div className="opacity-70 text-[10px]">THE NAMELESS · 1948</div>
+            </div>
+          </div>
         </div>
       </div>
 
       {/* ================================================================= */}
-      {/* MOBILE / PORTRAIT: Vertical Layout (Backdrop + Title Animated, Menu Still) */}
+      {/* MOBILE / PORTRAIT: Dynamic Safe-Area Layout (100dvh, Thumb-Ready) */}
       {/* ================================================================= */}
-      <div className="flex md:hidden absolute inset-0 flex-col bg-[#141310] overflow-hidden">
-        <div className="relative h-[46%] w-full overflow-hidden shrink-0 woodcut-bg-fade-in">
+      <div className="flex md:hidden absolute inset-0 h-[100dvh] flex-col bg-[#141310] overflow-hidden">
+        <div className="relative flex-1 min-h-[32vh] w-full overflow-hidden woodcut-bg-fade-in">
           <div
             aria-hidden="true"
             className="absolute -inset-[10%] woodcut-bg-drift"
@@ -586,10 +613,10 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
             aria-hidden="true"
             className="pointer-events-none absolute rounded-full woodcut-orb-live"
             style={{
-              right: '8%',
+              right: '6%',
               top: '6%',
-              width: '44vw',
-              height: '44vw',
+              width: 'clamp(140px, 42vw, 240px)',
+              height: 'clamp(140px, 42vw, 240px)',
               background:
                 'radial-gradient(circle, rgba(244,200,104,0.64) 0%, rgba(196,144,64,0.24) 52%, transparent 74%)',
             }}
@@ -601,24 +628,27 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#141310] via-[#141310]/70 to-transparent"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#141310] via-[#141310]/78 to-transparent"
           />
         </div>
 
-        <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 pb-8 pt-2 gap-5 bg-[#141310]">
+        <main
+          className="relative z-10 shrink-0 flex flex-col items-center justify-center px-6 pt-2 gap-4 bg-[#141310]"
+          style={{ paddingBottom: 'max(22px, env(safe-area-inset-bottom))' }}
+        >
           <div className="text-center woodcut-title-live">
-            <h1 className="font-display font-semibold text-[17px] tracking-[0.24em] whitespace-nowrap leading-none woodcut-title-shimmer-light">
+            <h1 className="font-display font-semibold text-[clamp(15px,4.4vw,18px)] tracking-[0.2em] whitespace-nowrap leading-none woodcut-title-shimmer-light">
               无名者 · 雾钟档案 · 1948
             </h1>
             {latestSave && savedDistrictName && (
-              <div className="mt-2 font-mono-num text-[11px] tracking-[0.06em] text-[#cbb896]/85">
+              <p className="mt-2 font-mono-num text-[11px] tracking-[0.06em] text-[#cbb896]/85 whitespace-nowrap">
                 {savedDistrictName} · 线索 {savedCluesCount}/{totalClues}
-              </div>
+              </p>
             )}
           </div>
 
-          <div className="w-full max-w-[220px]">{renderMenuButtons(true)}</div>
-          <WoodcutFiligree className="text-[#c9b99b]/70 mt-1" />
+          <div className="w-full max-w-[260px]">{renderMenuButtons(true)}</div>
+          <WoodcutFiligree className="text-[#c9b99b]/70 mt-0.5" />
         </main>
       </div>
     </div>
