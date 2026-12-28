@@ -10,7 +10,6 @@ import {
   stopBgmSequencer,
 } from '../utils/sound';
 
-const POSTER_ART_URL = '/assets/aistudio/image_f684317a.png';
 const TITLE_AUTOPLAY_STORAGE_KEY = 'fogbell_title_autoplay_v1';
 
 function readTitleAutoplayPref(): boolean {
@@ -32,12 +31,12 @@ function writeTitleAutoplayPref(enabled: boolean): void {
 }
 
 /**
- * Delicate symmetric 1940s woodcut botanical filigree flourish anchoring the menu column.
+ * Delicate symmetric 1940s woodcut botanical filigree flourish anchoring the bottom of the menu column.
  */
 const WoodcutFiligree: React.FC<{ className?: string }> = ({ className = '' }) => (
   <svg
     viewBox="0 0 180 28"
-    className={`w-full max-w-[148px] h-auto ${className}`}
+    className={`w-full max-w-[168px] h-auto ${className}`}
     fill="none"
     aria-hidden="true"
   >
@@ -70,6 +69,159 @@ const WoodcutFiligree: React.FC<{ className?: string }> = ({ className = '' }) =
     <circle cx="174" cy="14" r="1.4" fill="currentColor" />
   </svg>
 );
+
+/**
+ * Full-bleed lightweight ambient atmosphere canvas:
+ * drifting fog wisps, slanted fine rain streaks, and slow warm floating dust motes.
+ * Runs completely behind the static menu panel.
+ */
+const AtmosphericRainCanvas: React.FC<{ className?: string }> = ({ className = '' }) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let rafId = 0;
+    let width = 0;
+    let height = 0;
+
+    const resize = () => {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = Math.max(1, Math.floor(rect.width));
+      height = Math.max(1, Math.floor(rect.height));
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+
+    const prefersReduced =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const drops = Array.from({ length: 78 }, (_, i) => {
+      const s1 = Math.sin(i * 12.9898) * 43758.5453;
+      const s2 = Math.sin(i * 78.233) * 19341.1234;
+      const r1 = s1 - Math.floor(s1);
+      const r2 = s2 - Math.floor(s2);
+      return {
+        x: r1 * width,
+        y: r2 * height,
+        len: 26 + (i % 5) * 11,
+        speed: 190 + (i % 7) * 48,
+        alpha: 0.08 + (i % 4) * 0.032,
+        w: i % 3 === 0 ? 1.15 : 0.75,
+      };
+    });
+
+    const motes = Array.from({ length: 28 }, (_, i) => {
+      const r1 = Math.abs(Math.sin(i * 45.164));
+      const r2 = Math.abs(Math.cos(i * 23.719));
+      return {
+        x: r1 * width,
+        y: r2 * height,
+        r: 1.4 + (i % 4) * 0.9,
+        vx: -8 - (i % 5) * 4.5,
+        vy: -5 + (i % 3) * 4,
+        phase: i * 0.85,
+        alpha: 0.16 + (i % 4) * 0.06,
+      };
+    });
+
+    const fogBands = [
+      { baseY: 0.3, speed: 0.16, amp: 0.08, rx: 0.44, ry: 0.24, alpha: 0.22, color: '240,226,202' },
+      { baseY: 0.56, speed: -0.11, amp: 0.1, rx: 0.48, ry: 0.26, alpha: 0.18, color: '188,194,184' },
+      { baseY: 0.76, speed: 0.14, amp: 0.09, rx: 0.4, ry: 0.22, alpha: 0.15, color: '226,206,174' },
+    ];
+
+    let lastTime = performance.now();
+
+    const drawFrame = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+      lastTime = now;
+      const t = now * 0.001;
+
+      ctx.clearRect(0, 0, width, height);
+
+      // Slow drifting atmospheric fog puffs
+      for (let i = 0; i < fogBands.length; i++) {
+        const f = fogBands[i];
+        const cx = width * (0.5 + Math.sin(t * f.speed + i * 2.1) * 0.26);
+        const cy = height * (f.baseY + Math.cos(t * f.speed * 0.8 + i) * f.amp * 0.35);
+        const rx = width * f.rx;
+        const ry = height * f.ry;
+        const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(rx, ry));
+        g.addColorStop(0, `rgba(${f.color}, ${f.alpha})`);
+        g.addColorStop(0.55, `rgba(${f.color}, ${f.alpha * 0.35})`);
+        g.addColorStop(1, `rgba(${f.color}, 0)`);
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(1, ry / Math.max(1, rx));
+        ctx.translate(-cx, -cy);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Soft angled rain streaks
+      ctx.lineCap = 'round';
+      for (const d of drops) {
+        if (!prefersReduced) {
+          d.x -= d.speed * 0.22 * dt;
+          d.y += d.speed * dt;
+          if (d.y > height + d.len) {
+            d.y = -d.len;
+            d.x = ((d.x + width * 1.3) % (width * 1.25));
+          }
+          if (d.x < -d.len) {
+            d.x = width + d.len * 0.5;
+          }
+        }
+        ctx.strokeStyle = `rgba(248, 236, 210, ${d.alpha})`;
+        ctx.lineWidth = d.w;
+        ctx.beginPath();
+        ctx.moveTo(d.x, d.y);
+        ctx.lineTo(d.x - d.len * 0.22, d.y + d.len);
+        ctx.stroke();
+      }
+
+      // Floating warm dust/pollen motes drifting through the ochre haze
+      for (const m of motes) {
+        if (!prefersReduced) {
+          m.x += m.vx * dt;
+          m.y += (m.vy + Math.sin(t * 1.1 + m.phase) * 9) * dt;
+          if (m.x < -12) m.x = width + 12;
+          if (m.y < -12) m.y = height + 12;
+          if (m.y > height + 12) m.y = -12;
+        }
+        const twinkle = 0.62 + 0.38 * Math.sin(t * 1.8 + m.phase);
+        ctx.fillStyle = `rgba(255, 236, 188, ${m.alpha * twinkle})`;
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (!prefersReduced) {
+        rafId = window.requestAnimationFrame(drawFrame);
+      }
+    };
+
+    drawFrame(performance.now());
+    window.addEventListener('resize', resize);
+    return () => {
+      window.removeEventListener('resize', resize);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
+
+  return <canvas ref={canvasRef} aria-hidden="true" className={className} />;
+};
 
 interface MainMenuScreenProps {
   latestSave: SavedCrpgSnapshot | null;
@@ -109,7 +261,6 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
   onOpenConfigStudio,
   onEnsureUnmutedForAutoplay,
 }) => {
-  const [imgFailed, setImgFailed] = useState(false);
   const [autoplayEnabled, setAutoplayEnabled] = useState<boolean>(() => readTitleAutoplayPref());
   const unlockedRef = useRef(false);
 
@@ -272,10 +423,12 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
     },
   ];
 
-  const renderPosterMenuButtons = (compact: boolean) => (
+  const renderMenuButtons = (compact: boolean) => (
     <nav
       aria-label="主菜单目录"
-      className={`w-full flex flex-col items-center ${compact ? 'gap-1' : 'gap-[2px] xl:gap-[3px]'}`}
+      className={`w-full flex flex-col items-center ${
+        compact ? 'gap-1.5' : 'gap-[3px] xl:gap-[5px]'
+      }`}
     >
       {menuEntries.map((entry) => {
         const isPrimary = Boolean(entry.isPrimary);
@@ -286,14 +439,14 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
             title={entry.title}
             aria-pressed={entry.key === 'gramophone' ? isGramophoneOn : undefined}
             onClick={entry.onClick}
-            className={`w-full max-w-[168px] md:max-w-none flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e2be74] ${
+            className={`w-full flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e2be74] font-display font-semibold tracking-[0.2em] leading-none rounded-[1px] ${
               compact
-                ? 'min-h-[44px] px-5 py-2 text-[17px]'
-                : 'px-2.5 py-[4px] xl:py-[6px] min-h-[24px] xl:min-h-[34px] text-[clamp(12px,1.15vw,17px)]'
-            } font-display font-semibold tracking-[0.2em] leading-none rounded-[1px] ${
+                ? 'min-h-[42px] px-5 py-2 text-[16px]'
+                : 'px-2.5 py-[5px] xl:py-[7px] min-h-[26px] xl:min-h-[34px] text-[clamp(12px,1.15vw,17px)]'
+            } ${
               isPrimary
-                ? 'woodcut-stamp-btn text-[#f3e7cf]'
-                : 'woodcut-link-btn text-[#e8dcc4] bg-transparent'
+                ? 'woodcut-stamp-static-btn text-[#f3ead6]'
+                : 'woodcut-link-static-btn text-[#e8dcc4] bg-transparent'
             }`}
           >
             <span>{entry.label}</span>
@@ -308,92 +461,92 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
     </nav>
   );
 
+  const stageStyle: React.CSSProperties = {
+    width: 'max(100vw, 177.7778vh)',
+    height: 'max(100vh, 56.25vw)',
+  };
+
   return (
     <div
       className="fixed inset-0 z-40 overflow-hidden bg-[#141310] text-[#efe3cc] select-none"
       role="region"
       aria-label="无名者：雾钟档案 主菜单"
     >
-      <h1 className="sr-only">无名者：雾钟档案</h1>
-
       {/* ================================================================= */}
-      {/* DESKTOP / LANDSCAPE: Pixel-Locked 16:9 Woodcut Lithograph Poster  */}
+      {/* DESKTOP & LANDSCAPE: Live Animated Backdrop + Completely Static Menu */}
       {/* ================================================================= */}
-      <div className="hidden md:flex absolute inset-0 items-center justify-start overflow-hidden bg-[#dfc7a6]">
+      <div className="hidden md:flex absolute inset-0 items-center justify-start overflow-hidden bg-[#191714]">
+        {/* LAYER 1: Full-Viewport Animated Background (always moving smoothly from frame 1) */}
         <div
-          className="relative shrink-0 woodcut-poster-breathe"
-          style={{
-            width: 'max(100vw, 177.7778vh)',
-            height: 'max(100vh, 56.25vw)',
-          }}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 overflow-hidden woodcut-bg-fade-in"
         >
-          {!imgFailed ? (
-            <img
-              src={POSTER_ART_URL}
-              alt="1940年代欧洲木刻版画风格海报：无名者红围巾主角凝望穹顶市政厅与金色落日"
-              referrerPolicy="no-referrer"
-              onError={() => setImgFailed(true)}
-              className="w-full h-full object-fill block"
-            />
-          ) : (
-            <div className="w-full h-full bg-[radial-gradient(circle_at_72%_18%,#bb8d46_0%,#687369_28%,#e4d1b6_58%,#191714_100%)]" />
-          )}
-
-          {/* Subtle breathing ochre sun halo directly over the golden disc */}
+          {/* Drifting radial parchment/ochre/slate gradient canvas */}
           <div
-            aria-hidden="true"
-            className="pointer-events-none absolute rounded-full woodcut-sun-glow"
+            className="absolute -inset-[8%] woodcut-bg-drift"
             style={{
-              left: '64.5%',
-              top: '5%',
-              width: '15.5%',
-              height: '27.5%',
               background:
-                'radial-gradient(circle, rgba(226,178,86,0.52) 0%, rgba(187,141,70,0.18) 54%, transparent 74%)',
+                'radial-gradient(circle at 72% 18%, #c79647 0%, #687369 27%, #e4d1b6 57%, #191714 100%)',
             }}
           />
 
-          {/* Subtle printmaking paper grain unifying live menu ink with poster stock */}
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 woodcut-paper-overlay opacity-45" />
-
-          {/* Quiet woodcut subtitle beneath the authentic hand-inked "无名者" title */}
+          {/* Breathing golden orb in upper-right sky */}
           <div
-            className="pointer-events-none absolute flex items-center gap-2 text-[#1d1914]/88"
+            className="absolute rounded-full woodcut-orb-live"
             style={{
-              left: '6.1%',
-              top: '28.8%',
+              right: '14%',
+              top: '3%',
+              width: '28vw',
+              height: '28vw',
+              maxWidth: '460px',
+              maxHeight: '460px',
+              background:
+                'radial-gradient(circle, rgba(244,200,104,0.68) 0%, rgba(196,144,64,0.28) 46%, transparent 74%)',
             }}
+          />
+
+          {/* Live 60fps fog wisps, slanted fine rain streaks & drifting warm motes */}
+          <AtmosphericRainCanvas className="absolute inset-0 w-full h-full" />
+
+          {/* Archival printmaking texture */}
+          <div className="absolute inset-0 woodcut-paper-overlay opacity-45" />
+          <div className="absolute -inset-[4%] crpg-archival-grain" />
+        </div>
+
+        {/* LAYER 2: Title Only (independent gentle float + smooth traveling ink sheen) */}
+        <div
+          className="pointer-events-none absolute left-0 top-1/2 -translate-y-1/2"
+          style={stageStyle}
+        >
+          <div
+            className="absolute flex items-center woodcut-title-live"
+            style={{ left: '6.1%', top: '28.2%' }}
           >
-            <span className="font-display font-semibold tracking-[0.26em] text-[clamp(11px,1.02vw,15px)] whitespace-nowrap">
-              雾钟档案 · 1948
-            </span>
+            <h1 className="font-display font-semibold tracking-[0.24em] text-[clamp(15px,1.48vw,22px)] whitespace-nowrap leading-none woodcut-title-shimmer">
+              无名者 · 雾钟档案 · 1948
+            </h1>
           </div>
 
-          {/* Quiet unboxed save summary line tucked neatly below subtitle when a save exists */}
           {latestSave && savedDistrictName && (
             <div
-              className="pointer-events-none absolute text-[#3a3026]/85 font-mono-num text-[clamp(10px,0.78vw,12px)] tracking-[0.06em] whitespace-nowrap"
-              style={{
-                left: '6.2%',
-                top: '32.4%',
-              }}
+              className="absolute text-[#3a3026]/88 font-mono-num text-[clamp(10px,0.82vw,12.5px)] tracking-[0.06em] whitespace-nowrap woodcut-title-enter"
+              style={{ left: '6.2%', top: '33.1%' }}
             >
               {savedDistrictName} · 线索 {savedCluesCount}/{totalClues}
             </div>
           )}
+        </div>
 
-          {/* Seamless feathered woodcut-ink mask covering baked bottom-left menu text only */}
+        {/* LAYER 3: 100% Static Menu Panel & Buttons (ZERO animation, ZERO transform) */}
+        <div
+          className="pointer-events-none absolute left-0 top-1/2 -translate-y-1/2"
+          style={stageStyle}
+        >
           <div
             aria-hidden="true"
             className="pointer-events-none absolute woodcut-poster-menu-mask"
-            style={{
-              left: '4.0%',
-              top: '59.2%',
-              width: '19.8%',
-              height: '37.2%',
-            }}
+            style={{ left: '4.0%', top: '59.2%', width: '19.8%', height: '37.2%' }}
           />
-          {/* Solid interior ink core ensuring zero ghost bleed under live labels */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute bg-[#12120f]"
@@ -406,56 +559,65 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
             }}
           />
 
-          {/* Interactive woodcut menu column locked directly inside the left foliage shadow */}
           <main
-            className="absolute flex flex-col items-center justify-between"
-            style={{
-              left: '6.6%',
-              top: '62.2%',
-              width: '14.8%',
-              height: '32.2%',
-            }}
+            className="pointer-events-auto absolute flex flex-col items-center justify-between"
+            style={{ left: '6.6%', top: '62.2%', width: '14.8%', height: '32.2%' }}
           >
-            <div className="w-full my-auto">{renderPosterMenuButtons(false)}</div>
+            <div className="w-full my-auto">{renderMenuButtons(false)}</div>
             <WoodcutFiligree className="text-[#d6c8ad]/78 shrink-0 mt-1" />
           </main>
         </div>
       </div>
 
       {/* ================================================================= */}
-      {/* MOBILE / PORTRAIT: Vertical Woodcut Poster Edition                */}
+      {/* MOBILE / PORTRAIT: Vertical Layout (Backdrop + Title Animated, Menu Still) */}
       {/* ================================================================= */}
-      <div className="flex md:hidden absolute inset-0 flex-col bg-[#141310]">
-        <div className="relative h-[48%] w-full overflow-hidden shrink-0">
-          {!imgFailed ? (
-            <img
-              src={POSTER_ART_URL}
-              alt="无名者：雾钟档案海报"
-              referrerPolicy="no-referrer"
-              onError={() => setImgFailed(true)}
-              className="w-full h-full object-cover object-[28%_22%]"
-            />
-          ) : (
-            <div className="w-full h-full bg-[radial-gradient(circle_at_70%_22%,#bb8d46_0%,#687369_34%,#e4d1b6_68%,#191714_100%)]" />
-          )}
+      <div className="flex md:hidden absolute inset-0 flex-col bg-[#141310] overflow-hidden">
+        <div className="relative h-[46%] w-full overflow-hidden shrink-0 woodcut-bg-fade-in">
+          <div
+            aria-hidden="true"
+            className="absolute -inset-[10%] woodcut-bg-drift"
+            style={{
+              background:
+                'radial-gradient(circle at 70% 22%, #c79647 0%, #687369 34%, #e4d1b6 68%, #191714 100%)',
+            }}
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute rounded-full woodcut-orb-live"
+            style={{
+              right: '8%',
+              top: '6%',
+              width: '44vw',
+              height: '44vw',
+              background:
+                'radial-gradient(circle, rgba(244,200,104,0.64) 0%, rgba(196,144,64,0.24) 52%, transparent 74%)',
+            }}
+          />
+          <AtmosphericRainCanvas className="absolute inset-0 w-full h-full" />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 woodcut-paper-overlay opacity-45"
+          />
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#141310] via-[#141310]/70 to-transparent"
           />
         </div>
 
-        <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 pb-8 pt-2 gap-4 bg-[#141310]">
-          <div className="text-center">
-            <div className="font-display text-[36px] font-bold tracking-[0.22em] text-[#efe3cc] leading-none">
-              无名者
-            </div>
-            <div className="mt-2 font-display text-[12px] tracking-[0.24em] text-[#cbb896]">
-              雾钟档案 · 1948
-              {latestSave && savedDistrictName ? ` · ${savedDistrictName} ${savedCluesCount}/${totalClues}` : ''}
-            </div>
+        <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 pb-8 pt-2 gap-5 bg-[#141310]">
+          <div className="text-center woodcut-title-live">
+            <h1 className="font-display font-semibold text-[17px] tracking-[0.24em] whitespace-nowrap leading-none woodcut-title-shimmer-light">
+              无名者 · 雾钟档案 · 1948
+            </h1>
+            {latestSave && savedDistrictName && (
+              <div className="mt-2 font-mono-num text-[11px] tracking-[0.06em] text-[#cbb896]/85">
+                {savedDistrictName} · 线索 {savedCluesCount}/{totalClues}
+              </div>
+            )}
           </div>
 
-          <div className="w-full max-w-[220px]">{renderPosterMenuButtons(true)}</div>
+          <div className="w-full max-w-[220px]">{renderMenuButtons(true)}</div>
           <WoodcutFiligree className="text-[#c9b99b]/70 mt-1" />
         </main>
       </div>

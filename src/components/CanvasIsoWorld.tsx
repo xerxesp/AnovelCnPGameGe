@@ -5615,8 +5615,9 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         const inCombatWithThis = liveCombat?.officer.id === off.id;
         let moved = 0;
         if (inCombatWithThis && liveCombat) {
-          const tx = liveCombat.enemy.gx;
-          const ty = liveCombat.enemy.gy;
+          const leaderUnit = liveCombat.enemies.find((u) => u.isLeader) ?? liveCombat.enemy;
+          const tx = leaderUnit.gx;
+          const ty = leaderUnit.gy;
           const dx = tx - pm.gx;
           const dy = ty - pm.gy;
           const lerp = 1 - Math.exp(-10 * dt);
@@ -6777,11 +6778,23 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         ctx.strokeStyle = 'rgba(128, 206, 166, 0.9)';
         ctx.lineWidth = 2;
         ctx.stroke();
-        const enp = gridToIso(liveCombat.enemy.gx + 0.5, liveCombat.enemy.gy + 0.5);
-        drawIsoDiamond(ctx, enp.x, enp.y, ISO_TILE_W - 4, ISO_TILE_H - 2);
-        ctx.strokeStyle = 'rgba(218, 92, 78, 0.92)';
-        ctx.lineWidth = 2;
-        ctx.stroke();
+        for (const eu of liveCombat.enemies) {
+          if (eu.defeated) continue;
+          const isSelectedTarget = eu.id === liveCombat.selectedEnemyId;
+          const enp = gridToIso(eu.gx + 0.5, eu.gy + 0.5);
+          drawIsoDiamond(ctx, enp.x, enp.y, ISO_TILE_W - 4, ISO_TILE_H - 2);
+          ctx.strokeStyle = isSelectedTarget
+            ? 'rgba(242, 198, 96, 0.96)'
+            : 'rgba(204, 88, 74, 0.72)';
+          ctx.lineWidth = isSelectedTarget ? 2.4 : 1.5;
+          ctx.stroke();
+          if (isSelectedTarget) {
+            drawIsoDiamond(ctx, enp.x, enp.y, ISO_TILE_W - 10, ISO_TILE_H - 5);
+            ctx.strokeStyle = 'rgba(218, 92, 78, 0.9)';
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+          }
+        }
 
         // Draw active mechanism floor effects: woodcut smoke cloud, bubbling poison spill, staked brass tripwire, tossed coin ripple
         for (const ef of liveCombat.tileEffects) {
@@ -7207,6 +7220,11 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         const sy = (oIso.y - camCenterY) * z + viewH * 0.5;
         if (sx < -200 || sx > viewW + 200 || sy < -200 || sy > viewH + 240) continue;
         visiblePolice.push({ off, pm });
+        const inCombatLeaderHere = liveCombat?.officer.id === off.id;
+        const leaderUnit = inCombatLeaderHere && liveCombat
+          ? liveCombat.enemies.find((u) => u.isLeader) ?? liveCombat.enemies[0]
+          : null;
+        if (leaderUnit?.defeated) continue;
         renderQueue.push({
           depth: pm.gx + pm.gy + 0.86,
           x0: pm.gx + 0.22,
@@ -7220,8 +7238,11 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             const rig = getRiggedCharacter(rigKey) ?? getRiggedCharacter('char_police');
             const p = gridToIso(pm.gx + 0.5, pm.gy + 0.5);
             if (!rig) return;
-            const inCombatHere = liveCombat?.officer.id === off.id;
-            const eHit = inCombatHere ? computeHitFlash(liveCombat.skillAnims, 'enemy', t) : null;
+            const inCombatHere = Boolean(inCombatLeaderHere && liveCombat && leaderUnit);
+            const isSelectedLeader = inCombatHere && leaderUnit?.id === liveCombat?.selectedEnemyId;
+            const eHit = isSelectedLeader && liveCombat
+              ? computeHitFlash(liveCombat.skillAnims, 'enemy', t)
+              : null;
             c.save();
             if (eHit && (eHit.recoilX !== 0 || eHit.recoilY !== 0 || eHit.tiltRad !== 0)) {
               c.translate(p.x + eHit.recoilX, p.y + 3 + eHit.recoilY);
@@ -7229,10 +7250,10 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
               c.translate(-p.x, -(p.y + 3));
             }
             c.filter = SPRITE_PRINT_FILTERS.printBase;
-            const isPoisoned = inCombatHere && liveCombat.enemy.poisonedTurns > 0;
-            const isDrowsy = inCombatHere && liveCombat.enemy.drowsyTurns > 0;
-            const isStunned = inCombatHere && liveCombat.enemy.stunnedTurns > 0;
-            const isCoughing = inCombatHere && liveCombat.enemy.coughingTurns > 0;
+            const isPoisoned = Boolean(leaderUnit && leaderUnit.poisonedTurns > 0);
+            const isDrowsy = Boolean(leaderUnit && leaderUnit.drowsyTurns > 0);
+            const isStunned = Boolean(leaderUnit && leaderUnit.stunnedTurns > 0);
+            const isCoughing = Boolean(leaderUnit && leaderUnit.coughingTurns > 0);
             drawRiggedCharacter(c, rig, p.x, p.y + 3, {
               targetH,
               facingBlend: pm.facingBlend,
@@ -7306,6 +7327,139 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             }
           },
         });
+      }
+
+      // Smoothly track and enqueue non-leader combat escort officers on the isometric grid
+      const activeEscorts: Array<{ unit: CombatState['enemies'][number]; em: { gx: number; gy: number; dir: number; facingBlend: number; stridePhase: number; walkBlend: number } }> = [];
+      if (liveCombat) {
+        for (const unit of liveCombat.enemies) {
+          if (unit.isLeader || unit.defeated) continue;
+          let em = pMotionMap.get(unit.id);
+          if (!em) {
+            em = {
+              gx: unit.gx,
+              gy: unit.gy,
+              wpIdx: 0,
+              dir: 1,
+              facingBlend: 1,
+              stridePhase: 0,
+              walkBlend: 0,
+              angleRad: 0,
+              pauseTimer: 0,
+            };
+            pMotionMap.set(unit.id, em);
+          }
+          const dx = unit.gx - em.gx;
+          const dy = unit.gy - em.gy;
+          const lerp = 1 - Math.exp(-10 * dt);
+          const movedE = Math.hypot(dx * lerp, dy * lerp);
+          em.gx += dx * lerp;
+          em.gy += dy * lerp;
+          const toPlayer = gridToIso(sim.px - em.gx, sim.py - em.gy);
+          if (Math.abs(toPlayer.x) > 4) em.dir = toPlayer.x >= 0 ? 1 : -1;
+          const eSpeed = dt > 0.0001 ? movedE / dt : 0;
+          em.stridePhase += movedE * 4.1;
+          const tBlend = eSpeed < 0.15 ? 0 : Math.min(1, eSpeed / 0.85);
+          em.walkBlend += (tBlend - em.walkBlend) * (1 - Math.exp(-12 * dt));
+          if (em.walkBlend < 0.005) em.walkBlend = 0;
+          em.facingBlend += (em.dir - em.facingBlend) * (1 - Math.exp(-11 * dt));
+          activeEscorts.push({ unit, em });
+
+          const ex = em.gx;
+          const ey = em.gy;
+          const eFacing = em.facingBlend;
+          const eStride = em.stridePhase;
+          const eWalk = em.walkBlend;
+          const isSelectedEscort = unit.id === liveCombat.selectedEnemyId;
+          renderQueue.push({
+            depth: ex + ey + 0.86,
+            x0: ex + 0.22,
+            y0: ey + 0.22,
+            x1: ex + 0.78,
+            y1: ey + 0.78,
+            draw: (c, t) => {
+              const rig = getRiggedCharacter('char_police');
+              const p = gridToIso(ex + 0.5, ey + 0.5);
+              if (!rig) return;
+              const targetH = 62;
+              const eHit = isSelectedEscort ? computeHitFlash(liveCombat.skillAnims, 'enemy', t) : null;
+              c.save();
+              if (eHit && (eHit.recoilX !== 0 || eHit.recoilY !== 0 || eHit.tiltRad !== 0)) {
+                c.translate(p.x + eHit.recoilX, p.y + 3 + eHit.recoilY);
+                if (eHit.tiltRad !== 0) c.rotate(eHit.tiltRad);
+                c.translate(-p.x, -(p.y + 3));
+              }
+              c.filter = SPRITE_PRINT_FILTERS.printBase;
+              drawRiggedCharacter(c, rig, p.x, p.y + 3, {
+                targetH,
+                facingBlend: eFacing,
+                stridePhase: eStride,
+                walkBlend: eWalk,
+                nowMs: t,
+                seed: ex * 1.13 + 3.7,
+              });
+              if (eHit && eHit.flashAlpha > 0.02) {
+                c.filter = 'none';
+                const fg = c.createRadialGradient(p.x, p.y - targetH * 0.5, 4, p.x, p.y - targetH * 0.5, 38);
+                fg.addColorStop(0, eHit.flashColor);
+                fg.addColorStop(1, 'rgba(25,23,20,0)');
+                c.globalAlpha = eHit.flashAlpha;
+                c.fillStyle = fg;
+                c.beginPath();
+                c.arc(p.x, p.y - targetH * 0.5, 38, 0, Math.PI * 2);
+                c.fill();
+              }
+              c.restore();
+              if (unit.poisonedTurns > 0) {
+                c.save();
+                for (let i = 0; i < 3; i++) {
+                  const cyc = (t * 0.028 + i * 7) % 18;
+                  c.fillStyle = i % 2 === 0 ? 'rgba(138, 198, 72, 0.88)' : 'rgba(92, 148, 48, 0.75)';
+                  c.beginPath();
+                  c.arc(p.x + Math.sin(t * 0.006 + i * 2.1) * 9, p.y - targetH - cyc, 3 - cyc * 0.08, 0, Math.PI * 2);
+                  c.fill();
+                }
+                c.restore();
+              }
+              if (unit.drowsyTurns > 0) {
+                c.save();
+                c.fillStyle = '#a8cce0';
+                c.strokeStyle = '#191714';
+                c.lineWidth = 2;
+                c.font = 'bold 12px "Noto Serif SC", serif';
+                const zy = p.y - targetH - 4 - Math.sin(t * 0.004) * 5;
+                c.strokeText('Zzz', p.x + 8, zy);
+                c.fillText('Zzz', p.x + 8, zy);
+                c.restore();
+              }
+              if (unit.stunnedTurns > 0) {
+                c.save();
+                for (let i = 0; i < 3; i++) {
+                  const ang = t * 0.006 + (i * Math.PI * 2) / 3;
+                  const sx = p.x + Math.cos(ang) * 14;
+                  const sy = p.y - targetH - 2 + Math.sin(ang) * 4.5;
+                  c.fillStyle = '#f0cc75';
+                  c.strokeStyle = '#191714';
+                  c.lineWidth = 1;
+                  c.beginPath();
+                  c.arc(sx, sy, 2.8, 0, Math.PI * 2);
+                  c.fill();
+                  c.stroke();
+                }
+                c.restore();
+              }
+              if (unit.coughingTurns > 0) {
+                c.save();
+                const cyc = (t * 0.024) % 14;
+                c.fillStyle = 'rgba(226, 152, 82, 0.78)';
+                c.beginPath();
+                c.arc(p.x - 9 + Math.cos(t * 0.008) * 5, p.y - targetH * 0.75 - cyc, 3.1, 0, Math.PI * 2);
+                c.fill();
+                c.restore();
+              }
+            },
+          });
+        }
       }
 
       // Pass 3E-SHADOW: Project ALL cast shadows & contact AO strictly on the ground plane
@@ -7382,6 +7536,36 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             );
           }
           drawProjectedRigShadow(ctx, policeRig, pp.x, pp.y + 3, walkParams, sv.dx, sv.dy, sv.alpha);
+        }
+      }
+      for (const { em } of activeEscorts) {
+        const escortRig = getRiggedCharacter('char_police');
+        const ep = gridToIso(em.gx + 0.5, em.gy + 0.5);
+        const strideSpread = Math.abs(Math.sin(em.stridePhase)) * em.walkBlend;
+        drawContactAo(ctx, ep.x, ep.y + 2, 11.2 + strideSpread * 1.6, 4.9 - strideSpread * 0.3, 0.48);
+        if (escortRig && liveCombat) {
+          const sv = resolveShadowVector(
+            ep.x,
+            ep.y + 2,
+            62,
+            curSkyShadow,
+            visibleLights,
+            gridToIso,
+            curLampGlow,
+            { reactToLamps: true, lenScale: liveCombat.officer.district === 'cellar' ? 0.72 : 1.0, alphaScale: 1.0 }
+          );
+          const walkParams = {
+            targetH: 62,
+            facingBlend: em.facingBlend,
+            stridePhase: em.stridePhase,
+            walkBlend: em.walkBlend,
+            nowMs: now,
+            seed: em.gx * 1.13 + 3.7,
+          };
+          if (sv.secondary) {
+            drawProjectedRigShadow(ctx, escortRig, ep.x, ep.y + 3, walkParams, sv.secondary.dx, sv.secondary.dy, sv.secondary.alpha);
+          }
+          drawProjectedRigShadow(ctx, escortRig, ep.x, ep.y + 3, walkParams, sv.dx, sv.dy, sv.alpha);
         }
       }
       drawPlayerShadow(
@@ -7881,24 +8065,48 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           );
         }
 
-        // Diegetic officer HP & Resolve mini bars above the policeman
-        const eIso = gridToIso(liveCombat.enemy.gx + 0.5, liveCombat.enemy.gy + 0.5);
-        const esx = (eIso.x - camCenterX) * z + viewW * 0.5;
-        const esy = (eIso.y - camCenterY) * z + viewH * 0.5 - 102 * z;
-        const bw = 64;
-        ctx.save();
-        ctx.fillStyle = 'rgba(20, 18, 16, 0.9)';
-        ctx.fillRect(esx - bw / 2, esy, bw, 11);
-        ctx.fillStyle = '#9e342c';
-        ctx.fillRect(esx - bw / 2 + 1, esy + 1, (bw - 2) * (liveCombat.enemy.hp / liveCombat.enemy.maxHp), 4);
-        ctx.fillStyle = '#c59b45';
-        ctx.fillRect(
-          esx - bw / 2 + 1,
-          esy + 6,
-          (bw - 2) * (liveCombat.enemy.resolve / liveCombat.enemy.maxResolve),
-          4
-        );
-        ctx.restore();
+        // Diegetic HP & Resolve mini bars above every living squad member
+        for (const eu of liveCombat.enemies) {
+          if (eu.defeated) continue;
+          const isSelected = eu.id === liveCombat.selectedEnemyId;
+          const eIso = gridToIso(eu.gx + 0.5, eu.gy + 0.5);
+          const esx = (eIso.x - camCenterX) * z + viewW * 0.5;
+          const esy = (eIso.y - camCenterY) * z + viewH * 0.5 - (eu.isLeader ? 104 : 96) * z;
+          const bw = isSelected ? 70 : 58;
+          ctx.save();
+          ctx.fillStyle = 'rgba(20, 18, 16, 0.92)';
+          ctx.fillRect(esx - bw / 2, esy, bw, 12);
+          ctx.strokeStyle = isSelected ? '#e0b861' : 'rgba(181, 144, 73, 0.45)';
+          ctx.lineWidth = isSelected ? 1.4 : 1;
+          ctx.strokeRect(esx - bw / 2, esy, bw, 12);
+          ctx.fillStyle = '#9e342c';
+          ctx.fillRect(esx - bw / 2 + 1, esy + 1, (bw - 2) * (eu.hp / Math.max(1, eu.maxHp)), 4.5);
+          ctx.fillStyle = '#c59b45';
+          ctx.fillRect(
+            esx - bw / 2 + 1,
+            esy + 6.5,
+            (bw - 2) * (eu.resolve / Math.max(1, eu.maxResolve)),
+            4.5
+          );
+          if (isSelected) {
+            ctx.fillStyle = '#f0cc75';
+            ctx.beginPath();
+            ctx.moveTo(esx, esy - 2);
+            ctx.lineTo(esx - 4.5, esy - 8);
+            ctx.lineTo(esx + 4.5, esy - 8);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.font = isSelected ? 'bold 10.5px "Noto Serif SC", serif' : '10px "Noto Serif SC", serif';
+          ctx.textAlign = 'center';
+          ctx.strokeStyle = '#141210';
+          ctx.lineWidth = 3;
+          const tag = eu.isLeader && eu.tier === 'elite' ? `精英 · ${eu.name}` : eu.name;
+          ctx.strokeText(tag, esx, esy - (isSelected ? 11 : 4));
+          ctx.fillStyle = isSelected ? '#f8e6bd' : '#d8ccb2';
+          ctx.fillText(tag, esx, esy - (isSelected ? 11 : 4));
+          ctx.restore();
+        }
 
         // Floating combat damage, poison, persuasion & status popups
         for (const ft of liveCombat.floatingTexts) {

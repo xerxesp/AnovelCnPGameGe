@@ -480,6 +480,22 @@ export interface CombatEnemyState {
   intentTile: GridPoint | null;
 }
 
+export interface CombatEnemyUnit extends CombatEnemyState {
+  id: string;
+  name: string;
+  rank: string;
+  tier: 'regular' | 'elite';
+  isLeader: boolean;
+  batonDamage: number;
+  stepSpeed: number;
+  drinkResist: number;
+  poisonTickDmg: number;
+  armorReduction: number;
+  persuasionResist: number;
+  defeated: boolean;
+  defeatReason: 'ko' | 'persuade' | null;
+}
+
 export interface CombatState {
   officer: PatrolOfficerDef;
   phase: CombatPhase;
@@ -488,7 +504,12 @@ export interface CombatState {
   talkOpen: boolean;
   brewMenuOpen: boolean;
   player: CombatPlayerState;
+  /** Always mirrors the currently targeted enemy unit for backwards compatibility */
   enemy: CombatEnemyState;
+  /** Full enemy squad (2 enemies for regular encounters, 3 for elite encounters) */
+  enemies: CombatEnemyUnit[];
+  /** Currently targeted enemy ID */
+  selectedEnemyId: string;
   tileEffects: CombatTileEffect[];
   floatingTexts: CombatFloatingText[];
   skillAnims: CombatSkillAnim[];
@@ -583,12 +604,147 @@ export function computeOfficerIntent(
   return { label: '逼近并亮出警棍', tile: { x: player.gx, y: player.gy } };
 }
 
+const ESCORT_PROFILES: Record<
+  MapId,
+  Array<{ name: string; rank: string; line: string }>
+> = {
+  yard: [
+    { name: '托马斯', rank: '见习夜哨', line: '长官！我从巷尾绕过来包抄了！' },
+    { name: '哈里斯', rank: '提灯辅警', line: '站住，北巷另一头也被我堵死了！' },
+  ],
+  cellar: [
+    { name: '舒尔茨', rank: '稽查随从', line: '封住楼梯口，别让线人跑进暗渠！' },
+    { name: '迈尔', rank: '暗探哨兵', line: '督察下令了，一律就地盘查！' },
+  ],
+  park: [
+    { name: '卢卡斯', rank: '广场警卫', line: '戒严线增援已到，听候长官指令！' },
+    { name: '费舍尔', rank: '铁哨副警', line: '雕像四周已合围，别想趁乱溜走！' },
+  ],
+  harbor: [
+    { name: '科尔', rank: '栈桥水警', line: '港务增援就位，封锁通往货船的跳板！' },
+    { name: '布鲁克', rank: '码头护卫', line: '海风再大也别想蒙混过关！' },
+  ],
+};
+
+function toEnemySnapshot(u: CombatEnemyUnit): CombatEnemyState {
+  return {
+    gx: u.gx,
+    gy: u.gy,
+    hp: u.hp,
+    maxHp: u.maxHp,
+    resolve: u.resolve,
+    maxResolve: u.maxResolve,
+    alertLevel: u.alertLevel,
+    poisonedTurns: u.poisonedTurns,
+    drowsyTurns: u.drowsyTurns,
+    coughingTurns: u.coughingTurns,
+    stunnedTurns: u.stunnedTurns,
+    distractedTarget: u.distractedTarget,
+    lastSpeechText: u.lastSpeechText,
+    lastSpeechNonce: u.lastSpeechNonce,
+    intentLabel: u.intentLabel,
+    intentTile: u.intentTile,
+  };
+}
+
+function getActiveEnemyUnit(state: CombatState): CombatEnemyUnit {
+  return (
+    state.enemies.find((u) => u.id === state.selectedEnemyId && !u.defeated) ??
+    state.enemies.find((u) => !u.defeated) ??
+    state.enemies[0]
+  );
+}
+
+function patchActiveEnemy(
+  state: CombatState,
+  patch: Partial<CombatEnemyUnit>
+): { enemies: CombatEnemyUnit[]; enemy: CombatEnemyState; selectedEnemyId: string } {
+  const target = getActiveEnemyUnit(state);
+  const enemies = state.enemies.map((u) => (u.id === target.id ? { ...u, ...patch } : u));
+  const nextSelected =
+    enemies.find((u) => u.id === target.id && !u.defeated) ??
+    enemies.find((u) => !u.defeated) ??
+    enemies[0];
+  return {
+    enemies,
+    selectedEnemyId: nextSelected.id,
+    enemy: toEnemySnapshot(nextSelected),
+  };
+}
+
+/**
+ * Switch the currently targeted surviving enemy (free action, 0 AP).
+ */
+export function applySelectTarget(state: CombatState, enemyId: string): CombatState {
+  const found = state.enemies.find((u) => u.id === enemyId && !u.defeated);
+  if (!found) return state;
+  return {
+    ...state,
+    selectedEnemyId: found.id,
+    enemy: toEnemySnapshot(found),
+  };
+}
+
+function findEscortSpawnTile(
+  origin: GridPoint,
+  occupied: GridPoint[],
+  walkable: WalkabilityGrid
+): GridPoint {
+  const isOccupied = (x: number, y: number) => occupied.some((o) => o.x === x && o.y === y);
+  const offsets: GridPoint[] = [
+    { x: 1, y: 1 },
+    { x: -1, y: 1 },
+    { x: 1, y: -1 },
+    { x: -1, y: -1 },
+    { x: 2, y: 0 },
+    { x: 0, y: 2 },
+    { x: -2, y: 0 },
+    { x: 0, y: -2 },
+    { x: 2, y: 1 },
+    { x: 1, y: 2 },
+    { x: -2, y: 1 },
+    { x: 1, y: -2 },
+    { x: 2, y: -1 },
+    { x: -1, y: 2 },
+    { x: 1, y: 0 },
+    { x: -1, y: 0 },
+    { x: 0, y: 1 },
+    { x: 0, y: -1 },
+  ];
+  for (const off of offsets) {
+    const nx = origin.x + off.x;
+    const ny = origin.y + off.y;
+    if (nx < 1 || ny < 1 || nx >= walkable.width - 1 || ny >= walkable.height - 1) continue;
+    if (!walkable.isWalkable(nx, ny)) continue;
+    if (isOccupied(nx, ny)) continue;
+    return { x: nx, y: ny };
+  }
+  for (let r = 2; r <= 5; r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        const nx = origin.x + dx;
+        const ny = origin.y + dy;
+        if (nx < 1 || ny < 1 || nx >= walkable.width - 1 || ny >= walkable.height - 1) continue;
+        if (!walkable.isWalkable(nx, ny)) continue;
+        if (isOccupied(nx, ny)) continue;
+        return { x: nx, y: ny };
+      }
+    }
+  }
+  return {
+    x: Math.min(walkable.width - 2, origin.x + 1),
+    y: origin.y,
+  };
+}
+
 export function createCombatState(
   officer: PatrolOfficerDef,
   playerWorldPos: GridPoint,
   officerWorldPos: GridPoint,
-  chaosState?: ChaosWorldState | null
+  chaosState?: ChaosWorldState | null,
+  walkable?: WalkabilityGrid
 ): CombatState {
+  const spawnGrid = walkable ?? UNIFIED_WORLD_BLUEPRINT.baseWalkable;
   const px = Math.round(playerWorldPos.x);
   const py = Math.round(playerWorldPos.y);
   let ex = Math.round(officerWorldPos.x);
@@ -640,8 +796,8 @@ export function createCombatState(
   const player: CombatPlayerState = {
     gx: px,
     gy: py,
-    hp: 60 + hpShield,
-    maxHp: 60 + hpShield,
+    hp: 78 + hpShield,
+    maxHp: 78 + hpShield,
     ap: 3 + apBoost,
     maxAp: 3 + apBoost,
     guarding: false,
@@ -650,7 +806,13 @@ export function createCombatState(
     brewedDrink: freeDrink ? 'poison_brew' : 'none',
     drinksOffered: 0,
   };
-  const enemy: CombatEnemyState = {
+
+  const leader: CombatEnemyUnit = {
+    id: `${officer.id}_lead`,
+    name: officer.name,
+    rank: officer.rank,
+    tier: officer.tier,
+    isLeader: true,
     gx: ex,
     gy: ey,
     hp: officer.maxHp,
@@ -667,10 +829,72 @@ export function createCombatState(
     lastSpeechNonce: 1,
     intentLabel: officer.tier === 'elite' ? '高度戒备 · 威压逼近' : '戒备盘问',
     intentTile: null,
+    batonDamage: officer.batonDamage,
+    stepSpeed: officer.stepSpeed ?? 2,
+    drinkResist: officer.drinkResist ?? 0,
+    poisonTickDmg: officer.poisonTickDmg ?? 11,
+    armorReduction: officer.armorReduction ?? 0,
+    persuasionResist: officer.persuasionResist ?? 0,
+    defeated: false,
+    defeatReason: null,
   };
-  const intent = computeOfficerIntent(enemy, player);
-  enemy.intentLabel = intent.label;
-  enemy.intentTile = intent.tile;
+  const leaderIntent = computeOfficerIntent(leader, player, spawnGrid);
+  leader.intentLabel = leaderIntent.label;
+  leader.intentTile = leaderIntent.tile;
+
+  // Multi-enemy squad: regular officers bring 1 backup constable (2 total); elites bring 2 escorts (3 total)!
+  const escortCount = officer.tier === 'elite' ? 2 : 1;
+  const profiles = ESCORT_PROFILES[officer.district] ?? ESCORT_PROFILES.yard;
+  const occupied: GridPoint[] = [
+    { x: px, y: py },
+    { x: ex, y: ey },
+  ];
+  const escorts: CombatEnemyUnit[] = [];
+  for (let i = 0; i < escortCount; i++) {
+    const pos = findEscortSpawnTile({ x: ex, y: ey }, occupied, spawnGrid);
+    occupied.push(pos);
+    const prof = profiles[i % profiles.length];
+    const escortMaxHp = officer.tier === 'elite' ? 46 : 38;
+    const escortMaxResolve = officer.tier === 'elite' ? 30 : 24;
+    const escort: CombatEnemyUnit = {
+      id: `${officer.id}_escort_${i + 1}`,
+      name: prof.name,
+      rank: prof.rank,
+      tier: 'regular',
+      isLeader: false,
+      gx: pos.x,
+      gy: pos.y,
+      hp: escortMaxHp,
+      maxHp: escortMaxHp,
+      resolve: Math.max(10, escortMaxResolve - opinion * 3),
+      maxResolve: escortMaxResolve,
+      alertLevel: opinion >= 1 ? 0 : 1,
+      poisonedTurns: 0,
+      drowsyTurns: 0,
+      coughingTurns: 0,
+      stunnedTurns: 0,
+      distractedTarget: null,
+      lastSpeechText: prof.line,
+      lastSpeechNonce: 0,
+      intentLabel: '协防逼近',
+      intentTile: null,
+      batonDamage: officer.tier === 'elite' ? 11 : 8,
+      stepSpeed: 2,
+      drinkResist: 0,
+      poisonTickDmg: 11,
+      armorReduction: 0,
+      persuasionResist: 0,
+      defeated: false,
+      defeatReason: null,
+    };
+    const eIntent = computeOfficerIntent(escort, player, spawnGrid);
+    escort.intentLabel = eIntent.label;
+    escort.intentTile = eIntent.tile;
+    escorts.push(escort);
+  }
+
+  const enemies: CombatEnemyUnit[] = [leader, ...escorts];
+  const enemy = toEnemySnapshot(leader);
 
   const chaosIntroLogs: CombatLogEntry[] = [];
   if (opinion > 0) {
@@ -708,17 +932,28 @@ export function createCombatState(
     brewMenuOpen: false,
     player,
     enemy,
+    enemies,
+    selectedEnemyId: leader.id,
     tileEffects: syncedTiles,
     floatingTexts: [
       {
         id: makeFxId('ft'),
         gx: ex,
         gy: ey,
-        text: '！发现目标',
+        text: `！${enemies.length}人小队合围`,
         tone: 'status',
         createdAt: performance.now(),
-        durationMs: 1400,
+        durationMs: 1650,
       },
+      ...escorts.map((esc) => ({
+        id: makeFxId('ft'),
+        gx: esc.gx,
+        gy: esc.gy,
+        text: `增援 · ${esc.name}`,
+        tone: 'info' as const,
+        createdAt: performance.now(),
+        durationMs: 1450,
+      })),
     ],
     skillAnims: [],
     combatLog: [
@@ -728,11 +963,17 @@ export function createCombatState(
         text: officer.introLine,
         tone: 'enemy',
       },
+      {
+        id: makeFxId('log'),
+        speaker: '增援包抄',
+        text: `${escorts.map((e) => `${e.name}(${e.rank})`).join('、')}已赶到现场，共 ${enemies.length} 名敌方单位！点击上方目标卡片或按 Tab 切换目标。`,
+        tone: 'system',
+      },
       ...chaosIntroLogs,
       {
         id: makeFxId('log'),
         speaker: '战术提示',
-        text: '可「破坏地形」触发滑动指针 QTE 制造减益地面；也可「嘴炮说服」瓦解指挥链或动摇戒心。',
+        text: '可「破坏地形」触发 QTE 制造减益地面；「声东击西」可同时引开多名巡警；「嘴炮说服」可逐个瓦解敌方戒心。',
         tone: 'system',
       },
     ],
@@ -804,24 +1045,27 @@ export function computeTargetTiles(
   state: CombatState,
   walkable: WalkabilityGrid
 ): GridPoint[] {
-  const { player, enemy, actionMode } = state;
+  const { player, actionMode } = state;
+  const alive = state.enemies.filter((u) => !u.defeated);
   if (state.phase !== 'player' || player.ap <= 0) return [];
   if (actionMode === 'move') {
     return computeReachableTiles(
       { x: player.gx, y: player.gy },
-      [{ x: enemy.gx, y: enemy.gy }],
+      alive.map((u) => ({ x: u.gx, y: u.gy })),
       walkable,
       MOVE_RANGE_TILES
     );
   }
   if (actionMode === 'offer_drink') {
     if (player.brewedDrink === 'none') return [];
-    const dist = gridChebyshev({ x: player.gx, y: player.gy }, { x: enemy.gx, y: enemy.gy });
-    return dist <= OFFER_DRINK_RANGE ? [{ x: enemy.gx, y: enemy.gy }] : [];
+    return alive
+      .filter((u) => gridChebyshev({ x: player.gx, y: player.gy }, { x: u.gx, y: u.gy }) <= OFFER_DRINK_RANGE)
+      .map((u) => ({ x: u.gx, y: u.gy }));
   }
   if (actionMode === 'strike') {
-    const dist = gridChebyshev({ x: player.gx, y: player.gy }, { x: enemy.gx, y: enemy.gy });
-    return dist <= STRIKE_RANGE ? [{ x: enemy.gx, y: enemy.gy }] : [];
+    return alive
+      .filter((u) => gridChebyshev({ x: player.gx, y: player.gy }, { x: u.gx, y: u.gy }) <= STRIKE_RANGE)
+      .map((u) => ({ x: u.gx, y: u.gy }));
   }
   if (actionMode === 'distraction' || actionMode === 'tripwire' || actionMode === 'sabotage') {
     const range =
@@ -839,7 +1083,7 @@ export function computeTargetTiles(
         if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
         if (!walkable.isWalkable(nx, ny)) continue;
         if (nx === player.gx && ny === player.gy) continue;
-        if (actionMode !== 'sabotage' && nx === enemy.gx && ny === enemy.gy) continue;
+        if (actionMode !== 'sabotage' && alive.some((u) => u.gx === nx && u.gy === ny)) continue;
         if (Math.abs(dx) + Math.abs(dy) <= range + 1) {
           res.push({ x: nx, y: ny });
         }
@@ -885,53 +1129,104 @@ function appendLog(
 }
 
 function checkOfficerDefeated(state: CombatState): CombatState {
-  if (state.enemy.hp <= 0) {
-    return {
-      ...state,
-      phase: 'victory',
-      victoryReason: 'ko',
-      talkOpen: false,
-      brewMenuOpen: false,
-      pendingEnemyTurn: false,
-      enemy: {
-        ...state.enemy,
-        hp: 0,
-        lastSpeechText: state.officer.koWinLine,
-        lastSpeechNonce: state.enemy.lastSpeechNonce + 1,
-      },
-      resolutionNote: `${state.officer.name}已失去行动能力，街区暂时解除封锁。`,
-      combatLog: appendLog(
-        state.combatLog,
-        state.officer.name,
-        state.officer.koWinLine,
+  let logList = state.combatLog;
+  let fxList = state.floatingTexts;
+  let moraleShock = 0;
+
+  const updatedEnemies = state.enemies.map((u) => {
+    if (u.defeated) return u;
+    if (u.hp <= 0) {
+      logList = appendLog(
+        logList,
+        u.name,
+        u.isLeader ? state.officer.koWinLine : '唔……我先撑不住退开了……',
         'enemy'
-      ),
-    };
-  }
-  if (state.enemy.resolve <= 0) {
+      );
+      fxList = appendFloat(fxList, u.gx, u.gy, `${u.name}倒地`, 'damage');
+      if (u.isLeader) moraleShock = Math.max(moraleShock, 10);
+      return {
+        ...u,
+        hp: 0,
+        defeated: true,
+        defeatReason: 'ko' as const,
+        lastSpeechText: u.isLeader ? state.officer.koWinLine : '唔……别打了，我退开……',
+        lastSpeechNonce: u.lastSpeechNonce + 1,
+      };
+    }
+    if (u.resolve <= 0) {
+      logList = appendLog(
+        logList,
+        u.name,
+        u.isLeader ? state.officer.persuadeWinLine : '行、行吧，长官不拦我也不管了，我先撤了。',
+        'persuade'
+      );
+      fxList = appendFloat(fxList, u.gx, u.gy, `${u.name}放下警棍`, 'persuade');
+      if (u.isLeader) moraleShock = Math.max(moraleShock, 12);
+      return {
+        ...u,
+        resolve: 0,
+        defeated: true,
+        defeatReason: 'persuade' as const,
+        lastSpeechText: u.isLeader ? state.officer.persuadeWinLine : '这趟差事我不管了……',
+        lastSpeechNonce: u.lastSpeechNonce + 1,
+      };
+    }
+    return u;
+  });
+
+  // Taking out the squad leader shakes the surviving escorts' resolve!
+  const finalEnemies =
+    moraleShock > 0
+      ? updatedEnemies.map((u) => {
+          if (u.defeated || u.isLeader) return u;
+          const nextRes = Math.max(0, u.resolve - moraleShock);
+          if (nextRes === 0) {
+            logList = appendLog(logList, u.name, '见长官收手，犹豫片刻后也默默退到了巷口。', 'persuade');
+            fxList = appendFloat(fxList, u.gx, u.gy, '士气崩溃 · 撤退', 'persuade');
+            return {
+              ...u,
+              resolve: 0,
+              defeated: true,
+              defeatReason: 'persuade' as const,
+            };
+          }
+          return { ...u, resolve: nextRes };
+        })
+      : updatedEnemies;
+
+  const remaining = finalEnemies.filter((u) => !u.defeated);
+  if (remaining.length === 0) {
+    const persuadeCount = finalEnemies.filter((u) => u.defeatReason === 'persuade').length;
+    const isPersuadeWin = persuadeCount >= Math.ceil(finalEnemies.length / 2);
+    const leader = finalEnemies.find((u) => u.isLeader) ?? finalEnemies[0];
     return {
       ...state,
       phase: 'victory',
-      victoryReason: 'persuade',
+      victoryReason: isPersuadeWin ? 'persuade' : 'ko',
       talkOpen: false,
       brewMenuOpen: false,
       pendingEnemyTurn: false,
-      enemy: {
-        ...state.enemy,
-        resolve: 0,
-        lastSpeechText: state.officer.persuadeWinLine,
-        lastSpeechNonce: state.enemy.lastSpeechNonce + 1,
-      },
-      resolutionNote: `你成功动摇了${state.officer.name}的戒心，他收起警棍放你通行！`,
-      combatLog: appendLog(
-        state.combatLog,
-        state.officer.name,
-        state.officer.persuadeWinLine,
-        'persuade'
-      ),
+      enemies: finalEnemies,
+      selectedEnemyId: leader.id,
+      enemy: toEnemySnapshot(leader),
+      floatingTexts: fxList,
+      combatLog: logList,
+      resolutionNote: isPersuadeWin
+        ? `你瓦解了${state.officer.name}及其小队（共 ${finalEnemies.length} 人）的戒心，街区重新放行！`
+        : `你成功制服了${state.officer.name}及其小队（共 ${finalEnemies.length} 人），封锁暂时解除。`,
     };
   }
-  return state;
+
+  const nextSelected =
+    remaining.find((u) => u.id === state.selectedEnemyId) ?? remaining[0];
+  return {
+    ...state,
+    enemies: finalEnemies,
+    selectedEnemyId: nextSelected.id,
+    enemy: toEnemySnapshot(nextSelected),
+    floatingTexts: fxList,
+    combatLog: logList,
+  };
 }
 
 /**
@@ -959,13 +1254,17 @@ export function applyPlayerMove(state: CombatState, dest: GridPoint): CombatStat
     }),
     combatLog: appendLog(state.combatLog, '行动', `你借着雨雾挪步至 (${dest.x}, ${dest.y})。`, 'player'),
   };
-  next.enemy = {
-    ...next.enemy,
-    ...(() => {
-      const intent = computeOfficerIntent(next.enemy, next.player);
-      return { intentLabel: intent.label, intentTile: intent.tile };
-    })(),
-  };
+  const refreshedEnemies = next.enemies.map((u) => {
+    if (u.defeated) return u;
+    const intent = computeOfficerIntent(u, next.player);
+    return { ...u, intentLabel: intent.label, intentTile: intent.tile };
+  });
+  const sel =
+    refreshedEnemies.find((u) => u.id === next.selectedEnemyId && !u.defeated) ??
+    refreshedEnemies.find((u) => !u.defeated) ??
+    refreshedEnemies[0];
+  next.enemies = refreshedEnemies;
+  next.enemy = toEnemySnapshot(sel);
   if (apLeft <= 0) {
     next.pendingEnemyTurn = true;
     next.phase = 'enemy';
@@ -1029,76 +1328,76 @@ export function applyOfferDrink(state: CombatState): CombatState {
   if (state.phase !== 'player' || state.player.ap <= 0) return state;
   const drink = state.player.brewedDrink;
   if (drink === 'none') return state;
+  const target = getActiveEnemyUnit(state);
 
   const dist = gridChebyshev(
     { x: state.player.gx, y: state.player.gy },
-    { x: state.enemy.gx, y: state.enemy.gy }
+    { x: target.gx, y: target.gy }
   );
   if (dist > OFFER_DRINK_RANGE) {
     return {
       ...state,
-      floatingTexts: appendFloat(state.floatingTexts, state.enemy.gx, state.enemy.gy, '距离太远', 'info'),
+      floatingTexts: appendFloat(state.floatingTexts, target.gx, target.gy, '距离太远', 'info'),
     };
   }
 
   const recipe = BREW_RECIPE_MAP[drink];
-  const isElite = state.officer.tier === 'elite';
+  const isElite = target.tier === 'elite';
   const debuffs = getEnemyFloorDebuffs(state);
-  const poisonResistDisabled = state.disabledEliteTraits.includes('poison_resist');
-  const resist = poisonResistDisabled ? 0 : (state.officer.drinkResist ?? 0);
-  // Regular calm officers drink easily; alert elites actively scrutinize drinks unless distracted, hidden, or drowsy!
+  const poisonResistDisabled = target.isLeader && state.disabledEliteTraits.includes('poison_resist');
+  const resist = poisonResistDisabled ? 0 : target.drinkResist;
   const distracted =
-    Boolean(state.enemy.distractedTarget) ||
-    state.enemy.drowsyTurns > 0 ||
+    Boolean(target.distractedTarget) ||
+    target.drowsyTurns > 0 ||
     state.player.hiddenTurns > 0 ||
     poisonResistDisabled ||
-    (!isElite && state.enemy.alertLevel <= 0);
+    (!isElite && target.alertLevel <= 0);
   const rollMod = 1 + (debuffs.onGloom ? 2 : 0) + (state.chaosOpinion >= 2 ? 1 : 0);
   const d1 = 1 + Math.floor(Math.random() * 6);
   const d2 = 1 + Math.floor(Math.random() * 6);
-  const drinkDc = Math.max(4, 7 + resist + (state.enemy.alertLevel === 2 ? 1 : 0) - state.chaosOpinion);
+  const drinkDc = Math.max(4, 7 + resist + (target.alertLevel === 2 ? 1 : 0) - state.chaosOpinion);
   const acceptedFully = distracted || d1 + d2 + rollMod >= drinkDc;
 
   const dmg = acceptedFully ? recipe.instantDamage : Math.ceil(recipe.instantDamage * (isElite ? 0.35 : 0.6));
   const resDmg = acceptedFully ? recipe.resolveDamage : Math.ceil(recipe.resolveDamage * (isElite ? 0.35 : 0.5));
 
-  const nextEnemy: CombatEnemyState = {
-    ...state.enemy,
-    hp: Math.max(0, state.enemy.hp - dmg),
-    resolve: Math.max(0, state.enemy.resolve - resDmg),
-    poisonedTurns: drink === 'poison_brew' ? Math.max(state.enemy.poisonedTurns, acceptedFully ? 3 : 2) : state.enemy.poisonedTurns,
-    drowsyTurns: drink === 'sleep_draft' ? Math.max(state.enemy.drowsyTurns, acceptedFully ? 2 : 1) : state.enemy.drowsyTurns,
-    coughingTurns: drink === 'spicy_tonic' ? Math.max(state.enemy.coughingTurns, acceptedFully ? 2 : 1) : state.enemy.coughingTurns,
-    alertLevel: drink === 'sleep_draft' ? 0 : state.enemy.alertLevel,
+  const nextEnemyDraft: CombatEnemyUnit = {
+    ...target,
+    hp: Math.max(0, target.hp - dmg),
+    resolve: Math.max(0, target.resolve - resDmg),
+    poisonedTurns: drink === 'poison_brew' ? Math.max(target.poisonedTurns, acceptedFully ? 3 : 2) : target.poisonedTurns,
+    drowsyTurns: drink === 'sleep_draft' ? Math.max(target.drowsyTurns, acceptedFully ? 2 : 1) : target.drowsyTurns,
+    coughingTurns: drink === 'spicy_tonic' ? Math.max(target.coughingTurns, acceptedFully ? 2 : 1) : target.coughingTurns,
+    alertLevel: drink === 'sleep_draft' ? 0 : target.alertLevel,
     lastSpeechText: recipe.drinkLine,
-    lastSpeechNonce: state.enemy.lastSpeechNonce + 1,
+    lastSpeechNonce: target.lastSpeechNonce + 1,
   };
+  const intent = computeOfficerIntent(nextEnemyDraft, state.player);
+  nextEnemyDraft.intentLabel = intent.label;
+  nextEnemyDraft.intentTile = intent.tile;
+  const patched = patchActiveEnemy(state, nextEnemyDraft);
 
   let fxList = appendFloat(
     state.floatingTexts,
-    nextEnemy.gx,
-    nextEnemy.gy,
+    target.gx,
+    target.gy,
     dmg > 0 ? `-${dmg} 喝下${recipe.shortLabel}！` : `中招：${recipe.shortLabel}！`,
     'poison'
   );
   if (drink === 'poison_brew') {
-    fxList = appendFloat(fxList, nextEnemy.gx, nextEnemy.gy, '☠ 中毒 3回合', 'damage');
+    fxList = appendFloat(fxList, target.gx, target.gy, '☠ 中毒 3回合', 'damage');
   } else if (drink === 'sleep_draft') {
-    fxList = appendFloat(fxList, nextEnemy.gx, nextEnemy.gy, '昏睡 2回合', 'status');
+    fxList = appendFloat(fxList, target.gx, target.gy, '昏睡 2回合', 'status');
   } else if (drink === 'spicy_tonic') {
-    fxList = appendFloat(fxList, nextEnemy.gx, nextEnemy.gy, '呛咳虚弱', 'status');
+    fxList = appendFloat(fxList, target.gx, target.gy, '呛咳虚弱', 'status');
   }
 
   const nextEffects: CombatTileEffect[] = [
     ...state.tileEffects.filter((e) => e.kind !== 'poison_spill'),
     ...(drink === 'poison_brew'
-      ? [{ id: makeFxId('fx'), kind: 'poison_spill' as const, gx: nextEnemy.gx, gy: nextEnemy.gy, turnsLeft: 3 }]
+      ? [{ id: makeFxId('fx'), kind: 'poison_spill' as const, gx: target.gx, gy: target.gy, turnsLeft: 3 }]
       : []),
   ];
-
-  const intent = computeOfficerIntent(nextEnemy, state.player);
-  nextEnemy.intentLabel = intent.label;
-  nextEnemy.intentTile = intent.tile;
 
   const apLeft = state.player.ap - 1;
   let next: CombatState = {
@@ -1110,33 +1409,33 @@ export function applyOfferDrink(state: CombatState): CombatState {
       brewedDrink: 'none',
       drinksOffered: state.player.drinksOffered + 1,
     },
-    enemy: nextEnemy,
+    ...patched,
     tileEffects: nextEffects,
     floatingTexts: fxList,
     skillAnims: appendAnim(state.skillAnims, {
       kind: 'offer_drink',
       fromGx: state.player.gx,
       fromGy: state.player.gy,
-      toGx: nextEnemy.gx,
-      toGy: nextEnemy.gy,
+      toGx: target.gx,
+      toGy: target.gy,
       durationMs: 960,
       variant: acceptedFully ? drink : `${drink}_resist`,
       shakePx: acceptedFully ? 4.2 : 2.2,
       hitTarget: 'enemy',
     }),
     lastRollSummary: distracted
-      ? `${recipe.name}直接见效（戒心未防）`
+      ? `${recipe.name}直接见效（${target.name}未防）`
       : `劝饮检定：${d1}+${d2}+${rollMod}=${d1 + d2 + rollMod}（${acceptedFully ? '全额喝下' : '浅尝中招'}）`,
     combatLog: appendLog(
       appendLog(
         state.combatLog,
         '请他喝',
         acceptedFully
-          ? `你笑着递上「${recipe.name}」，${state.officer.name}抹了抹雨水仰头喝了大半！`
-          : `${state.officer.name}起疑抿了一口「${recipe.name}」，药效仍悄悄渗进胃里！`,
+          ? `你笑着递上「${recipe.name}」，${target.name}抹了抹雨水仰头喝了大半！`
+          : `${target.name}起疑抿了一口「${recipe.name}」，药效仍悄悄渗进胃里！`,
         'player'
       ),
-      state.officer.name,
+      target.name,
       recipe.drinkLine,
       'enemy'
     ),
@@ -1156,27 +1455,42 @@ export function applyOfferDrink(state: CombatState): CombatState {
 export function applyDistraction(state: CombatState, target: GridPoint): CombatState {
   if (state.phase !== 'player' || state.player.ap <= 0) return state;
   const apLeft = state.player.ap - 1;
-  const nextEnemy: CombatEnemyState = {
-    ...state.enemy,
-    distractedTarget: target,
-    alertLevel: state.enemy.alertLevel === 2 ? 1 : 0,
-    lastSpeechText: '嗯？那边什么响动……别跑，站那儿！',
-    lastSpeechNonce: state.enemy.lastSpeechNonce + 1,
-  };
-  const intent = computeOfficerIntent(nextEnemy, state.player);
-  nextEnemy.intentLabel = intent.label;
-  nextEnemy.intentTile = intent.tile;
+  let luredCount = 0;
+  const nextEnemies = state.enemies.map((u) => {
+    if (u.defeated) return u;
+    const d = gridChebyshev({ x: u.gx, y: u.gy }, target);
+    if (d <= 6 || u.id === state.selectedEnemyId) {
+      luredCount++;
+      const updated: CombatEnemyUnit = {
+        ...u,
+        distractedTarget: target,
+        alertLevel: (u.alertLevel === 2 ? 1 : 0) as 0 | 1 | 2,
+        lastSpeechText: '嗯？那边什么响动……过去看看！',
+        lastSpeechNonce: u.lastSpeechNonce + 1,
+      };
+      const intent = computeOfficerIntent(updated, state.player);
+      updated.intentLabel = intent.label;
+      updated.intentTile = intent.tile;
+      return updated;
+    }
+    return u;
+  });
+  const sel =
+    nextEnemies.find((u) => u.id === state.selectedEnemyId && !u.defeated) ??
+    nextEnemies.find((u) => !u.defeated) ??
+    nextEnemies[0];
 
   const next: CombatState = {
     ...state,
     actionMode: 'move',
     player: { ...state.player, ap: apLeft },
-    enemy: nextEnemy,
+    enemies: nextEnemies,
+    enemy: toEnemySnapshot(sel),
     tileEffects: [
       ...state.tileEffects.filter((e) => e.kind !== 'distraction'),
       { id: makeFxId('fx'), kind: 'distraction', gx: target.x, gy: target.y, turnsLeft: 2 },
     ],
-    floatingTexts: appendFloat(state.floatingTexts, target.x, target.y, '叮——声东击西', 'status'),
+    floatingTexts: appendFloat(state.floatingTexts, target.x, target.y, `叮——引开${luredCount}人`, 'status'),
     skillAnims: appendAnim(state.skillAnims, {
       kind: 'distraction',
       fromGx: state.player.gx,
@@ -1188,7 +1502,7 @@ export function applyDistraction(state: CombatState, target: GridPoint): CombatS
     combatLog: appendLog(
       state.combatLog,
       '声东击西',
-      `你朝 (${target.x}, ${target.y}) 弹出一枚硬币，${state.officer.name}的视线顿时被吸引过去（戒心下降）！`,
+      `你朝 (${target.x}, ${target.y}) 弹出一枚硬币，成功引开了 ${luredCount} 名敌人的视线（戒心下降）！`,
       'player'
     ),
   };
@@ -1296,49 +1610,54 @@ export function applySmokeVial(state: CombatState): CombatState {
  */
 export function applyFlashlightStrike(state: CombatState): CombatState {
   if (state.phase !== 'player' || state.player.ap <= 0) return state;
+  const target = getActiveEnemyUnit(state);
   const dist = gridChebyshev(
     { x: state.player.gx, y: state.player.gy },
-    { x: state.enemy.gx, y: state.enemy.gy }
+    { x: target.gx, y: target.gy }
   );
   if (dist > STRIKE_RANGE) {
     return {
       ...state,
-      floatingTexts: appendFloat(state.floatingTexts, state.enemy.gx, state.enemy.gy, '射程外', 'info'),
+      floatingTexts: appendFloat(state.floatingTexts, target.gx, target.gy, '射程外', 'info'),
     };
   }
   const impaired =
-    state.enemy.drowsyTurns > 0 ||
-    state.enemy.stunnedTurns > 0 ||
-    state.enemy.poisonedTurns > 0 ||
-    state.enemy.coughingTurns > 0 ||
-    Boolean(state.enemy.distractedTarget);
-  const bonus = impaired ? 10 : 0;
+    target.drowsyTurns > 0 ||
+    target.stunnedTurns > 0 ||
+    target.poisonedTurns > 0 ||
+    target.coughingTurns > 0 ||
+    Boolean(target.distractedTarget);
+  const bonus = impaired ? 12 : 0;
   const enemyDebuffs = getEnemyFloorDebuffs(state);
   const armorBroken =
-    state.disabledEliteTraits.includes('armor') || enemyDebuffs.armorStripped;
+    (target.isLeader && state.disabledEliteTraits.includes('armor')) || enemyDebuffs.armorStripped;
   const armorScale =
-    !impaired && !armorBroken && state.officer.armorReduction
-      ? 1 - state.officer.armorReduction
+    !impaired && !armorBroken && target.armorReduction
+      ? 1 - target.armorReduction
       : 1;
-  const dmg = Math.max(4, Math.round((11 + bonus) * armorScale));
-  const nextEnemy: CombatEnemyState = {
-    ...state.enemy,
-    hp: Math.max(0, state.enemy.hp - dmg),
-    resolve: Math.max(0, state.enemy.resolve - 4),
+  const dmg = Math.max(5, Math.round((13 + bonus) * armorScale));
+  const patched = patchActiveEnemy(state, {
+    hp: Math.max(0, target.hp - dmg),
+    resolve: Math.max(0, target.resolve - 4),
     alertLevel: 2,
-    lastSpeechText: bonus > 0 ? '啊！眼睛睁不开了——你偷袭！' : state.officer.tier === 'elite' ? '就这点力气？厚大衣可不是摆设！' : '竟敢还手！吃我一警棍！',
-    lastSpeechNonce: state.enemy.lastSpeechNonce + 1,
-  };
+    lastSpeechText:
+      bonus > 0
+        ? '啊！眼睛睁不开了——你偷袭！'
+        : target.tier === 'elite'
+        ? '就这点力气？厚大衣可不是摆设！'
+        : '竟敢还手！吃我一警棍！',
+    lastSpeechNonce: target.lastSpeechNonce + 1,
+  });
   const apLeft = state.player.ap - 1;
   let next: CombatState = {
     ...state,
     actionMode: 'move',
     player: { ...state.player, ap: apLeft, hiddenTurns: 0 },
-    enemy: nextEnemy,
+    ...patched,
     floatingTexts: appendFloat(
       state.floatingTexts,
-      nextEnemy.gx,
-      nextEnemy.gy,
+      target.gx,
+      target.gy,
       bonus > 0 ? `-${dmg} 趁虚突袭！` : `-${dmg} 强光近击`,
       'damage'
     ),
@@ -1346,8 +1665,8 @@ export function applyFlashlightStrike(state: CombatState): CombatState {
       kind: 'strike',
       fromGx: state.player.gx,
       fromGy: state.player.gy,
-      toGx: nextEnemy.gx,
-      toGy: nextEnemy.gy,
+      toGx: target.gx,
+      toGy: target.gy,
       durationMs: 680,
       variant: bonus > 0 ? 'crit' : 'normal',
       shakePx: bonus > 0 ? 7.5 : 4.5,
@@ -1357,8 +1676,8 @@ export function applyFlashlightStrike(state: CombatState): CombatState {
       state.combatLog,
       '近身突袭',
       bonus > 0
-        ? `你趁${state.officer.name}破绽大露，反手一记黄铜手电重击造成 ${dmg} 点伤害！`
-        : `你用强光晃花${state.officer.name}双眼并趁机抢攻，造成 ${dmg} 点伤害。`,
+        ? `你趁${target.name}破绽大露，反手一记黄铜手电重击造成 ${dmg} 点伤害！`
+        : `你用强光晃花${target.name}双眼并趁机抢攻，造成 ${dmg} 点伤害。`,
       'player'
     ),
   };
@@ -1411,16 +1730,20 @@ export function applyGuard(state: CombatState): CombatState {
  */
 export function applyEscape(state: CombatState): CombatState {
   if (state.phase !== 'player' || state.player.ap <= 0) return state;
-  const dist = gridChebyshev(
-    { x: state.player.gx, y: state.player.gy },
-    { x: state.enemy.gx, y: state.enemy.gy }
+  const alive = state.enemies.filter((u) => !u.defeated);
+  const nearestDist =
+    alive.length > 0
+      ? Math.min(
+          ...alive.map((u) =>
+            gridChebyshev({ x: state.player.gx, y: state.player.gy }, { x: u.gx, y: u.gy })
+          )
+        )
+      : 99;
+  const allNeutralized = alive.every(
+    (u) => u.drowsyTurns > 0 || u.stunnedTurns > 0 || Boolean(u.distractedTarget)
   );
   const guaranteed =
-    state.player.hiddenTurns > 0 ||
-    state.enemy.drowsyTurns > 0 ||
-    state.enemy.stunnedTurns > 0 ||
-    Boolean(state.enemy.distractedTarget) ||
-    dist >= 4;
+    state.player.hiddenTurns > 0 || allNeutralized || nearestDist >= 4;
   const roll = 1 + Math.floor(Math.random() * 6) + 1 + Math.floor(Math.random() * 6);
   const escaped = guaranteed || roll >= 7;
 
@@ -1611,25 +1934,32 @@ export function applySabotageFloor(
     (e) => !newEffects.some((ne) => ne.gx === e.gx && ne.gy === e.gy && e.kind === ne.kind)
   );
 
-  // Instant slight resolve hit if created directly beneath the officer
   const hitsEnemyTile = newEffects.some(
     (ne) => ne.gx === state.enemy.gx && ne.gy === state.enemy.gy
   );
-  const nextEnemy: CombatEnemyState = hitsEnemyTile
-    ? {
-        ...state.enemy,
-        resolve: Math.max(0, state.enemy.resolve - (tier === 'perfect' ? 8 : 4)),
-        hp: Math.max(0, state.enemy.hp - (kind === 'broken_glass' && tier === 'perfect' ? 6 : 0)),
-        lastSpeechText: `可恶！脚下是什么——${meta.name}！`,
-        lastSpeechNonce: state.enemy.lastSpeechNonce + 1,
-      }
-    : state.enemy;
+  const nextEnemies = state.enemies.map((u) => {
+    if (u.defeated) return u;
+    const hitU = newEffects.some((ne) => ne.gx === u.gx && ne.gy === u.gy);
+    if (!hitU) return u;
+    return {
+      ...u,
+      resolve: Math.max(0, u.resolve - (tier === 'perfect' ? 8 : 4)),
+      hp: Math.max(0, u.hp - (kind === 'broken_glass' && tier === 'perfect' ? 6 : 0)),
+      lastSpeechText: `可恶！脚下是什么——${meta.name}！`,
+      lastSpeechNonce: u.lastSpeechNonce + 1,
+    };
+  });
+  const sel =
+    nextEnemies.find((u) => u.id === state.selectedEnemyId && !u.defeated) ??
+    nextEnemies.find((u) => !u.defeated) ??
+    nextEnemies[0];
 
   let next: CombatState = {
     ...state,
     actionMode: 'move',
     player: { ...state.player, ap: apLeft },
-    enemy: nextEnemy,
+    enemies: nextEnemies,
+    enemy: toEnemySnapshot(sel),
     tileEffects: [...filteredPrev, ...newEffects],
     lastRollSummary:
       tier === 'perfect'
@@ -1876,23 +2206,25 @@ export function applyPersuasion(
     }
   }
 
+  const target = getActiveEnemyUnit(state);
   const resolveDmg = succeeded ? option.resolveDamage : Math.ceil(option.resolveDamage * 0.25);
   const replyText = succeeded ? option.successReply : option.failReply;
   const nextAlert =
     succeeded && option.alertDelta
-      ? (Math.max(0, state.enemy.alertLevel + option.alertDelta) as 0 | 1 | 2)
-      : state.enemy.alertLevel;
+      ? (Math.max(0, target.alertLevel + option.alertDelta) as 0 | 1 | 2)
+      : target.alertLevel;
 
-  const nextEnemy: CombatEnemyState = {
-    ...state.enemy,
-    resolve: Math.max(0, state.enemy.resolve - resolveDmg),
+  const updatedUnit: CombatEnemyUnit = {
+    ...target,
+    resolve: Math.max(0, target.resolve - resolveDmg),
     alertLevel: nextAlert,
     lastSpeechText: replyText,
-    lastSpeechNonce: state.enemy.lastSpeechNonce + 1,
+    lastSpeechNonce: target.lastSpeechNonce + 1,
   };
-  const intent = computeOfficerIntent(nextEnemy, state.player);
-  nextEnemy.intentLabel = intent.label;
-  nextEnemy.intentTile = intent.tile;
+  const intent = computeOfficerIntent(updatedUnit, state.player);
+  updatedUnit.intentLabel = intent.label;
+  updatedUnit.intentTile = intent.tile;
+  const patched = patchActiveEnemy(state, updatedUnit);
 
   const apLeft = state.player.ap - 1;
   let next: CombatState = {
@@ -1902,7 +2234,7 @@ export function applyPersuasion(
       ? state.usedTalkIds
       : [...state.usedTalkIds, option.id],
     player: { ...state.player, ap: apLeft },
-    enemy: nextEnemy,
+    ...patched,
     lastRollSummary:
       option.trait === 'power_break'
         ? `权力瓦解 · ${option.label}（对应技能永久失效）`
@@ -1913,8 +2245,8 @@ export function applyPersuasion(
         : `嘴炮检定：2d6(${d1}+${d2}) + ${mod} = ${total} vs DC ${option.dc}（${succeeded ? '说服生效' : '对方动摇有限'}）`,
     floatingTexts: appendFloat(
       state.floatingTexts,
-      nextEnemy.gx,
-      nextEnemy.gy,
+      target.gx,
+      target.gy,
       option.trait === 'power_break'
         ? `指挥崩塌！-${resolveDmg} 戒心`
         : succeeded
@@ -1926,8 +2258,8 @@ export function applyPersuasion(
       kind: succeeded ? 'persuade_ok' : 'persuade_fail',
       fromGx: state.player.gx,
       fromGy: state.player.gy,
-      toGx: nextEnemy.gx,
-      toGy: nextEnemy.gy,
+      toGx: target.gx,
+      toGy: target.gy,
       durationMs: succeeded ? 980 : 780,
       variant: option.trait,
       shakePx: option.trait === 'power_break' ? 6 : succeeded ? 2.5 : 2.2,
@@ -1935,7 +2267,7 @@ export function applyPersuasion(
     }),
     combatLog: appendLog(
       appendLog(state.combatLog, option.trait === 'power_break' ? '权力瓦解' : '你（嘴炮）', option.playerLine, 'player'),
-      state.officer.name,
+      target.name,
       replyText,
       succeeded ? 'persuade' : 'enemy'
     ),
@@ -1964,7 +2296,7 @@ export function resolveEnemyTurn(
     return state;
   }
 
-  let enemy = { ...state.enemy };
+  let enemies = state.enemies.map((u) => ({ ...u }));
   let player = { ...state.player };
   let fxList = [...state.floatingTexts];
   let animList = [...state.skillAnims];
@@ -1978,11 +2310,18 @@ export function resolveEnemyTurn(
   // 0. Power/Social Chaos: Defected regular subordinate officer interferes once on Turn 1!
   if (state.allyAssistName && !allyAssistTriggered) {
     allyAssistTriggered = true;
-    enemy.resolve = Math.max(0, enemy.resolve - 12);
-    enemy.alertLevel = Math.max(0, enemy.alertLevel - 1) as 0 | 1 | 2;
-    enemy.lastSpeechText = `${state.allyAssistName}！你竟敢在背后倒戈？！`;
-    enemy.lastSpeechNonce += 1;
-    fxList = appendFloat(fxList, enemy.gx, enemy.gy, `${state.allyAssistName}倒戈干扰 -12戒心`, 'persuade');
+    enemies = enemies.map((u) => {
+      if (u.defeated || !u.isLeader) return u;
+      return {
+        ...u,
+        resolve: Math.max(0, u.resolve - 12),
+        alertLevel: Math.max(0, u.alertLevel - 1) as 0 | 1 | 2,
+        lastSpeechText: `${state.allyAssistName}！你竟敢在背后倒戈？！`,
+        lastSpeechNonce: u.lastSpeechNonce + 1,
+      };
+    });
+    const lead = enemies.find((u) => u.isLeader) ?? enemies[0];
+    fxList = appendFloat(fxList, lead.gx, lead.gy, `${state.allyAssistName}倒戈干扰 -12戒心`, 'persuade');
     logList = appendLog(
       logList,
       '哨兵倒戈',
@@ -1991,322 +2330,320 @@ export function resolveEnemyTurn(
     );
   }
 
-  // 0B. Physical Chaos: Enemy standing on acid_ink / broken_glass takes live terrain corrosion
-  const preDebuffs = getEnemyFloorDebuffs({ ...state, enemy, tileEffects });
-  if (preDebuffs.onAcid) {
-    const acidDmg = tileEffects.some(
-      (e) => e.gx === enemy.gx && e.gy === enemy.gy && e.kind === 'acid_ink' && e.strength === 'enhanced'
-    )
-      ? 6
-      : 3;
-    enemy.hp = Math.max(0, enemy.hp - acidDmg);
-    enemy.resolve = Math.max(0, enemy.resolve - 3);
-    fxList = appendFloat(fxList, enemy.gx, enemy.gy, `-${acidDmg} 墨酸破甲`, 'poison');
-    logList = appendLog(logList, '地面腐蚀', `${state.officer.name}踏在腐蚀墨酸上，大衣冒烟受损（-${acidDmg} 体力，护甲失效）。`, 'system');
-  }
+  // Execute each surviving enemy's turn sequentially
+  for (let idx = 0; idx < enemies.length; idx++) {
+    const unit = enemies[idx];
+    if (unit.defeated) continue;
 
-  // 1. Tick Poison DoT damage!
-  if (enemy.poisonedTurns > 0) {
-    const poisonDmg = state.officer.poisonTickDmg ?? 11;
-    enemy.hp = Math.max(0, enemy.hp - poisonDmg);
-    enemy.resolve = Math.max(0, enemy.resolve - 4);
-    enemy.poisonedTurns -= 1;
-    fxList = appendFloat(fxList, enemy.gx, enemy.gy, `-${poisonDmg} 毒发！`, 'poison');
-    animList = appendAnim(animList, {
-      kind: 'poison_tick',
-      fromGx: enemy.gx,
-      fromGy: enemy.gy,
-      toGx: enemy.gx,
-      toGy: enemy.gy,
-      durationMs: 920,
-      shakePx: 2.5,
-      hitTarget: 'enemy',
-    });
-    logList = appendLog(
-      logList,
-      '毒性发作',
-      `${state.officer.name}捂住腹部脸色铁青，苦艾毒酒再次造成 ${poisonDmg} 点伤害！`,
-      'system'
-    );
-    const afterPoison = checkOfficerDefeated({
+    // 0B. Acid floor corrosion
+    const preDebuffs = getEnemyFloorDebuffs({
       ...state,
-      enemy,
-      player,
+      enemy: toEnemySnapshot(unit),
       tileEffects,
-      floatingTexts: fxList,
-      skillAnims: animList,
-      combatLog: logList,
-      pendingEnemyTurn: false,
     });
-    if (afterPoison.phase === 'victory') return afterPoison;
-  }
-
-  // 2. Check sleep / stun skips
-  let skippedTurn = false;
-  if (enemy.drowsyTurns > 0) {
-    enemy.drowsyTurns -= 1;
-    enemy.lastSpeechText = '呼噜……再睡五分钟……';
-    enemy.lastSpeechNonce += 1;
-    fxList = appendFloat(fxList, enemy.gx, enemy.gy, 'Zzz 昏睡跳过', 'status');
-    animList = appendAnim(animList, {
-      kind: 'sleep_wave',
-      fromGx: enemy.gx,
-      fromGy: enemy.gy,
-      toGx: enemy.gx,
-      toGy: enemy.gy,
-      durationMs: 1100,
-    });
-    logList = appendLog(logList, state.officer.name, '受安眠薄荷茶药效影响，呼呼大睡跳过本回合。', 'enemy');
-    skippedTurn = true;
-  } else if (enemy.stunnedTurns > 0) {
-    enemy.stunnedTurns -= 1;
-    fxList = appendFloat(fxList, enemy.gx, enemy.gy, '眩晕跳过', 'status');
-    animList = appendAnim(animList, {
-      kind: 'stun_stars',
-      fromGx: enemy.gx,
-      fromGy: enemy.gy,
-      toGx: enemy.gx,
-      toGy: enemy.gy,
-      durationMs: 1000,
-    });
-    logList = appendLog(logList, state.officer.name, '刚从绊索上爬起，狼狈地错过了本回合行动。', 'enemy');
-    skippedTurn = true;
-  }
-
-  // 3. Move along A* toward distracted coin OR player
-  if (!skippedTurn) {
-    const goal = enemy.distractedTarget ?? { x: player.gx, y: player.gy };
-    const distToGoal = gridManhattan({ x: enemy.gx, y: enemy.gy }, goal);
-    const alreadyInMelee =
-      !enemy.distractedTarget &&
-      canMeleeAttack({ x: enemy.gx, y: enemy.gy }, { x: player.gx, y: player.gy }, walkable);
-    const rawSpeed = state.disabledEliteTraits.includes('swift_step')
-      ? Math.min(2, state.officer.stepSpeed ?? 2)
-      : (state.officer.stepSpeed ?? 2);
-    const stepBudget = Math.max(
-      1,
-      rawSpeed - (enemy.coughingTurns > 0 ? 1 : 0) - preDebuffs.speedPenalty
-    );
-
-    if (!alreadyInMelee && (enemy.distractedTarget ? distToGoal > 0 : distToGoal > 0)) {
-      let path = findAStarPath(
-        walkable,
-        { x: enemy.gx, y: enemy.gy },
-        goal
-      );
-      // Fallback for seamless border transitions between districts: follow base corridor walkable
-      // while still respecting closed iron gates so the officer never freezes dead in place.
-      let usedFallback = false;
-      if (path.length === 0 && !enemy.distractedTarget) {
-        const basePath = findAStarPath(
-          UNIFIED_WORLD_BLUEPRINT.baseWalkable,
-          { x: enemy.gx, y: enemy.gy },
-          goal
-        );
-        if (basePath.length > 0) {
-          path = basePath;
-          usedFallback = true;
-        }
-      }
-      if (path.length > 0) {
-        const steps = Math.min(stepBudget, enemy.distractedTarget ? path.length : Math.max(0, path.length - 1));
-        for (let i = 0; i < steps; i++) {
-          const step = path[i];
-          if (usedFallback && !walkable.isWalkable(step.x, step.y)) break;
-          if (step.x === player.gx && step.y === player.gy) break;
-          enemy.gx = step.x;
-          enemy.gy = step.y;
-          // Check tripwire trap!
-          const hitTrap = tileEffects.find(
-            (ef) => ef.kind === 'tripwire' && ef.gx === enemy.gx && ef.gy === enemy.gy
-          );
-          if (hitTrap) {
-            tileEffects = tileEffects.filter((ef) => ef.id !== hitTrap.id);
-            const oilBonus = preDebuffs.onOil ? 6 : 0;
-            enemy.hp = Math.max(0, enemy.hp - (12 + oilBonus));
-            enemy.resolve = Math.max(0, enemy.resolve - 8);
-            enemy.stunnedTurns = 1;
-            enemy.lastSpeechText = oilBonus > 0 ? '哇啊！油滑路上绊了个大跟头！' : '哎哟！是谁在石板路上拉了绊索！';
-            enemy.lastSpeechNonce += 1;
-            fxList = appendFloat(fxList, enemy.gx, enemy.gy, `-${12 + oilBonus} 踩中绊索！`, 'damage');
-            animList = appendAnim(animList, {
-              kind: 'tripwire_trigger',
-              fromGx: enemy.gx,
-              fromGy: enemy.gy,
-              toGx: enemy.gx,
-              toGy: enemy.gy,
-              durationMs: 880,
-              shakePx: 6,
-              hitTarget: 'enemy',
-            });
-            logList = appendLog(
-              logList,
-              '绊索触发',
-              `${state.officer.name}结结实实摔倒在黄铜绊索上（-12 体力，下回合眩晕）！`,
-              'system'
-            );
-            skippedTurn = true;
-            break;
-          }
-          // Stop advancing once within clean baton melee reach of the player
-          if (
-            !enemy.distractedTarget &&
-            canMeleeAttack({ x: enemy.gx, y: enemy.gy }, { x: player.gx, y: player.gy }, walkable)
-          ) {
-            break;
-          }
-        }
-      }
-      if (enemy.distractedTarget && enemy.gx === enemy.distractedTarget.x && enemy.gy === enemy.distractedTarget.y) {
-        enemy.distractedTarget = null;
-        fxList = appendFloat(fxList, enemy.gx, enemy.gy, '空无一人？', 'status');
-        logList = appendLog(logList, state.officer.name, '捡起地上的硬币左顾右盼，露出了破绽。', 'enemy');
-        skippedTurn = true;
-      }
-    }
-
-    // 3B. Check broken_glass cut damage after movement
-    const postDebuffs = getEnemyFloorDebuffs({ ...state, enemy, tileEffects });
-    if (postDebuffs.onGlass) {
-      const glassDmg = tileEffects.some(
-        (e) => e.gx === enemy.gx && e.gy === enemy.gy && e.kind === 'broken_glass' && e.strength === 'enhanced'
+    if (preDebuffs.onAcid) {
+      const acidDmg = tileEffects.some(
+        (e) => e.gx === unit.gx && e.gy === unit.gy && e.kind === 'acid_ink' && e.strength === 'enhanced'
       )
-        ? 5
+        ? 6
         : 3;
-      enemy.hp = Math.max(0, enemy.hp - glassDmg);
-      fxList = appendFloat(fxList, enemy.gx, enemy.gy, `-${glassDmg} 碎玻璃割伤`, 'damage');
+      unit.hp = Math.max(0, unit.hp - acidDmg);
+      unit.resolve = Math.max(0, unit.resolve - 3);
+      fxList = appendFloat(fxList, unit.gx, unit.gy, `-${acidDmg} 墨酸破甲`, 'poison');
+      logList = appendLog(logList, '地面腐蚀', `${unit.name}踏在腐蚀墨酸上，大衣冒烟受损（-${acidDmg} 体力）。`, 'system');
     }
 
-    // 3C. Social Chaos Opinion Pressure lv.3: hesitation can stall pursuit/action on even turns
-    if (!skippedTurn && state.chaosOpinion >= 3 && state.turnNumber % 2 === 0 && !enemy.distractedTarget) {
-      skippedTurn = true;
-      enemy.lastSpeechText = '该死……外面吵得整条街都在看，我不能再硬来了……';
-      enemy.lastSpeechNonce += 1;
-      fxList = appendFloat(fxList, enemy.gx, enemy.gy, '舆论压制 · 行动犹豫', 'persuade');
-      logList = appendLog(
-        logList,
-        '舆论压力',
-        `全区舆论失控（3阶）！${state.officer.name}顾忌丑闻发酵，本回合被迫收手犹豫。`,
-        'persuade'
-      );
-    }
-
-    // 4. Elite special move: piercing brass whistle (disabled by Power Chaos, blocked by gloom_steam, slowed by Opinion Pressure!)
-    const inMeleeAfterMove = canMeleeAttack(
-      { x: enemy.gx, y: enemy.gy },
-      { x: player.gx, y: player.gy },
-      walkable
-    );
-    const whistleDisabled = state.disabledEliteTraits.includes('whistle');
-    const whistleModulo = state.chaosOpinion >= 2 ? 4 : 3;
-    const wantsWhistle =
-      !skippedTurn &&
-      !enemy.distractedTarget &&
-      state.officer.tier === 'elite' &&
-      enemy.coughingTurns <= 0 &&
-      !inMeleeAfterMove &&
-      state.turnNumber % whistleModulo === 0 &&
-      player.hiddenTurns <= 0;
-
-    if (wantsWhistle && (whistleDisabled || postDebuffs.blockWhistle)) {
-      fxList = appendFloat(
-        fxList,
-        enemy.gx,
-        enemy.gy,
-        whistleDisabled ? '威压哨音已失效！' : '暗影浓雾阻断哨音！',
-        'persuade'
-      );
-      logList = appendLog(
-        logList,
-        '哨音哑火',
-        whistleDisabled
-          ? `${state.officer.name}举起铜哨却无人响应——其指挥链已被你瓦解！`
-          : `${state.officer.name}身处暗影浓雾中，哨音与视线均被阻断！`,
-        'system'
-      );
-    } else if (wantsWhistle) {
-      enemy.alertLevel = 2;
-      player.rattledTurns = 1;
-      enemy.lastSpeechText = '哔——！增援警戒，给我停下别跑！';
-      enemy.lastSpeechNonce += 1;
-      fxList = appendFloat(fxList, player.gx, player.gy, '威压哨音 · 下回合 -1 行动', 'damage');
+    // 1. Poison DoT tick
+    if (unit.poisonedTurns > 0) {
+      const poisonDmg = unit.poisonTickDmg;
+      unit.hp = Math.max(0, unit.hp - poisonDmg);
+      unit.resolve = Math.max(0, unit.resolve - 4);
+      unit.poisonedTurns -= 1;
+      fxList = appendFloat(fxList, unit.gx, unit.gy, `-${poisonDmg} 毒发！`, 'poison');
       animList = appendAnim(animList, {
-        kind: 'whistle',
-        fromGx: enemy.gx,
-        fromGy: enemy.gy,
-        toGx: player.gx,
-        toGy: player.gy,
-        durationMs: 1050,
-        variant: 'elite',
-        shakePx: 7,
-        hitTarget: 'player',
+        kind: 'poison_tick',
+        fromGx: unit.gx,
+        fromGy: unit.gy,
+        toGx: unit.gx,
+        toGy: unit.gy,
+        durationMs: 920,
+        shakePx: 2.5,
+        hitTarget: 'enemy',
       });
-      logList = appendLog(
-        logList,
-        '威压哨音',
-        `${state.officer.name}吹响尖锐铜哨震慑全场！你下回合将少 1 点行动点（可用烟雾或昏睡打断）。`,
-        'enemy'
+      logList = appendLog(logList, '毒性发作', `${unit.name}捂住腹部脸色铁青，苦艾毒酒造成 ${poisonDmg} 点伤害！`, 'system');
+    }
+
+    if (unit.hp <= 0 || unit.resolve <= 0) continue;
+
+    // 2. Sleep / stun skips
+    let skippedTurn = false;
+    if (unit.drowsyTurns > 0) {
+      unit.drowsyTurns -= 1;
+      unit.lastSpeechText = '呼噜……再睡五分钟……';
+      unit.lastSpeechNonce += 1;
+      fxList = appendFloat(fxList, unit.gx, unit.gy, 'Zzz 昏睡跳过', 'status');
+      animList = appendAnim(animList, {
+        kind: 'sleep_wave',
+        fromGx: unit.gx,
+        fromGy: unit.gy,
+        toGx: unit.gx,
+        toGy: unit.gy,
+        durationMs: 1100,
+      });
+      logList = appendLog(logList, unit.name, '受安眠薄荷茶影响，呼呼大睡跳过本回合。', 'enemy');
+      skippedTurn = true;
+    } else if (unit.stunnedTurns > 0) {
+      unit.stunnedTurns -= 1;
+      fxList = appendFloat(fxList, unit.gx, unit.gy, '眩晕跳过', 'status');
+      animList = appendAnim(animList, {
+        kind: 'stun_stars',
+        fromGx: unit.gx,
+        fromGy: unit.gy,
+        toGx: unit.gx,
+        toGy: unit.gy,
+        durationMs: 1000,
+      });
+      logList = appendLog(logList, unit.name, '刚从绊索上爬起，狼狈地错过了本回合行动。', 'enemy');
+      skippedTurn = true;
+    }
+
+    // 3. Move along A* toward distracted coin OR player
+    if (!skippedTurn) {
+      const goal = unit.distractedTarget ?? { x: player.gx, y: player.gy };
+      const distToGoal = gridManhattan({ x: unit.gx, y: unit.gy }, goal);
+      const alreadyInMelee =
+        !unit.distractedTarget &&
+        canMeleeAttack({ x: unit.gx, y: unit.gy }, { x: player.gx, y: player.gy }, walkable);
+      const rawSpeed =
+        unit.isLeader && state.disabledEliteTraits.includes('swift_step')
+          ? Math.min(2, unit.stepSpeed)
+          : unit.stepSpeed;
+      const stepBudget = Math.max(
+        1,
+        rawSpeed - (unit.coughingTurns > 0 ? 1 : 0) - preDebuffs.speedPenalty
       );
-    } else if (!skippedTurn && !enemy.distractedTarget && inMeleeAfterMove) {
-      if (player.hiddenTurns > 0) {
-        fxList = appendFloat(fxList, player.gx, player.gy, '烟雾闪避！', 'status');
-        animList = appendAnim(animList, {
-          kind: 'enemy_dodge',
-          fromGx: enemy.gx,
-          fromGy: enemy.gy,
-          toGx: player.gx,
-          toGy: player.gy,
-          durationMs: 700,
-        });
+
+      if (!alreadyInMelee && distToGoal > 0) {
+        let path = findAStarPath(walkable, { x: unit.gx, y: unit.gy }, goal);
+        let usedFallback = false;
+        if (path.length === 0 && !unit.distractedTarget) {
+          const basePath = findAStarPath(
+            UNIFIED_WORLD_BLUEPRINT.baseWalkable,
+            { x: unit.gx, y: unit.gy },
+            goal
+          );
+          if (basePath.length > 0) {
+            path = basePath;
+            usedFallback = true;
+          }
+        }
+        if (path.length > 0) {
+          const steps = Math.min(
+            stepBudget,
+            unit.distractedTarget ? path.length : Math.max(0, path.length - 1)
+          );
+          for (let i = 0; i < steps; i++) {
+            const step = path[i];
+            if (usedFallback && !walkable.isWalkable(step.x, step.y)) break;
+            if (step.x === player.gx && step.y === player.gy) break;
+            const occupiedByAlly = enemies.some(
+              (other, oi) => oi !== idx && !other.defeated && other.gx === step.x && other.gy === step.y
+            );
+            if (occupiedByAlly) break;
+            unit.gx = step.x;
+            unit.gy = step.y;
+
+            const hitTrap = tileEffects.find(
+              (ef) => ef.kind === 'tripwire' && ef.gx === unit.gx && ef.gy === unit.gy
+            );
+            if (hitTrap) {
+              tileEffects = tileEffects.filter((ef) => ef.id !== hitTrap.id);
+              const oilBonus = preDebuffs.onOil ? 6 : 0;
+              unit.hp = Math.max(0, unit.hp - (12 + oilBonus));
+              unit.resolve = Math.max(0, unit.resolve - 8);
+              unit.stunnedTurns = 1;
+              unit.lastSpeechText = oilBonus > 0 ? '哇啊！油滑路上绊了个大跟头！' : '哎哟！是谁在石板路上拉了绊索！';
+              unit.lastSpeechNonce += 1;
+              fxList = appendFloat(fxList, unit.gx, unit.gy, `-${12 + oilBonus} 踩中绊索！`, 'damage');
+              animList = appendAnim(animList, {
+                kind: 'tripwire_trigger',
+                fromGx: unit.gx,
+                fromGy: unit.gy,
+                toGx: unit.gx,
+                toGy: unit.gy,
+                durationMs: 880,
+                shakePx: 6,
+                hitTarget: 'enemy',
+              });
+              logList = appendLog(
+                logList,
+                '绊索触发',
+                `${unit.name}结结实实摔倒在黄铜绊索上（-${12 + oilBonus} 体力，下回合眩晕）！`,
+                'system'
+              );
+              skippedTurn = true;
+              break;
+            }
+            if (
+              !unit.distractedTarget &&
+              canMeleeAttack({ x: unit.gx, y: unit.gy }, { x: player.gx, y: player.gy }, walkable)
+            ) {
+              break;
+            }
+          }
+        }
+        if (unit.distractedTarget && unit.gx === unit.distractedTarget.x && unit.gy === unit.distractedTarget.y) {
+          unit.distractedTarget = null;
+          fxList = appendFloat(fxList, unit.gx, unit.gy, '空无一人？', 'status');
+          logList = appendLog(logList, unit.name, '捡起地上的硬币左顾右盼，露出了破绽。', 'enemy');
+          skippedTurn = true;
+        }
+      }
+
+      const postDebuffs = getEnemyFloorDebuffs({
+        ...state,
+        enemy: toEnemySnapshot(unit),
+        tileEffects,
+      });
+      if (postDebuffs.onGlass) {
+        const glassDmg = tileEffects.some(
+          (e) => e.gx === unit.gx && e.gy === unit.gy && e.kind === 'broken_glass' && e.strength === 'enhanced'
+        )
+          ? 5
+          : 3;
+        unit.hp = Math.max(0, unit.hp - glassDmg);
+        fxList = appendFloat(fxList, unit.gx, unit.gy, `-${glassDmg} 碎玻璃割伤`, 'damage');
+      }
+
+      if (unit.hp <= 0 || unit.resolve <= 0) continue;
+
+      if (!skippedTurn && state.chaosOpinion >= 3 && state.turnNumber % 2 === 0 && !unit.distractedTarget) {
+        skippedTurn = true;
+        unit.lastSpeechText = '外面吵得整条街都在看，先别硬来……';
+        unit.lastSpeechNonce += 1;
+        fxList = appendFloat(fxList, unit.gx, unit.gy, '舆论压制 · 犹豫', 'persuade');
+        logList = appendLog(logList, '舆论压力', `全区舆论失控（3阶），${unit.name}被迫收手犹豫。`, 'persuade');
+      }
+
+      const inMeleeAfterMove = canMeleeAttack(
+        { x: unit.gx, y: unit.gy },
+        { x: player.gx, y: player.gy },
+        walkable
+      );
+      const whistleDisabled = state.disabledEliteTraits.includes('whistle');
+      const whistleModulo = state.chaosOpinion >= 2 ? 4 : 3;
+      const wantsWhistle =
+        !skippedTurn &&
+        !unit.distractedTarget &&
+        unit.isLeader &&
+        unit.tier === 'elite' &&
+        unit.coughingTurns <= 0 &&
+        !inMeleeAfterMove &&
+        state.turnNumber % whistleModulo === 0 &&
+        player.hiddenTurns <= 0;
+
+      if (wantsWhistle && (whistleDisabled || postDebuffs.blockWhistle)) {
+        fxList = appendFloat(
+          fxList,
+          unit.gx,
+          unit.gy,
+          whistleDisabled ? '威压哨音已失效！' : '暗影浓雾阻断哨音！',
+          'persuade'
+        );
         logList = appendLog(
           logList,
-          state.officer.name,
-          '在浓烟里挥空一记警棍，什么也没打着！',
-          'enemy'
+          '哨音哑火',
+          whistleDisabled
+            ? `${unit.name}举起铜哨却无人响应——其指挥链已被你瓦解！`
+            : `${unit.name}身处暗影浓雾中，哨音与视线均被阻断！`,
+          'system'
         );
-      } else {
-        const raw = state.officer.batonDamage;
-        const coughScale = enemy.coughingTurns > 0 ? 0.5 : 1;
-        const guardScale = player.guarding ? 0.4 : 1;
-        const opinionScale =
-          state.chaosOpinion >= 3 ? 0.75 : state.chaosOpinion >= 2 ? 0.85 : 1;
-        const floorScale = postDebuffs.attackMult;
-        const dmg = Math.max(
-          2,
-          Math.round(raw * coughScale * guardScale * opinionScale * floorScale)
-        );
-        player.hp = Math.max(0, player.hp - dmg);
-        enemy.lastSpeechText =
-          enemy.coughingTurns > 0
-            ? '咳咳……别以为这样就能跑！'
-            : state.officer.tier === 'elite'
-            ? '吃我一记铁头警杖！'
-            : '吃我一记巡警棍！';
-        enemy.lastSpeechNonce += 1;
-        fxList = appendFloat(fxList, player.gx, player.gy, `-${dmg} ${state.officer.tier === 'elite' ? '铁杖重击' : '警棍'}`, 'damage');
+      } else if (wantsWhistle) {
+        unit.alertLevel = 2;
+        player.rattledTurns = 1;
+        unit.lastSpeechText = '哔——！小队合围，给我停下别跑！';
+        unit.lastSpeechNonce += 1;
+        fxList = appendFloat(fxList, player.gx, player.gy, '威压哨音 · 下回合 -1 行动', 'damage');
         animList = appendAnim(animList, {
-          kind: player.guarding ? 'enemy_block' : 'enemy_baton',
-          fromGx: enemy.gx,
-          fromGy: enemy.gy,
+          kind: 'whistle',
+          fromGx: unit.gx,
+          fromGy: unit.gy,
           toGx: player.gx,
           toGy: player.gy,
-          durationMs: 720,
-          variant: state.officer.tier === 'elite' ? 'elite' : 'regular',
-          shakePx: player.guarding ? 3.5 : state.officer.tier === 'elite' ? 8.5 : 5.5,
+          durationMs: 1050,
+          variant: 'elite',
+          shakePx: 7,
           hitTarget: 'player',
         });
         logList = appendLog(
           logList,
-          state.officer.name,
-          `挥舞${state.officer.tier === 'elite' ? '铁头警杖' : '木棍'}击中你，造成 ${dmg} 点伤害${player.guarding ? '（格挡减免）' : ''}。`,
+          '威压哨音',
+          `${unit.name}吹响尖锐铜哨震慑全场！你下回合将少 1 点行动点。`,
           'enemy'
         );
+      } else if (!skippedTurn && !unit.distractedTarget && inMeleeAfterMove) {
+        if (player.hiddenTurns > 0) {
+          fxList = appendFloat(fxList, player.gx, player.gy, '烟雾闪避！', 'status');
+          animList = appendAnim(animList, {
+            kind: 'enemy_dodge',
+            fromGx: unit.gx,
+            fromGy: unit.gy,
+            toGx: player.gx,
+            toGy: player.gy,
+            durationMs: 700,
+          });
+          logList = appendLog(logList, unit.name, '在浓烟里挥空一记警棍，什么也没打着！', 'enemy');
+        } else {
+          const raw = unit.batonDamage;
+          const coughScale = unit.coughingTurns > 0 ? 0.5 : 1;
+          const guardScale = player.guarding ? 0.4 : 1;
+          const opinionScale =
+            state.chaosOpinion >= 3 ? 0.75 : state.chaosOpinion >= 2 ? 0.85 : 1;
+          const floorScale = postDebuffs.attackMult;
+          const dmg = Math.max(
+            2,
+            Math.round(raw * coughScale * guardScale * opinionScale * floorScale)
+          );
+          player.hp = Math.max(0, player.hp - dmg);
+          unit.lastSpeechText =
+            unit.coughingTurns > 0
+              ? '咳咳……别以为这样就能跑！'
+              : unit.tier === 'elite'
+              ? '吃我一记铁头警杖！'
+              : '吃我一记巡警棍！';
+          unit.lastSpeechNonce += 1;
+          fxList = appendFloat(
+            fxList,
+            player.gx,
+            player.gy,
+            `-${dmg} ${unit.name}`,
+            'damage'
+          );
+          animList = appendAnim(animList, {
+            kind: player.guarding ? 'enemy_block' : 'enemy_baton',
+            fromGx: unit.gx,
+            fromGy: unit.gy,
+            toGx: player.gx,
+            toGy: player.gy,
+            durationMs: 720,
+            variant: unit.tier === 'elite' ? 'elite' : 'regular',
+            shakePx: player.guarding ? 3.5 : unit.tier === 'elite' ? 8 : 5,
+            hitTarget: 'player',
+          });
+          logList = appendLog(
+            logList,
+            unit.name,
+            `挥舞${unit.tier === 'elite' ? '铁头警杖' : '木棍'}击中你，造成 ${dmg} 点伤害${player.guarding ? '（格挡减免）' : ''}。`,
+            'enemy'
+          );
+        }
       }
     }
+
+    if (unit.coughingTurns > 0) unit.coughingTurns -= 1;
   }
 
-  // Decrement temporary statuses and apply rattled AP drain from elite whistle
-  if (enemy.coughingTurns > 0) enemy.coughingTurns -= 1;
+  // Decrement player temporary statuses and apply rattled AP drain
   if (player.hiddenTurns > 0) player.hiddenTurns -= 1;
   player.guarding = false;
   if (player.rattledTurns > 0) {
@@ -2316,9 +2653,9 @@ export function resolveEnemyTurn(
     player.ap = player.maxAp;
   }
 
-  const afterTrap = checkOfficerDefeated({
+  const afterCheck = checkOfficerDefeated({
     ...state,
-    enemy,
+    enemies,
     player,
     tileEffects,
     floatingTexts: fxList,
@@ -2326,44 +2663,43 @@ export function resolveEnemyTurn(
     combatLog: logList,
     pendingEnemyTurn: false,
   });
-  if (afterTrap.phase === 'victory') return afterTrap;
+  if (afterCheck.phase === 'victory') return afterCheck;
 
   if (player.hp <= 0) {
     const fine = state.officer.tier === 'elite' ? 2 : 1;
     const mins = state.officer.tier === 'elite' ? 30 : 20;
     return {
-      ...state,
+      ...afterCheck,
       phase: 'defeat',
       victoryReason: 'arrest',
       talkOpen: false,
       brewMenuOpen: false,
       pendingEnemyTurn: false,
-      enemy,
-      player,
-      tileEffects,
-      floatingTexts: fxList,
-      skillAnims: animList,
-      resolutionNote: `${state.officer.name}制服了你。交出 ${fine} 枚铜币罚金后，被放回本区休憩处休息（时间推进 ${mins} 分钟）。`,
-      combatLog: appendLog(logList, state.officer.name, state.officer.arrestLine, 'enemy'),
+      resolutionNote: `${state.officer.name}小队制服了你。交出 ${fine} 枚铜币罚金后，被放回本区休憩处休息（时间推进 ${mins} 分钟）。`,
+      combatLog: appendLog(afterCheck.combatLog, state.officer.name, state.officer.arrestLine, 'enemy'),
     };
   }
 
-  const intent = computeOfficerIntent(enemy, player, walkable);
-  enemy.intentLabel = intent.label;
-  enemy.intentTile = intent.tile;
+  const refreshed = afterCheck.enemies.map((u) => {
+    if (u.defeated) return u;
+    const intent = computeOfficerIntent(u, player, walkable);
+    return { ...u, intentLabel: intent.label, intentTile: intent.tile };
+  });
+  const sel =
+    refreshed.find((u) => u.id === afterCheck.selectedEnemyId && !u.defeated) ??
+    refreshed.find((u) => !u.defeated) ??
+    refreshed[0];
 
   return {
-    ...state,
+    ...afterCheck,
     phase: 'player',
     turnNumber: state.turnNumber + 1,
     actionMode: 'move',
     pendingEnemyTurn: false,
     allyAssistTriggered,
     player,
-    enemy,
-    tileEffects,
-    floatingTexts: fxList,
-    skillAnims: animList,
-    combatLog: logList,
+    enemies: refreshed,
+    selectedEnemyId: sel.id,
+    enemy: toEnemySnapshot(sel),
   };
 }

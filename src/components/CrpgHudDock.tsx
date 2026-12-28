@@ -315,6 +315,7 @@ interface CrpgCaseTrackerProps {
   recordedCoreCount: number;
   verifiedCoreCount: number;
   pendingDossierPassages: number;
+  truthGuidance: import('../engine/truthGuidance').TruthGuidancePlan;
   onJumpToMap: (mapId: MapId) => void;
   onOpenTasks: () => void;
   onOpenCanvas: () => void;
@@ -322,8 +323,8 @@ interface CrpgCaseTrackerProps {
 }
 
 /**
- * Ultra-slim top-right collapsible obsidian-glass & brass tracking tab.
- * Starts collapsed to preserve maximum viewport canvas breathing room.
+ * Top-right obsidian-glass & brass case tracker.
+ * Kept expanded by default so the 4-truth handoff guidance stays clearly readable.
  */
 export const CrpgCaseTracker: React.FC<CrpgCaseTrackerProps> = ({
   visible,
@@ -332,37 +333,41 @@ export const CrpgCaseTracker: React.FC<CrpgCaseTrackerProps> = ({
   recordedCoreCount,
   verifiedCoreCount,
   pendingDossierPassages,
+  truthGuidance,
   onJumpToMap,
   onOpenTasks,
   onOpenCanvas,
   onOpenDossiers,
 }) => {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(true);
+  const lastStageRef = React.useRef(truthGuidance.stage);
+
+  // Automatically re-expand whenever the player advances to the next truth stage
+  React.useEffect(() => {
+    if (lastStageRef.current !== truthGuidance.stage) {
+      lastStageRef.current = truthGuidance.stage;
+      setExpanded(true);
+    }
+  }, [truthGuidance.stage]);
 
   if (!visible) return null;
 
   const nextQuest =
     activeBranchQuests.find((q) => !completedBranchKeys.has(q.completeByKey)) ?? null;
 
-  const compactHeadline = nextQuest
-    ? nextQuest.title
-    : pendingDossierPassages > 0
-    ? `${pendingDossierPassages} 处档案待提取`
-    : recordedCoreCount === 0
-    ? '勘查院落触发首案'
-    : `已录 ${recordedCoreCount}/${CORE_TRUTH_NODES.length} 卷`;
+  const compactHeadline = truthGuidance.headline;
 
   return (
     <aside
       aria-label="当前案情"
       className="hidden md:flex flex-col items-end absolute top-3.5 right-3.5 z-20 pointer-events-auto animate-fade-slide"
     >
-      {/* Ultra-slim collapsible brass-trimmed obsidian bar */}
+      {/* Brass-trimmed obsidian header bar */}
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
         aria-expanded={expanded}
-        className="relative crpg-hud-glass-bar h-9 pl-2.5 pr-2.5 flex items-center gap-2.5 text-[#efe5d0] hover:border-[#dfc07b]/65 transition-colors max-w-[260px] cursor-pointer"
+        className="relative crpg-hud-glass-bar h-9 pl-2.5 pr-2.5 flex items-center gap-2 text-[#efe5d0] hover:border-[#dfc07b]/65 transition-colors w-[292px] cursor-pointer"
       >
         <span aria-hidden="true" className="crpg-brass-rim-sheen crpg-brass-rim-sheen-delayed" />
         <BrassCornerTicks size={5} />
@@ -371,7 +376,7 @@ export const CrpgCaseTracker: React.FC<CrpgCaseTrackerProps> = ({
           {verifiedCoreCount}/{CORE_TRUTH_NODES.length}
         </span>
         <span aria-hidden="true" className="w-px h-3.5 bg-[#c59b45]/28 shrink-0" />
-        <span className="text-[11.5px] font-medium tracking-[0.04em] text-[#efe5d0] truncate">
+        <span className="text-[11.5px] font-medium tracking-[0.04em] text-[#efe5d0] truncate flex-1 text-left">
           {compactHeadline}
         </span>
         <ChevronDown
@@ -381,89 +386,158 @@ export const CrpgCaseTracker: React.FC<CrpgCaseTrackerProps> = ({
         />
       </button>
 
-      {/* Expandable drawer */}
+      {/* Always-accessible expanded guidance drawer */}
       <div
-        className={`crpg-tracker-panel w-[260px] mt-1.5 ${
+        className={`crpg-tracker-panel w-[292px] mt-1.5 ${
           expanded
-            ? 'max-h-[220px] opacity-100 translate-y-0 pointer-events-auto'
+            ? 'max-h-[440px] opacity-100 translate-y-0 pointer-events-auto'
             : 'max-h-0 opacity-0 -translate-y-1 pointer-events-none'
         }`}
       >
         <div className="relative crpg-hud-plate px-3 py-2.5 space-y-2.5 text-xs text-[#ece2ce]">
           <BrassCornerTicks size={6} />
 
+          {/* Header row */}
           <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#c59b45]/22 text-[10.5px] tracking-[0.08em]">
             <span className="inline-flex items-center gap-1.5 text-[#dfc07b] font-semibold">
               <CrpgQuestIcon className="w-3.5 h-3.5 shrink-0" />
-              <span>当前追踪</span>
+              <span>{truthGuidance.badge}</span>
             </span>
             <span className="font-mono-num text-[#b5aa95]">
-              案卷 {recordedCoreCount}/{CORE_TRUTH_NODES.length}
+              已录 {recordedCoreCount} · 已核 {verifiedCoreCount}/{CORE_TRUTH_NODES.length}
             </span>
           </div>
 
-          {nextQuest ? (
-            <div className="space-y-2">
-              <div>
-                <div className="font-semibold text-[#f6eedc] text-[12.5px] leading-snug">
-                  {nextQuest.title}
-                </div>
-                {nextQuest.objective && (
-                  <p className="text-[11px] text-[#b9ae99] leading-relaxed mt-1 line-clamp-2">
-                    {nextQuest.objective}
-                  </p>
-                )}
-              </div>
-              <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#c59b45]/16">
+          {/* 4-Truth Sequential Handoff Chain */}
+          <div className="grid grid-cols-4 gap-1" aria-label="四份真相进度">
+            {truthGuidance.steps.map((step, idx) => {
+              const isDone = step.status === 'verified';
+              const isCurr = step.isCurrent;
+              const isOpen = step.status === 'unlocked';
+              return (
+                <button
+                  key={step.id}
+                  type="button"
+                  title={`${step.code} ${step.shortTitle}（${step.districtLabel}）`}
+                  onClick={() =>
+                    isCurr && truthGuidance.primaryAction === 'canvas'
+                      ? onOpenCanvas()
+                      : onJumpToMap(step.mapId)
+                  }
+                  className={`relative flex flex-col items-center py-1 px-0.5 border text-center transition-colors cursor-pointer ${
+                    isDone
+                      ? 'border-[#6da882]/70 bg-[#1e3125]/80 text-[#a9dfc0]'
+                      : isCurr
+                      ? 'border-[#e6c985] bg-[#3b2e19]/90 text-[#fff1cf]'
+                      : isOpen
+                      ? 'border-[#c59b45]/45 bg-[#231d15]/75 text-[#d9c79e]'
+                      : 'border-[#c59b45]/16 bg-[#14120f]/60 text-[#867c6a]'
+                  }`}
+                >
+                  <span className="font-mono-num text-[10px] font-bold leading-none">
+                    {isDone ? `${step.code}✓` : step.code}
+                  </span>
+                  <span className="mt-0.5 text-[9.5px] leading-none whitespace-nowrap">
+                    {step.districtLabel}
+                  </span>
+                  {idx < truthGuidance.steps.length - 1 && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -right-[5px] top-1/2 -translate-y-1/2 z-10 text-[9px] text-[#c59b45]/75 font-bold"
+                    >
+                      ›
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Primary Sequential Truth Guidance */}
+          <div className="space-y-1.5">
+            <div className="font-semibold text-[#f6eedc] text-[12.5px] leading-snug">
+              {truthGuidance.headline}
+            </div>
+            <p className="text-[11px] text-[#c7bca7] leading-relaxed">
+              {truthGuidance.detail}
+            </p>
+            <div className="text-[10px] font-mono text-[#d9b265]/90">
+              {truthGuidance.handoffHint}
+            </div>
+          </div>
+
+          {/* Optional Active Branch Quest Sub-Block */}
+          {nextQuest && (
+            <div className="pt-2 border-t border-[#c59b45]/18 space-y-1">
+              <div className="flex items-center justify-between gap-2 text-[10px] text-[#d9b265]">
+                <span className="truncate font-semibold">支线 · {nextQuest.title}</span>
                 <button
                   type="button"
                   onClick={() => onJumpToMap(nextQuest.targetMap)}
-                  className="text-[11px] text-[#e6c985] hover:text-[#fff3d6] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                  className="shrink-0 text-[#e6c985] hover:text-[#fff3d6] underline underline-offset-2 cursor-pointer"
                 >
-                  <CrpgDistrictIcon mapId={nextQuest.targetMap} className="w-3 h-3" />
-                  <span>前往{CRPG_MAPS[nextQuest.targetMap].name.split('与')[0]}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onOpenTasks}
-                  className="text-[11px] text-[#c7bca7] hover:text-[#f6eedc] inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
-                >
-                  <span>详单</span>
-                  <ChevronRight className="w-3 h-3" />
+                  {CRPG_MAPS[nextQuest.targetMap].name.split('与')[0]}
                 </button>
               </div>
+              {nextQuest.objective && (
+                <p className="text-[10.5px] text-[#b3a894] leading-snug line-clamp-2">
+                  {nextQuest.objective}
+                </p>
+              )}
             </div>
-          ) : pendingDossierPassages > 0 ? (
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11.5px] text-[#e8d9bb]">
-                {pendingDossierPassages} 处纸质档案待划证
-              </span>
+          )}
+
+          {/* Optional Pending Dossier Hint */}
+          {pendingDossierPassages > 0 && (
+            <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#c59b45]/14 text-[10.5px]">
+              <span className="text-[#d9c79e]">{pendingDossierPassages} 处纸质档案待划证</span>
               <button
                 type="button"
                 onClick={onOpenDossiers}
-                className="text-[11px] font-semibold text-[#e6c985] hover:text-[#fff3d6] inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
+                className="text-[#e6c985] hover:text-[#fff3d6] inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
               >
                 <span>检视</span>
                 <ChevronRight className="w-3 h-3" />
               </button>
             </div>
-          ) : (
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11.5px] text-[#cfc4ae]">
-                {recordedCoreCount === 0
-                  ? '探索院落搜集首条线索'
-                  : '在真相图谱中连线核证'}
-              </span>
+          )}
+
+          {/* Action Footer */}
+          <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#c59b45]/20">
+            <button
+              type="button"
+              onClick={() =>
+                truthGuidance.primaryAction === 'canvas'
+                  ? onOpenCanvas()
+                  : onJumpToMap(truthGuidance.targetMap)
+              }
+              className="text-[11px] font-semibold text-[#f3dfb0] hover:text-[#fff6dc] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+            >
+              {truthGuidance.primaryAction === 'map' ? (
+                <CrpgDistrictIcon mapId={truthGuidance.targetMap} className="w-3 h-3" />
+              ) : (
+                <CrpgQuestIcon className="w-3 h-3" />
+              )}
+              <span>{truthGuidance.actionLabel}</span>
+            </button>
+            <div className="flex items-center gap-2.5">
               <button
                 type="button"
-                onClick={recordedCoreCount > 0 ? onOpenCanvas : onOpenTasks}
-                className="text-[11px] font-semibold text-[#e6c985] hover:text-[#fff3d6] inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
+                onClick={onOpenCanvas}
+                className="text-[10.5px] text-[#c7bca7] hover:text-[#f6eedc] whitespace-nowrap cursor-pointer"
               >
-                <span>{recordedCoreCount > 0 ? '图谱' : '详单'}</span>
+                图谱
+              </button>
+              <button
+                type="button"
+                onClick={onOpenTasks}
+                className="text-[10.5px] text-[#c7bca7] hover:text-[#f6eedc] inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
+              >
+                <span>详单</span>
                 <ChevronRight className="w-3 h-3" />
               </button>
             </div>
-          )}
+          </div>
         </div>
       </div>
     </aside>

@@ -104,6 +104,7 @@ import {
   applyPersuasion,
   applyPlayerMove,
   applySabotageFloor,
+  applySelectTarget,
   applySmokeVial,
   applyTripwire,
   computeTargetTiles,
@@ -115,6 +116,7 @@ import {
   type PatrolOfficerDef,
   type PersuasionOption,
 } from './engine/tacticalCombat';
+import { computeTruthGuidance, getTruthCompletionHandoff } from './engine/truthGuidance';
 import {
   applyWorldSabotage,
   consumeCombatEntryBuffs,
@@ -1752,33 +1754,46 @@ export default function App() {
         rewardText = `奖励：+${coinReward} 金币`;
       }
 
+      const handoff = getTruthCompletionHandoff(truthId);
       const branchQuest = BRANCH_QUESTS.find((q) => q.triggerTargetId === target.id);
       if (branchQuest) {
         pushAcquisitionAlert({
           kind: 'truth_verified',
-          eyebrow: `${nodeDef.caseCode} 火漆核验通过 · 触发分歧任务`,
+          eyebrow: `${nodeDef.caseCode} 火漆核验通过 · ${handoff ? handoff.nextLabel : '触发分歧任务'}`,
           title: `${nodeDef.title} → ${target.label}`,
-          detail: `已锁定分支任务《${branchQuest.title}》：${branchQuest.objective}`,
+          detail: handoff
+            ? `${handoff.detail}（同步解锁支线《${branchQuest.title}》）`
+            : `已锁定分支任务《${branchQuest.title}》：${branchQuest.objective}`,
           rewardText: rewardText || undefined,
-          durationMs: 5800,
+          durationMs: 6800,
         });
         appendChronicle({
           kind: 'branch',
           text: `真相自动核验（${nodeDef.caseCode} → ${target.label}）`,
-          detail: `触发专属后续任务《${branchQuest.title}》：${branchQuest.objective}。`,
+          detail: handoff
+            ? `${handoff.detail} 触发支线《${branchQuest.title}》：${branchQuest.objective}。`
+            : `触发专属后续任务《${branchQuest.title}》：${branchQuest.objective}。`,
         });
       } else {
         pushAcquisitionAlert({
           kind: 'truth_verified',
-          eyebrow: `${nodeDef.caseCode} · ${nodeDef.kind === 'extended' ? '延申新真相' : nodeDef.kind === 'sub' ? '子真相附卷' : '核心案卷'}核验通过`,
+          eyebrow: `${nodeDef.caseCode} · ${handoff ? handoff.nextLabel : nodeDef.kind === 'extended' ? '延申新真相' : nodeDef.kind === 'sub' ? '子真相附卷' : '核心案卷'}核验通过`,
           title: `${nodeDef.title} → ${target.label}`,
-          detail:
-            nodeDef.kind === 'core'
-              ? '可在第 3 条「补充交叉线索」槽尝试派生子真相或延申新真相。'
-              : '结论已牢牢钉入雾钟档案壁板。',
+          detail: handoff
+            ? handoff.detail
+            : nodeDef.kind === 'core'
+            ? '可在第 3 条「补充交叉线索」槽尝试派生子真相或延申新真相。'
+            : '结论已牢牢钉入雾钟档案壁板。',
           rewardText: rewardText || undefined,
-          durationMs: 5000,
+          durationMs: 6200,
         });
+        if (handoff) {
+          appendChronicle({
+            kind: 'branch',
+            text: `${nodeDef.caseCode} 核验完成 → ${handoff.nextLabel}`,
+            detail: handoff.detail,
+          });
+        }
       }
     },
     [rewardedTruths, pushAcquisitionAlert, appendChronicle]
@@ -2319,14 +2334,23 @@ export default function App() {
   const verifiedCoreCount = CORE_TRUTH_NODES.filter(
     (n) => truthDrafts[n.id]?.status === 'verified'
   ).length;
+  const truthGuidance = useMemo(
+    () => computeTruthGuidance(unlockedTruths, truthDrafts),
+    [unlockedTruths, truthDrafts]
+  );
   const activeQuestMaps = useMemo(
-    () =>
-      new Set<MapId>(
+    () => {
+      const s = new Set<MapId>(
         activeBranchQuests
           .filter((q) => !completedBranchKeys.has(q.completeByKey))
           .map((q) => q.targetMap)
-      ),
-    [activeBranchQuests, completedBranchKeys]
+      );
+      if (truthGuidance.stage !== 'seal_ready') {
+        s.add(truthGuidance.targetMap);
+      }
+      return s;
+    },
+    [activeBranchQuests, completedBranchKeys, truthGuidance]
   );
 
   return (
@@ -2369,19 +2393,54 @@ export default function App() {
           playPoliceWhistle();
           playCombatStartStinger(officer.tier === 'elite');
           closeDialogue();
-          setCombatState(createCombatState(officer, pPos, oPos, chaosState));
+          const walkable = computeUnifiedWalkable(unlockedMaps, unlockedTruths);
+          const created = createCombatState(officer, pPos, oPos, chaosState, walkable);
+          setCombatState(created);
           setChaosState((prev) => consumeCombatEntryBuffs(prev));
           showNotice(
             officer.tier === 'elite'
-              ? `【精英警戒】被${officer.rank}「${officer.name}」拦下！进入高危战旗对峙`
-              : `被${officer.name}拦下！进入原地战旗回合制对峙`
+              ? `【精英警戒】遭遇${officer.rank}「${officer.name}」${created.enemies.length}人精英小队！进入高危战旗对峙`
+              : `遭遇「${officer.name}」${created.enemies.length}人巡逻小队！进入原地战旗回合制对峙`
           );
         }}
         onCombatTileClick={(tile) => {
           if (!combatState || combatState.phase !== 'player' || combatState.player.ap <= 0) return;
+          const clickedEnemy = combatState.enemies.find(
+            (u) => !u.defeated && u.gx === tile.x && u.gy === tile.y
+          );
           const walkable = computeUnifiedWalkable(unlockedMaps, unlockedTruths);
           const validTargets = computeTargetTiles(combatState, walkable);
           const isValid = validTargets.some((t) => t.x === tile.x && t.y === tile.y);
+
+          if (clickedEnemy) {
+            if (
+              isValid &&
+              (combatState.actionMode === 'offer_drink' || combatState.actionMode === 'strike')
+            ) {
+              setCombatState((prev) => {
+                if (!prev || prev.phase !== 'player' || prev.player.ap <= 0) return prev;
+                const targeted = applySelectTarget(prev, clickedEnemy.id);
+                if (targeted.actionMode === 'offer_drink') {
+                  playBrewFizz();
+                  return applyOfferDrink(targeted);
+                }
+                playCombatHit(true);
+                playImpactThump(true);
+                const next = applyFlashlightStrike(targeted);
+                if (next.phase === 'victory') {
+                  playCombatVictoryStinger(false);
+                }
+                return next;
+              });
+              return;
+            }
+            if (combatState.actionMode !== 'sabotage' && combatState.actionMode !== 'distraction') {
+              playClick(560);
+              setCombatState((prev) => (prev ? applySelectTarget(prev, clickedEnemy.id) : prev));
+              return;
+            }
+          }
+
           if (!isValid) return;
 
           if (combatState.actionMode === 'sabotage') {
@@ -2443,6 +2502,10 @@ export default function App() {
             chaosState={chaosState}
             collectedClues={collectedClues}
             collectedDossiers={collectedDossiers}
+            onSelectEnemy={(enemyId: string) => {
+              playClick(560);
+              setCombatState((prev) => (prev ? applySelectTarget(prev, enemyId) : prev));
+            }}
             onSetActionMode={(mode: CombatActionMode) => {
               playClick(540);
               setCombatState((prev) =>
@@ -2630,6 +2693,7 @@ export default function App() {
           recordedCoreCount={recordedCoreCount}
           verifiedCoreCount={verifiedCoreCount}
           pendingDossierPassages={pendingDossierPassages}
+          truthGuidance={truthGuidance}
           onJumpToMap={travelToMap}
           onOpenTasks={() => {
             playClick(520);
