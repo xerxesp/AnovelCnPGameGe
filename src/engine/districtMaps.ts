@@ -359,7 +359,7 @@ function buildYardDistrict(): DistrictGridBlueprint {
     { id: 'y_coal_shed', kind: 'coal_shed', gx: 19, gy: 5, w: 2, d: 2, h: 66 },
     { id: 'y_market_stall', kind: 'market_stall', gx: 12, gy: 11, w: 2, d: 1, h: 58, label: '雨棚杂货摊' },
     { id: 'y_stone_well', kind: 'stone_well', gx: 8, gy: 11, h: 56 },
-    { id: 'y_alley_arch', kind: 'alley_arch_gate', gx: 28, gy: 23, h: 64 },
+    { id: 'y_alley_arch', kind: 'alley_arch_gate', gx: 27, gy: 23, w: 3, d: 1, h: 64 },
 
     // Puddles reflecting lamplight
     { id: 'y_puddle_1', kind: 'puddle', gx: 17, gy: 21 },

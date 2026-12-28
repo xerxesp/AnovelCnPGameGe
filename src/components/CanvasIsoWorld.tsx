@@ -414,7 +414,110 @@ function drawStreetUtilityMetal(
 
 interface RenderItem {
   depth: number;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
   draw: (ctx: CanvasRenderingContext2D, now: number) => void;
+}
+
+interface IsoSortScratch {
+  largeIdx: number[];
+  edgeHead: number[];
+  edgeTo: number[];
+  edgeNext: number[];
+  visit: number[];
+  order: RenderItem[];
+}
+
+/**
+ * Exact cycle-safe isometric painter's-algorithm sort for mixed 1x1 actors and multi-tile buildings/walls.
+ * Base order uses scalar footprint-center depth; overlapping iso-X pairs involving any multi-tile item
+ * enforce strict AABB separation (A.x1 <= B.x0 or A.y1 <= B.y0 => A behind B) via DFS topological sort.
+ */
+function sortRenderQueueIso(queue: RenderItem[], scratch: IsoSortScratch): void {
+  const n = queue.length;
+  if (n <= 1) return;
+
+  queue.sort((a, b) => a.depth - b.depth);
+
+  const largeIdx = scratch.largeIdx;
+  largeIdx.length = 0;
+  for (let i = 0; i < n; i++) {
+    const it = queue[i];
+    if (it.x1 - it.x0 > 1.05 || it.y1 - it.y0 > 1.05) {
+      largeIdx.push(i);
+    }
+  }
+  if (largeIdx.length === 0) return;
+
+  const edgeHead = scratch.edgeHead;
+  const edgeTo = scratch.edgeTo;
+  const edgeNext = scratch.edgeNext;
+  const visit = scratch.visit;
+  if (edgeHead.length < n) {
+    edgeHead.length = n;
+    visit.length = n;
+  }
+  for (let i = 0; i < n; i++) {
+    edgeHead[i] = -1;
+    visit[i] = 0;
+  }
+  edgeTo.length = 0;
+  edgeNext.length = 0;
+
+  const eps = 0.04;
+  let hasAnyEdge = false;
+  const addPrereq = (before: number, after: number) => {
+    edgeTo.push(before);
+    edgeNext.push(edgeHead[after]);
+    edgeHead[after] = edgeTo.length - 1;
+    hasAnyEdge = true;
+  };
+
+  for (let li = 0; li < largeIdx.length; li++) {
+    const aIdx = largeIdx[li];
+    const a = queue[aIdx];
+    const aMinIsoX = a.x0 - a.y1;
+    const aMaxIsoX = a.x1 - a.y0;
+    for (let bIdx = 0; bIdx < n; bIdx++) {
+      if (bIdx === aIdx) continue;
+      const b = queue[bIdx];
+      const bIsLarge = b.x1 - b.x0 > 1.05 || b.y1 - b.y0 > 1.05;
+      if (bIsLarge && bIdx < aIdx) continue;
+
+      const bMinIsoX = b.x0 - b.y1;
+      const bMaxIsoX = b.x1 - b.y0;
+      if (aMaxIsoX <= bMinIsoX + eps || bMaxIsoX <= aMinIsoX + eps) continue;
+
+      const aBehindB = a.x1 <= b.x0 + eps || a.y1 <= b.y0 + eps;
+      const bBehindA = b.x1 <= a.x0 + eps || b.y1 <= a.y0 + eps;
+      if (aBehindB && !bBehindA) {
+        addPrereq(aIdx, bIdx);
+      } else if (bBehindA && !aBehindB) {
+        addPrereq(bIdx, aIdx);
+      }
+    }
+  }
+  if (!hasAnyEdge) return;
+
+  const order = scratch.order;
+  order.length = 0;
+  const dfs = (idx: number) => {
+    if (visit[idx] !== 0) return;
+    visit[idx] = 1;
+    for (let e = edgeHead[idx]; e !== -1; e = edgeNext[e]) {
+      dfs(edgeTo[e]);
+    }
+    visit[idx] = 2;
+    order.push(queue[idx]);
+  };
+  for (let i = 0; i < n; i++) {
+    if (visit[i] === 0) dfs(i);
+  }
+  for (let i = 0; i < n; i++) {
+    queue[i] = order[i];
+  }
 }
 
 const TILE_PALETTES: Record<
@@ -1327,8 +1430,8 @@ function drawPropShadow(
 
   if (prop.kind === 'alley_arch_gate') {
     const sprite = getIsoSprite('prop_alley_arch_gate');
-    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
-    drawContactAo(ctx, p.x, p.y + 4, 34, 15, 0.44);
+    const p = gridToIso(prop.gx + w * 0.5, prop.gy + d * 0.5);
+    drawContactAo(ctx, p.x, p.y + 4, 48, 18, 0.44);
     if (sprite) {
       drawDualSpriteShadow(sprite, p.x, p.y + 4, Math.max(134, h * 1.65), {
         targetH: Math.max(134, h * 1.65),
@@ -3038,7 +3141,7 @@ function drawProp(
 
   if (prop.kind === 'alley_arch_gate') {
     const sprite = getIsoSprite('prop_alley_arch_gate');
-    const p = gridToIso(prop.gx + 0.5, prop.gy + 0.5);
+    const p = gridToIso(prop.gx + w * 0.5, prop.gy + d * 0.5);
     if (sprite) {
       const targetH = Math.max(134, h * 1.65);
       drawHarmonizedSprite(ctx, sprite, p.x, p.y + 10, { targetH }, SPRITE_PRINT_FILTERS.printBase);
@@ -4613,6 +4716,14 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     visibleSignposts: [] as CitySignpost[],
     visibleTrams: [] as CityTramStation[],
     visibleLights: [] as LightSource[],
+    isoSort: {
+      largeIdx: [] as number[],
+      edgeHead: [] as number[],
+      edgeTo: [] as number[],
+      edgeNext: [] as number[],
+      visit: [] as number[],
+      order: [] as RenderItem[],
+    } satisfies IsoSortScratch,
   });
 
   // Persistent per-NPC patrol, turn, and distance-locked stride state (prevents teleporting on dialogue)
@@ -6875,9 +6986,13 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             if (sx < -420 || sx > viewW + 420 || sy < -380 || sy > viewH + 460) continue;
 
             visibleProps.push(prop);
-            const depth = prop.gx + w - 0.1 + (prop.gy + d - 0.1);
+            const depth = prop.gx + w * 0.5 + prop.gy + d * 0.5;
             renderQueue.push({
               depth,
+              x0: prop.gx,
+              y0: prop.gy,
+              x1: prop.gx + w,
+              y1: prop.gy + d,
               draw: (c, t) => drawProp(c, prop, t, atmo.lampIntensity, atmo.rainIntensity),
             });
           }
@@ -6901,6 +7016,10 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             visibleSignposts.push(sp);
             renderQueue.push({
               depth: sp.gx + sp.gy + 0.84,
+              x0: sp.gx + 0.2,
+              y0: sp.gy + 0.2,
+              x1: sp.gx + 0.8,
+              y1: sp.gy + 0.8,
               draw: (c, t) => drawCitySignpost(c, sp, sim.hoverSignpostId === sp.id, t),
             });
           }
@@ -6924,6 +7043,10 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             visibleTrams.push(ts);
             renderQueue.push({
               depth: ts.gx + ts.gy + 0.88,
+              x0: ts.gx,
+              y0: ts.gy,
+              x1: ts.gx + 1,
+              y1: ts.gy + 1,
               draw: (c, t) => drawCityTramStation(c, ts, sim.hoverTramId === ts.id, t),
             });
           }
@@ -6939,8 +7062,22 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         if (sx < -260 || sx > viewW + 260 || sy < -220 || sy > viewH + 240) continue;
         const isOpen = gate.isUnlocked(uMaps, uTruths);
         visibleGates.push({ gate, isOpen });
+        let gMinX = gate.center.x;
+        let gMaxX = gate.center.x;
+        let gMinY = gate.center.y;
+        let gMaxY = gate.center.y;
+        for (const bt of gate.barrierTiles) {
+          if (bt.x < gMinX) gMinX = bt.x;
+          if (bt.x > gMaxX) gMaxX = bt.x;
+          if (bt.y < gMinY) gMinY = bt.y;
+          if (bt.y > gMaxY) gMaxY = bt.y;
+        }
         renderQueue.push({
           depth: gate.center.x + gate.center.y + 0.9,
+          x0: gMinX,
+          y0: gMinY,
+          x1: gMaxX + 1,
+          y1: gMaxY + 1,
           draw: (c, t) => drawCorridorGate(c, gate, isOpen, sim.hoverGateId === gate.id, t),
         });
       }
@@ -6957,6 +7094,10 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         visibleEntities.push({ ent, motion });
         renderQueue.push({
           depth: liveGx + liveGy + 0.85,
+          x0: liveGx + 0.22,
+          y0: liveGy + 0.22,
+          x1: liveGx + 0.78,
+          y1: liveGy + 0.78,
           draw: (c, t) =>
             drawWorldEntity(
               c,
@@ -6971,6 +7112,10 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
 
       renderQueue.push({
         depth: sim.px + sim.py + 0.88,
+        x0: sim.px + 0.22,
+        y0: sim.py + 0.22,
+        x1: sim.px + 0.78,
+        y1: sim.py + 0.78,
         draw: (c, t) => {
           const pHit = liveCombat ? computeHitFlash(liveCombat.skillAnims, 'player', t) : null;
           c.save();
@@ -7046,6 +7191,10 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         visiblePolice.push({ off, pm });
         renderQueue.push({
           depth: pm.gx + pm.gy + 0.86,
+          x0: pm.gx + 0.22,
+          y0: pm.gy + 0.22,
+          x1: pm.gx + 0.78,
+          y1: pm.gy + 0.78,
           draw: (c, t) => {
             const isElite = off.tier === 'elite';
             const rigKey: RiggedCharacterKey = isElite ? 'char_police_elite' : 'char_police';
@@ -7242,6 +7391,10 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         if (sx < -220 || sx > viewW + 220 || sy < -180 || sy > viewH + 180) continue;
         renderQueue.push({
           depth: tgx + 0.5 + tgy + 0.5 + 0.25,
+          x0: tram.axis === 'ns' ? tgx + 0.08 : tgx - 0.95,
+          y0: tram.axis === 'ns' ? tgy - 0.95 : tgy + 0.08,
+          x1: tram.axis === 'ns' ? tgx + 0.92 : tgx + 1.95,
+          y1: tram.axis === 'ns' ? tgy + 1.95 : tgy + 0.92,
           draw: (c, t) =>
             drawLivingTram(c, tram, livingTramSprite, t, curLampGlow, atmo.rainIntensity),
         });
@@ -7253,12 +7406,16 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         if (sx < -140 || sx > viewW + 140 || sy < -120 || sy > viewH + 120) continue;
         renderQueue.push({
           depth: ped.gx + ped.gy,
+          x0: ped.gx - 0.26,
+          y0: ped.gy - 0.26,
+          x1: ped.gx + 0.26,
+          y1: ped.gy + 0.26,
           draw: (c, t) => drawAmbientPedestrian(c, ped, t, curLampGlow, atmo.rainIntensity),
         });
       }
 
-      // Pass 3E-OBJECTS: Y-sorted upright sprites, rigs, and architecture stand cleanly above shadows
-      renderQueue.sort((a, b) => a.depth - b.depth);
+      // Pass 3E-OBJECTS: Footprint-aware Y-sorted upright sprites, rigs, and architecture stand cleanly above shadows
+      sortRenderQueueIso(renderQueue, scratch.isoSort);
       for (const item of renderQueue) {
         item.draw(ctx, now);
       }

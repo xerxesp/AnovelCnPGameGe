@@ -980,7 +980,7 @@ export function generateOuterMetropolis(
     addLamp(mx - 2, 232, '#e6a84c', 170, false);
   }
   props.push({ id: nextPropId('mkt_well'), kind: 'stone_well', gx: 138, gy: 256, h: 54 });
-  props.push({ id: nextPropId('mkt_arch'), kind: 'alley_arch_gate', gx: 123, gy: 220, h: 64 });
+  props.push({ id: nextPropId('mkt_arch'), kind: 'alley_arch_gate', gx: 122, gy: 220, w: 3, d: 1, h: 64 });
   props.push({ id: nextPropId('mkt_fnt'), kind: 'fountain', gx: 154, gy: 248, w: 2, d: 2, h: 46 });
   props.push({ id: nextPropId('mkt_news'), kind: 'newsstand', gx: 126, gy: 246, h: 68 });
   props.push({ id: nextPropId('mkt_cask'), kind: 'cask_rack', gx: 126, gy: 260, h: 42 });
@@ -1367,7 +1367,7 @@ export function generateOuterMetropolis(
           props.push({ id: nextPropId('m_nt'), kind: 'notice_board', gx: bx + 25, gy: by + 19, h: 52 });
         }
         if (hash2(bx, by, 721) > 0.56) {
-          props.push({ id: nextPropId('m_arch'), kind: 'alley_arch_gate', gx: bx + 14, gy: by + 26, h: 60 });
+          props.push({ id: nextPropId('m_arch'), kind: 'alley_arch_gate', gx: bx + 13, gy: by + 26, w: 3, d: 1, h: 60 });
         }
         props.push({ id: nextPropId('m_hyd'), kind: 'hydrant', gx: bx + 3, gy: by + 26, h: 24 });
         if (hash2(bx, by, 718) > 0.52) {
