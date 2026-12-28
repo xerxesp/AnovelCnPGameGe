@@ -1,11 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Clock, Compass, Crosshair, Eye, Lock, Map as MapIcon, MessageSquare, Minus, Plus, Search, Sparkles, TrainFront, X } from 'lucide-react';
+import { Clock, Compass, Lock, Map as MapIcon, MessageSquare, Search, TrainFront, X } from 'lucide-react';
 import { CrpgDistrictIcon, CrpgPhaseIcon } from './CrpgIcons';
 import {
   BRANCH_QUESTS,
   CRPG_MAPS,
   DOSSIER_MAP,
-  MAP_ORDER,
   type MapEntityDef,
   type MapId,
 } from '../data/crpgWorld';
@@ -108,6 +107,7 @@ import {
   drawLivingTram,
   drawLocalizedYardMist,
   drawStorefrontWetReflection,
+  getTramGridPos,
   stepLivingYardState,
 } from '../engine/livingYardShowcase';
 
@@ -2428,15 +2428,17 @@ function drawProp(
     const flicker = 0.9 + Math.sin(now * 0.008 + prop.gx * 3.1) * 0.1;
     if (sprite) {
       const lampH = isTriple ? Math.max(142, h * 1.8) : Math.max(114, h * 1.65);
+      const poleBaseX = isDouble ? p.x - 10 : p.x;
+      const poolCenterX = isDouble ? p.x + 2 : p.x;
       // Warm isometric ground gaslight pool illuminating nearby cobbles & wet stones
-      const poolRx = isTriple ? 136 : isDouble ? 106 : 92;
-      const poolRy = isTriple ? 64 : isDouble ? 49 : 42;
-      const poolGrad = ctx.createRadialGradient(p.x, p.y + 4, 4, p.x, p.y + 4, poolRx);
-      poolGrad.addColorStop(0, `rgba(248, 200, 108, ${((isTriple ? 0.34 : 0.28) * flicker * lampGlow).toFixed(3)})`);
-      poolGrad.addColorStop(0.45, `rgba(226, 168, 78, ${((isTriple ? 0.16 : 0.12) * flicker * lampGlow).toFixed(3)})`);
+      const poolRx = isTriple ? 132 : isDouble ? 104 : 90;
+      const poolRy = isTriple ? 62 : isDouble ? 48 : 42;
+      const poolGrad = ctx.createRadialGradient(poolCenterX, p.y + 4, 6, poolCenterX, p.y + 4, poolRx);
+      poolGrad.addColorStop(0, `rgba(248, 200, 108, ${((isTriple ? 0.28 : 0.22) * flicker * lampGlow).toFixed(3)})`);
+      poolGrad.addColorStop(0.48, `rgba(226, 168, 78, ${((isTriple ? 0.13 : 0.09) * flicker * lampGlow).toFixed(3)})`);
       poolGrad.addColorStop(1, 'rgba(226, 168, 78, 0)');
       ctx.save();
-      ctx.translate(p.x, p.y + 4);
+      ctx.translate(poolCenterX, p.y + 4);
       ctx.scale(1, poolRy / poolRx);
       ctx.fillStyle = poolGrad;
       ctx.beginPath();
@@ -2444,13 +2446,13 @@ function drawProp(
       ctx.fill();
       ctx.restore();
 
-      // Wet cobblestone vertical reflection streak beneath gaslamp
-      const reflGrad = ctx.createLinearGradient(p.x, p.y + 2, p.x, p.y + (isTriple ? 44 : 34));
-      reflGrad.addColorStop(0, `rgba(246, 192, 92, ${((isTriple ? 0.32 : 0.26) * flicker * lampGlow).toFixed(3)})`);
+      // Soft feathered wet-cobblestone sheen directly beneath the iron lamp post
+      const reflGrad = ctx.createRadialGradient(poleBaseX, p.y + 6, 1, poleBaseX, p.y + 8, isTriple ? 22 : 16);
+      reflGrad.addColorStop(0, `rgba(244, 192, 98, ${((isTriple ? 0.18 : 0.13) * flicker * lampGlow).toFixed(3)})`);
       reflGrad.addColorStop(1, 'rgba(244, 186, 86, 0)');
       ctx.fillStyle = reflGrad;
       ctx.beginPath();
-      ctx.ellipse(p.x, p.y + (isTriple ? 18 : 15), isTriple ? 15 : 11, isTriple ? 18 : 14, 0, 0, Math.PI * 2);
+      ctx.ellipse(poleBaseX, p.y + 7, isTriple ? 20 : 14, isTriple ? 11 : 8, 0, 0, Math.PI * 2);
       ctx.fill();
 
       if (isDouble) {
@@ -2488,18 +2490,18 @@ function drawProp(
           ctx.fill();
         }
       }
-      // Volumetric downward gaslamp mist cone
+      // Volumetric downward gaslamp mist cone anchored symmetrically to the lantern head
       const ly = isTriple ? p.y - lampH * 0.78 : isDouble ? p.y - lampH * 0.72 : p.y - lampH * 0.78;
-      const coneGrad = ctx.createLinearGradient(p.x, ly, p.x, p.y + 16);
-      coneGrad.addColorStop(0, `rgba(255, 224, 148, ${((isTriple ? 0.28 : 0.24) * flicker * lampGlow).toFixed(3)})`);
-      coneGrad.addColorStop(0.55, `rgba(232, 174, 84, ${(0.09 * flicker * lampGlow).toFixed(3)})`);
+      const coneGrad = ctx.createLinearGradient(poolCenterX, ly, poolCenterX, p.y + 14);
+      coneGrad.addColorStop(0, `rgba(255, 224, 148, ${((isTriple ? 0.24 : 0.2) * flicker * lampGlow).toFixed(3)})`);
+      coneGrad.addColorStop(0.55, `rgba(232, 174, 84, ${(0.07 * flicker * lampGlow).toFixed(3)})`);
       coneGrad.addColorStop(1, 'rgba(232, 174, 84, 0)');
       ctx.fillStyle = coneGrad;
       ctx.beginPath();
-      ctx.moveTo(p.x - (isDouble ? 16 : 5), ly);
-      ctx.lineTo(p.x + (isDouble ? 18 : 5), ly);
-      ctx.lineTo(p.x + (isDouble ? 44 : 36), p.y + 14);
-      ctx.lineTo(p.x - 36, p.y + 14);
+      ctx.moveTo(poolCenterX - (isDouble ? 14 : 5), ly);
+      ctx.lineTo(poolCenterX + (isDouble ? 14 : 5), ly);
+      ctx.lineTo(poolCenterX + (isDouble ? 38 : 34), p.y + 14);
+      ctx.lineTo(poolCenterX - (isDouble ? 38 : 34), p.y + 14);
       ctx.closePath();
       ctx.fill();
 
@@ -4217,6 +4219,73 @@ function drawCitySignpost(
   ctx.restore();
 }
 
+function drawCityTramStationShadow(
+  ctx: CanvasRenderingContext2D,
+  ts: CityTramStation,
+  lampGlow: number,
+  skyShadow: SkyShadowState,
+  lights: ReadonlyArray<LightSource>,
+  playerLight?: MovingPointLight | null
+) {
+  const p = gridToIso(ts.gx + 0.5, ts.gy + 0.5);
+  const shelterSprite = getIsoSprite('prop_tram_shelter');
+  if (shelterSprite) {
+    const anchorX = p.x;
+    const anchorY = p.y + 12;
+    const scale = 146 / (shelterSprite.refHeight ?? shelterSprite.height);
+    const drawW = shelterSprite.width * scale;
+    const drawH = shelterSprite.height * scale;
+
+    // 1. Directional cast silhouette shadow anchored strictly at the shelter's ground plane
+    const sv = resolveShadowVector(anchorX, anchorY, 118, skyShadow, lights, gridToIso, lampGlow, {
+      reactToLamps: true,
+      alphaScale: 0.92,
+      playerLight,
+    });
+    if (sv.secondary) {
+      drawProjectedSpriteShadow(ctx, shelterSprite, anchorX, anchorY, {
+        targetH: 146,
+        dx: sv.secondary.dx,
+        dy: sv.secondary.dy,
+        alpha: sv.secondary.alpha * 0.85,
+      });
+    }
+    drawProjectedSpriteShadow(ctx, shelterSprite, anchorX, anchorY, {
+      targetH: 146,
+      dx: sv.dx,
+      dy: sv.dy,
+      alpha: sv.alpha,
+    });
+
+    // 2. Soft isometric canopy footprint ambient occlusion aligned to the shelter's +X axis diagonal
+    const feet = [
+      { x: anchorX - drawW * 0.34, y: anchorY - drawH * 0.25 }, // back-left iron post
+      { x: anchorX - drawW * 0.14, y: anchorY - drawH * 0.34 }, // back-center post
+      { x: anchorX + drawW * 0.43, y: anchorY - drawH * 0.16 }, // far-right rear post
+      { x: anchorX + drawW * 0.21, y: anchorY - drawH * 0.04 }, // front-right lowest post
+    ];
+    ctx.save();
+    ctx.fillStyle = 'rgba(7, 10, 15, 0.28)';
+    ctx.beginPath();
+    ctx.moveTo(feet[0].x, feet[0].y);
+    ctx.lineTo(feet[1].x, feet[1].y);
+    ctx.lineTo(feet[2].x, feet[2].y);
+    ctx.lineTo(feet[3].x, feet[3].y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // 3. Tight per-post contact AO dots right beneath each cast-iron plinth
+    for (const f of feet) {
+      drawContactAo(ctx, f.x, f.y + 1, 11, 5, 0.56);
+    }
+    return;
+  }
+
+  // Fallback shelter stone diamond contact AO
+  drawContactAo(ctx, p.x, p.y + 2, 26, 12, 0.46);
+}
+
 function drawCityTramStation(
   ctx: CanvasRenderingContext2D,
   ts: CityTramStation,
@@ -4226,12 +4295,6 @@ function drawCityTramStation(
   const p = gridToIso(ts.gx + 0.5, ts.gy + 0.5);
   const pulse = 0.5 + 0.5 * Math.sin(nowMs * 0.005);
   ctx.save();
-
-  // Contact AO & stone plinth scaled to full 1940s tram shelter
-  ctx.fillStyle = 'rgba(8, 10, 14, 0.52)';
-  ctx.beginPath();
-  ctx.ellipse(p.x, p.y + 5, isHovered ? 60 : 54, 20, 0, 0, Math.PI * 2);
-  ctx.fill();
 
   const shelterSprite = getIsoSprite('prop_tram_shelter');
   if (shelterSprite) {
@@ -5119,7 +5182,19 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
 
       const prevPx = sim.px;
       const prevPy = sim.py;
-      if (!liveCombat && !disabled && !walkable.isWalkable(Math.round(sim.px), Math.round(sim.py))) {
+      const BODY_R = 0.28;
+      const canStandAt = (gx: number, gy: number, r = BODY_R): boolean => {
+        const cx = gx + 0.5;
+        const cy = gy + 0.5;
+        return (
+          walkable.isWalkable(Math.floor(cx - r), Math.floor(cy - r)) &&
+          walkable.isWalkable(Math.floor(cx + r), Math.floor(cy - r)) &&
+          walkable.isWalkable(Math.floor(cx - r), Math.floor(cy + r)) &&
+          walkable.isWalkable(Math.floor(cx + r), Math.floor(cy + r))
+        );
+      };
+
+      if (!liveCombat && !disabled && !walkable.isWalkable(Math.floor(sim.px + 0.5), Math.floor(sim.py + 0.5))) {
         const safe = findNearestWalkable(walkable, { x: sim.px, y: sim.py }, { x: sim.px, y: sim.py }, 5);
         if (safe) {
           sim.px = safe.x;
@@ -5131,18 +5206,24 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       if (Math.abs(sim.velX) > 0.001 || Math.abs(sim.velY) > 0.001) {
         const nextX = sim.px + sim.velX * dt;
         const nextY = sim.py + sim.velY * dt;
-        // Slide cleanly along tile collision edges
-        const canX = walkable.isWalkable(Math.round(nextX), Math.round(sim.py));
-        const canY = walkable.isWalkable(Math.round(sim.px), Math.round(nextY));
-        if (canX) {
+        // Slide cleanly along solid walls/props using full circular body footprint
+        const canBoth = canStandAt(nextX, nextY);
+        if (canBoth) {
           sim.px = nextX;
-        } else {
-          sim.velX = 0;
-        }
-        if (canY) {
           sim.py = nextY;
         } else {
-          sim.velY = 0;
+          const canX = canStandAt(nextX, sim.py);
+          if (canX) {
+            sim.px = nextX;
+          } else {
+            sim.velX = 0;
+          }
+          const canY = canStandAt(sim.px, nextY);
+          if (canY) {
+            sim.py = nextY;
+          } else {
+            sim.velY = 0;
+          }
         }
       }
 
@@ -5271,9 +5352,21 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           const targetGy = ent.gy + (ent.patrolPos.y - ent.gy) * prog;
           const dx = targetGx - m.gx;
           const dy = targetGy - m.gy;
-          npcMovedDist = Math.hypot(dx, dy);
-          m.gx = targetGx;
-          m.gy = targetGy;
+          const canMoveNpc = canStandAt(targetGx, targetGy, 0.24);
+          if (canMoveNpc) {
+            npcMovedDist = Math.hypot(dx, dy);
+            m.gx = targetGx;
+            m.gy = targetGy;
+          } else {
+            // Slide along whichever axis stays free of walls/props
+            const cxFree = canStandAt(targetGx, m.gy, 0.24);
+            const cyFree = canStandAt(m.gx, targetGy, 0.24);
+            const nx = cxFree ? targetGx : m.gx;
+            const ny = cyFree ? targetGy : m.gy;
+            npcMovedDist = Math.hypot(nx - m.gx, ny - m.gy);
+            m.gx = nx;
+            m.gy = ny;
+          }
           if (npcMovedDist > 0.0012) {
             const isoDelta = gridToIso(dx, dy);
             if (Math.abs(isoDelta.x) > 0.06) {
@@ -5425,9 +5518,23 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             } else {
               const speed = off.tier === 'elite' ? 1.85 : 1.65;
               const step = Math.min(d, speed * dt);
-              pm.gx += (dx / d) * step;
-              pm.gy += (dy / d) * step;
-              moved = step;
+              const nextGx = pm.gx + (dx / d) * step;
+              const nextGy = pm.gy + (dy / d) * step;
+              if (canStandAt(nextGx, nextGy, 0.24)) {
+                pm.gx = nextGx;
+                pm.gy = nextGy;
+                moved = step;
+              } else if (canStandAt(nextGx, pm.gy, 0.24)) {
+                moved = Math.abs(nextGx - pm.gx);
+                pm.gx = nextGx;
+              } else if (canStandAt(pm.gx, nextGy, 0.24)) {
+                moved = Math.abs(nextGy - pm.gy);
+                pm.gy = nextGy;
+              } else {
+                // Step smoothly to next waypoint instead of walking straight through an obstacle
+                pm.wpIdx = (pm.wpIdx + 1) % wps.length;
+                pm.pauseTimer = 0.5;
+              }
               pm.angleRad = Math.atan2(dy, dx);
               const isoD = gridToIso(dx, dy);
               if (Math.abs(isoD.x) > 0.08) pm.dir = isoD.x >= 0 ? 1 : -1;
@@ -5520,6 +5627,10 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           sim.px,
           sim.py,
           atmo.rainIntensity,
+          {
+            getTile: (gx, gy) => wb.getTile(gx, gy),
+            isTileBlocked: (gx, gy) => !wb.isBaseWalkable(gx, gy),
+          },
           (proximity) => playTramBellDing(proximity)
         );
       }
@@ -5912,28 +6023,46 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             const sG = gy + 1 < wb.size && wb.getTile(gx, gy + 1) === 'grate';
             const eG = gx + 1 < wb.size && wb.getTile(gx + 1, gy) === 'grate';
             const wG = gx > 0 && wb.getTile(gx - 1, gy) === 'grate';
-            const nsTrack = (nG || sG) && !(eG || wG);
+            const hasNS = nG || sG;
+            const hasEW = eG || wG;
+            const crossTrack = hasNS && hasEW;
+            const drawNS = hasNS;
+            const drawEW = hasEW || !hasNS;
             const hw = ISO_TILE_W * 0.5;
             const hh = ISO_TILE_H * 0.5;
 
             // Subtle dark ballast bed
             drawIsoDiamond(ctx, p.x, p.y);
-            ctx.fillStyle = 'rgba(12, 16, 22, 0.34)';
+            ctx.fillStyle = crossTrack ? 'rgba(10, 14, 20, 0.44)' : 'rgba(12, 16, 22, 0.34)';
             ctx.fill();
 
-            if (nsTrack) {
-              // Wooden crossties perpendicular to N-S track (+Y axis runs from top-right to bottom-left)
+            if (!crossTrack) {
+              // Wooden crossties perpendicular to single-axis rail bed
               ctx.strokeStyle = 'rgba(54, 40, 28, 0.72)';
               ctx.lineWidth = 2.6;
-              for (const t of [-0.28, 0, 0.28]) {
-                const cx = p.x - t * hw;
-                const cy = p.y + t * hh;
-                ctx.beginPath();
-                ctx.moveTo(cx - hw * 0.3, cy - hh * 0.3);
-                ctx.lineTo(cx + hw * 0.3, cy + hh * 0.3);
-                ctx.stroke();
+              if (drawNS) {
+                for (const t of [-0.28, 0, 0.28]) {
+                  const cx = p.x - t * hw;
+                  const cy = p.y + t * hh;
+                  ctx.beginPath();
+                  ctx.moveTo(cx - hw * 0.3, cy - hh * 0.3);
+                  ctx.lineTo(cx + hw * 0.3, cy + hh * 0.3);
+                  ctx.stroke();
+                }
+              } else {
+                for (const t of [-0.28, 0, 0.28]) {
+                  const cx = p.x + t * hw;
+                  const cy = p.y + t * hh;
+                  ctx.beginPath();
+                  ctx.moveTo(cx + hw * 0.3, cy - hh * 0.3);
+                  ctx.lineTo(cx - hw * 0.3, cy + hh * 0.3);
+                  ctx.stroke();
+                }
               }
-              // Twin steel railheads
+            }
+
+            if (drawNS) {
+              // N-S twin steel railheads (+Y axis runs from top-right to bottom-left)
               for (const off of [-0.2, 0.2]) {
                 const ox = off * hw;
                 const oy = off * hh;
@@ -5950,18 +6079,9 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
                 ctx.lineTo(p.x - hw * 0.5 + ox, p.y + hh * 0.5 + oy);
                 ctx.stroke();
               }
-            } else {
-              // E-W track (+X axis runs from top-left to bottom-right)
-              ctx.strokeStyle = 'rgba(54, 40, 28, 0.72)';
-              ctx.lineWidth = 2.6;
-              for (const t of [-0.28, 0, 0.28]) {
-                const cx = p.x + t * hw;
-                const cy = p.y + t * hh;
-                ctx.beginPath();
-                ctx.moveTo(cx + hw * 0.3, cy - hh * 0.3);
-                ctx.lineTo(cx - hw * 0.3, cy + hh * 0.3);
-                ctx.stroke();
-              }
+            }
+            if (drawEW) {
+              // E-W twin steel railheads (+X axis runs from top-left to bottom-right)
               for (const off of [-0.2, 0.2]) {
                 const ox = -off * hw;
                 const oy = off * hh;
@@ -6318,7 +6438,26 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         cy1: Math.min(maxC, Math.floor((tileMaxGy + pad) / cs)),
       });
 
-      // 3B. Ground puddles reflecting warm nocturnal gaslamps & shifting ripples (chunk-culled)
+      // Chunk-culled visible lights gathered early so puddles, shadows & nocturnal mask share the exact light sources
+      const visibleLights = scratch.visibleLights;
+      visibleLights.length = 0;
+      {
+        const lightRange = queryChunkRange(10);
+        const seenLights = scratch.seenLights;
+        seenLights.clear();
+        for (let cy = lightRange.cy0; cy <= lightRange.cy1; cy++) {
+          for (let cx = lightRange.cx0; cx <= lightRange.cx1; cx++) {
+            const bucket = spIdx.lightChunks[cy * cpr + cx];
+            for (const light of bucket) {
+              if (seenLights.has(light)) continue;
+              seenLights.add(light);
+              visibleLights.push(light);
+            }
+          }
+        }
+      }
+
+      // 3B. Ground puddles: cool rainwater basin that only reflects warm amber sheen from real nearby light sources
       {
         const pRange = queryChunkRange(2);
         const seenPuddles = scratch.seenPuddles;
@@ -6333,40 +6472,78 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
               const sx = (p.x - camCenterX) * z + viewW * 0.5;
               const sy = (p.y - camCenterY) * z + viewH * 0.5;
               if (sx < -120 || sx > viewW + 120 || sy < -100 || sy > viewH + 100) continue;
-              const shim = 0.75 + Math.sin(now * 0.0035 + prop.gx * 1.7) * 0.25;
-              // Secondary organic lobe gives rainwater puddles a natural stone-basin silhouette
-              const pGrad = ctx.createRadialGradient(p.x - 5, p.y - 2, 2, p.x, p.y, 28);
-              pGrad.addColorStop(0, `rgba(226, 184, 110, ${(0.24 * atmo.lampIntensity * shim).toFixed(3)})`);
-              pGrad.addColorStop(0.5, 'rgba(18, 36, 56, 0.84)');
-              pGrad.addColorStop(1, 'rgba(10, 20, 32, 0.56)');
+              const shim = 0.8 + Math.sin(now * 0.0032 + prop.gx * 1.7) * 0.2;
+
+              // Find strongest real illumination landing on this puddle (player lantern or nearest static lamp)
+              let bestReflect = 0;
+              let reflectDx = 0;
+              let reflectDy = 0;
+              const pPlayerIso = gridToIso(sim.px + 0.5, sim.py + 0.5);
+              const dPlayer = Math.hypot(pPlayerIso.x - p.x, pPlayerIso.y - p.y);
+              if (dPlayer < 165) {
+                const f = 1 - dPlayer / 165;
+                bestReflect = f * f * 0.65;
+                reflectDx = pPlayerIso.x - p.x;
+                reflectDy = pPlayerIso.y - p.y;
+              }
+              if (atmo.lampIntensity > 0.12) {
+                for (const light of visibleLights) {
+                  const lIso = gridToIso(light.gx, light.gy);
+                  const d = Math.hypot(lIso.x - p.x, lIso.y - p.y);
+                  const reach = light.radius * 0.92;
+                  if (d < reach) {
+                    const f = 1 - d / reach;
+                    const strength = f * f * light.intensity * atmo.lampIntensity;
+                    if (strength > bestReflect) {
+                      bestReflect = strength;
+                      reflectDx = lIso.x - p.x;
+                      reflectDy = lIso.y - p.y;
+                    }
+                  }
+                }
+              }
+
+              // Dark slate rainwater basin (never self-glowing without a real nearby light)
+              const pGrad = ctx.createRadialGradient(p.x - 4, p.y - 1, 2, p.x, p.y, 28);
+              pGrad.addColorStop(0, 'rgba(20, 34, 52, 0.72)');
+              pGrad.addColorStop(0.6, 'rgba(14, 24, 38, 0.66)');
+              pGrad.addColorStop(1, 'rgba(8, 15, 24, 0.34)');
               ctx.fillStyle = pGrad;
               ctx.beginPath();
               ctx.ellipse(p.x, p.y, 27, 11.5, -0.06, 0, Math.PI * 2);
               ctx.ellipse(p.x + 15, p.y + 4, 13, 6.2, 0.24, 0, Math.PI * 2);
               ctx.fill();
 
-              // Vertical shimmering gaslamp reflection streak inside the wet puddle
-              if (atmo.lampIntensity > 0.2) {
-                const refGrad = ctx.createLinearGradient(p.x - 6, p.y - 8, p.x - 6, p.y + 9);
-                refGrad.addColorStop(0, `rgba(248, 204, 118, ${(0.22 * atmo.lampIntensity * shim).toFixed(3)})`);
-                refGrad.addColorStop(0.5, `rgba(248, 204, 118, ${(0.08 * atmo.lampIntensity * shim).toFixed(3)})`);
-                refGrad.addColorStop(1, 'rgba(248, 204, 118, 0)');
-                ctx.fillStyle = refGrad;
-                ctx.fillRect(p.x - 9, p.y - 7, 7, 15);
+              // Soft feathered specular sheen strictly biased toward the actual nearest lamp/lantern
+              if (bestReflect > 0.08) {
+                const distLen = Math.max(1, Math.hypot(reflectDx, reflectDy));
+                const ox = (reflectDx / distLen) * Math.min(8, distLen * 0.12);
+                const oy = (reflectDy / distLen) * Math.min(3.5, distLen * 0.06);
+                const rGrad = ctx.createRadialGradient(p.x + ox, p.y + oy, 1, p.x + ox, p.y + oy, 14);
+                rGrad.addColorStop(0, `rgba(232, 186, 110, ${(Math.min(0.24, bestReflect * 0.28) * shim).toFixed(3)})`);
+                rGrad.addColorStop(1, 'rgba(232, 186, 110, 0)');
+                ctx.fillStyle = rGrad;
+                ctx.beginPath();
+                ctx.ellipse(p.x + ox, p.y + oy, 14, 5.5, -0.06, 0, Math.PI * 2);
+                ctx.fill();
               }
 
               // Expanding concentric raindrop ripple ring
               if (!reducedMotion && atmo.rainIntensity > 0.14) {
                 const rT = ((now * 0.00095 + prop.gx * 0.41 + prop.gy * 0.29) % 1 + 1) % 1;
-                ctx.strokeStyle = `rgba(202, 224, 240, ${((1 - rT) * 0.32 * atmo.rainIntensity).toFixed(3)})`;
-                ctx.lineWidth = 0.9;
+                ctx.strokeStyle = `rgba(202, 224, 240, ${((1 - rT) * 0.26 * atmo.rainIntensity).toFixed(3)})`;
+                ctx.lineWidth = 0.85;
                 ctx.beginPath();
                 ctx.ellipse(p.x - 3, p.y + 1, 3 + rT * 13, 1.3 + rT * 5.2, 0, 0, Math.PI * 2);
                 ctx.stroke();
               }
 
-              ctx.strokeStyle = `rgba(226, 184, 112, ${(0.22 * shim).toFixed(3)})`;
-              ctx.lineWidth = 0.95;
+              // Subtle wet stone shoreline edge
+              ctx.strokeStyle =
+                bestReflect > 0.12
+                  ? `rgba(182, 166, 134, ${(Math.min(0.18, bestReflect * 0.2) * shim).toFixed(3)})`
+                  : 'rgba(116, 138, 160, 0.16)';
+              ctx.lineWidth = 0.85;
               ctx.beginPath();
               ctx.ellipse(p.x, p.y, 27, 11.5, -0.06, 0, Math.PI * 2);
               ctx.stroke();
@@ -6674,14 +6851,12 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       const visibleEntities = scratch.visibleEntities;
       const visibleSignposts = scratch.visibleSignposts;
       const visibleTrams = scratch.visibleTrams;
-      const visibleLights = scratch.visibleLights;
       renderQueue.length = 0;
       visibleProps.length = 0;
       visibleGates.length = 0;
       visibleEntities.length = 0;
       visibleSignposts.length = 0;
       visibleTrams.length = 0;
-      visibleLights.length = 0;
 
       const propRange = queryChunkRange(8);
       const seenProps = scratch.seenProps;
@@ -6755,20 +6930,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         }
       }
 
-      // Chunk-culled visible lights shared by shadow projection & nocturnal light mask
-      const lightRange = queryChunkRange(10);
-      const seenLights = scratch.seenLights;
-      seenLights.clear();
-      for (let cy = lightRange.cy0; cy <= lightRange.cy1; cy++) {
-        for (let cx = lightRange.cx0; cx <= lightRange.cx1; cx++) {
-          const bucket = spIdx.lightChunks[cy * cpr + cx];
-          for (const light of bucket) {
-            if (seenLights.has(light)) continue;
-            seenLights.add(light);
-            visibleLights.push(light);
-          }
-        }
-      }
+      // (visibleLights were already chunk-culled before Pass 3B puddles above)
 
       for (const gate of wb.gates) {
         const gIso = gridToIso(gate.center.x + 0.5, gate.center.y + 0.5);
@@ -6993,6 +7155,9 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       for (const prop of visibleProps) {
         drawPropShadow(ctx, prop, now, curLampGlow, curSkyShadow, visibleLights, activePlayerLight);
       }
+      for (const ts of visibleTrams) {
+        drawCityTramStationShadow(ctx, ts, curLampGlow, curSkyShadow, visibleLights, activePlayerLight);
+      }
       for (const { gate, isOpen } of visibleGates) {
         drawCorridorGateShadow(ctx, gate, isOpen, curLampGlow, curSkyShadow, visibleLights);
       }
@@ -7070,12 +7235,13 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       const livingTramSprite = getIsoSprite('prop_tram_car');
       const livingState = livingYardRef.current;
       for (const tram of livingState.trams) {
-        const tp = gridToIso(tram.railX + 0.5, tram.gy + 0.5);
+        const { gx: tgx, gy: tgy } = getTramGridPos(tram);
+        const tp = gridToIso(tgx + 0.5, tgy + 0.5);
         const sx = (tp.x - camCenterX) * z + viewW * 0.5;
         const sy = (tp.y - camCenterY) * z + viewH * 0.5;
         if (sx < -220 || sx > viewW + 220 || sy < -180 || sy > viewH + 180) continue;
         renderQueue.push({
-          depth: tram.railX + 0.5 + tram.gy + 0.5 + 0.25,
+          depth: tgx + 0.5 + tgy + 0.5 + 0.25,
           draw: (c, t) =>
             drawLivingTram(c, tram, livingTramSprite, t, curLampGlow, atmo.rainIntensity),
         });
@@ -7894,12 +8060,6 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     setZoom((prev) => Math.max(0.34, Math.min(1.55, Number((prev * factor).toFixed(2)))));
   };
 
-  const recenterCamera = () => {
-    simRef.current.camPanOffsetX = 0;
-    simRef.current.camPanOffsetY = 0;
-    setZoom(1.0);
-  };
-
   return (
     <div
       ref={containerRef}
@@ -7976,88 +8136,6 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             >
               <Clock className="w-3 h-3 text-[#d5b166]" />
               <span>静候</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Row 2: Slim Glass District Switcher + Minimal Camera Icons */}
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {onTravelToMap && (
-            <div className="crpg-hud-glass-bar flex items-center divide-x divide-[#c59b45]/16">
-              {MAP_ORDER.map((mid) => {
-                const def = CRPG_MAPS[mid];
-                const active = mapId === mid;
-                const unlocked = unlockedMaps.has(mid);
-                const hasQuest = activeQuestMaps?.has(mid);
-                return (
-                  <button
-                    key={mid}
-                    type="button"
-                    onClick={() => onTravelToMap(mid)}
-                    title={unlocked ? `前往：${def.name}` : `${def.name}（未解锁）`}
-                    className={`px-2 py-1 text-[10.5px] transition-colors inline-flex items-center gap-1 whitespace-nowrap cursor-pointer ${
-                      active
-                        ? 'bg-[#c7a359]/18 text-[#f7eed9] font-semibold'
-                        : unlocked
-                        ? 'text-[#bfb49d] hover:bg-[#c7a359]/10 hover:text-[#f4ede0]'
-                        : 'text-[#665f54] hover:text-[#9c9282]'
-                    }`}
-                  >
-                    <CrpgDistrictIcon
-                      mapId={mid}
-                      className={`w-3 h-3 shrink-0 ${active ? 'text-[#e6c985]' : 'opacity-70'}`}
-                    />
-                    <span>{def.name.split('与')[0]}</span>
-                    {!unlocked && <Lock className="w-2.5 h-2.5 opacity-55 shrink-0" />}
-                    {unlocked && hasQuest && (
-                      <Sparkles className="w-2.5 h-2.5 text-[#dfc07b] shrink-0" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          <div className="crpg-hud-glass-bar flex items-center divide-x divide-[#c59b45]/16 text-[#dfd5bf]">
-            <button
-              type="button"
-              onClick={() => setInspectHighlight((v) => !v)}
-              title="探查高亮 [Space]"
-              className={`px-2 py-1 text-[10.5px] transition-colors inline-flex items-center gap-1 whitespace-nowrap cursor-pointer ${
-                inspectHighlight
-                  ? 'bg-[#d5b166] text-[#11100e] font-bold'
-                  : 'hover:bg-[#c7a359]/12'
-              }`}
-            >
-              <Eye className="w-3 h-3" />
-              <span>高亮</span>
-            </button>
-            <button
-              type="button"
-              onClick={recenterCamera}
-              title="镜头居中"
-              className="px-1.5 py-1 hover:bg-[#c7a359]/12 transition-colors cursor-pointer"
-            >
-              <Crosshair className="w-3 h-3 text-[#d5b166]" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setZoom((z) => Math.max(0.34, Number((z - 0.14).toFixed(2))))}
-              className="px-1.5 py-1 hover:bg-[#c7a359]/12 transition-colors cursor-pointer"
-              aria-label="缩小地图"
-            >
-              <Minus className="w-3 h-3" />
-            </button>
-            <span className="px-1.5 text-[10px] font-mono-num text-[#c7bca7] whitespace-nowrap">
-              {Math.round(zoom * 100)}%
-            </span>
-            <button
-              type="button"
-              onClick={() => setZoom((z) => Math.min(1.55, Number((z + 0.14).toFixed(2))))}
-              className="px-1.5 py-1 hover:bg-[#c7a359]/12 transition-colors cursor-pointer"
-              aria-label="放大地图"
-            >
-              <Plus className="w-3 h-3" />
             </button>
           </div>
         </div>

@@ -372,13 +372,13 @@ function buildYardDistrict(): DistrictGridBlueprint {
   ];
 
   const lights: LightSource[] = [
-    { id: 'yl_1', gx: 10.2, gy: 14.2, radius: 205, color: '#e6a84c', intensity: 0.95, flicker: true },
-    { id: 'yl_2', gx: 22.2, gy: 18.2, radius: 215, color: '#e6a84c', intensity: 0.96, flicker: true },
-    { id: 'yl_3', gx: 27.2, gy: 26.2, radius: 195, color: '#dfa148', intensity: 0.88, flicker: true },
-    { id: 'yl_4', gx: 5.2, gy: 6.2, radius: 165, color: '#df9e48', intensity: 0.82, flicker: true },
-    { id: 'yl_5', gx: 30.2, gy: 14.2, radius: 180, color: '#e6aa52', intensity: 0.88, flicker: true },
-    { id: 'yl_6', gx: 13.2, gy: 26.2, radius: 185, color: '#e4a44a', intensity: 0.86, flicker: true },
-    { id: 'yl_7', gx: 21.2, gy: 6.2, radius: 170, color: '#e0a24b', intensity: 0.82, flicker: true },
+    { id: 'yl_1', gx: 10.5, gy: 14.5, radius: 205, color: '#e6a84c', intensity: 0.95, flicker: true },
+    { id: 'yl_2', gx: 22.5, gy: 18.5, radius: 215, color: '#e6a84c', intensity: 0.96, flicker: true },
+    { id: 'yl_3', gx: 27.5, gy: 26.5, radius: 195, color: '#dfa148', intensity: 0.88, flicker: true },
+    { id: 'yl_4', gx: 5.5, gy: 6.5, radius: 165, color: '#df9e48', intensity: 0.82, flicker: true },
+    { id: 'yl_5', gx: 30.5, gy: 14.5, radius: 180, color: '#e6aa52', intensity: 0.88, flicker: true },
+    { id: 'yl_6', gx: 13.5, gy: 26.5, radius: 185, color: '#e4a44a', intensity: 0.86, flicker: true },
+    { id: 'yl_7', gx: 21.5, gy: 6.5, radius: 170, color: '#e0a24b', intensity: 0.82, flicker: true },
     { id: 'yl_win_tailor', gx: 11.5, gy: 4.5, radius: 145, color: '#d49a4e', intensity: 0.6 },
     { id: 'yl_win_clock', gx: 24.5, gy: 4.5, radius: 145, color: '#d8a454', intensity: 0.58 },
     { id: 'yl_win_tavern', gx: 28.5, gy: 29.5, radius: 175, color: '#eb9d42', intensity: 0.72, flicker: true },
@@ -506,10 +506,10 @@ function buildCellarDistrict(): DistrictGridBlueprint {
 
   const lights: LightSource[] = [
     { id: 'cl_1', gx: 17.5, gy: 16.0, radius: 245, color: '#e6a54a', intensity: 1.0, flicker: true },
-    { id: 'cl_2', gx: 8.2, gy: 11.2, radius: 185, color: '#d49543', intensity: 0.85, flicker: true },
-    { id: 'cl_3', gx: 21.2, gy: 18.2, radius: 190, color: '#cb8d3f', intensity: 0.84, flicker: true },
-    { id: 'cl_4', gx: 27.2, gy: 10.2, radius: 170, color: '#d89b44', intensity: 0.8, flicker: true },
-    { id: 'cl_5', gx: 17.2, gy: 25.2, radius: 175, color: '#d49844', intensity: 0.78, flicker: true },
+    { id: 'cl_2', gx: 8.5, gy: 11.5, radius: 185, color: '#d49543', intensity: 0.85, flicker: true },
+    { id: 'cl_3', gx: 21.5, gy: 18.5, radius: 190, color: '#cb8d3f', intensity: 0.84, flicker: true },
+    { id: 'cl_4', gx: 27.5, gy: 10.5, radius: 170, color: '#d89b44', intensity: 0.8, flicker: true },
+    { id: 'cl_5', gx: 17.5, gy: 25.5, radius: 175, color: '#d49844', intensity: 0.78, flicker: true },
     { id: 'cl_stove', gx: 6.5, gy: 21.5, radius: 165, color: '#eb7a3a', intensity: 0.86, flicker: true },
     { id: 'cl_tv', gx: 17.0, gy: 7.5, radius: 155, color: '#7ea8b8', intensity: 0.74, flicker: true },
   ];
@@ -674,14 +674,14 @@ function buildParkDistrict(): DistrictGridBlueprint {
   ];
 
   const lights: LightSource[] = [
-    { id: 'pl_1', gx: 16.2, gy: 16.2, radius: 215, color: '#e5a74a', intensity: 0.92, flicker: true },
-    { id: 'pl_2', gx: 30.2, gy: 16.2, radius: 215, color: '#e5a74a', intensity: 0.92, flicker: true },
-    { id: 'pl_3', gx: 16.2, gy: 27.2, radius: 210, color: '#d89b45', intensity: 0.88, flicker: true },
-    { id: 'pl_4', gx: 30.2, gy: 27.2, radius: 205, color: '#e6a84c', intensity: 0.86, flicker: true },
-    { id: 'pl_5', gx: 20.2, gy: 8.2, radius: 190, color: '#e2a34b', intensity: 0.84, flicker: true },
-    { id: 'pl_6', gx: 28.2, gy: 8.2, radius: 190, color: '#e2a34b', intensity: 0.84, flicker: true },
-    { id: 'pl_7', gx: 20.2, gy: 34.2, radius: 195, color: '#e0a049', intensity: 0.84, flicker: true },
-    { id: 'pl_8', gx: 28.2, gy: 34.2, radius: 195, color: '#e0a049', intensity: 0.84, flicker: true },
+    { id: 'pl_1', gx: 16.5, gy: 16.5, radius: 215, color: '#e5a74a', intensity: 0.92, flicker: true },
+    { id: 'pl_2', gx: 30.5, gy: 16.5, radius: 215, color: '#e5a74a', intensity: 0.92, flicker: true },
+    { id: 'pl_3', gx: 16.5, gy: 27.5, radius: 210, color: '#d89b45', intensity: 0.88, flicker: true },
+    { id: 'pl_4', gx: 30.5, gy: 27.5, radius: 205, color: '#e6a84c', intensity: 0.86, flicker: true },
+    { id: 'pl_5', gx: 20.5, gy: 8.5, radius: 190, color: '#e2a34b', intensity: 0.84, flicker: true },
+    { id: 'pl_6', gx: 28.5, gy: 8.5, radius: 190, color: '#e2a34b', intensity: 0.84, flicker: true },
+    { id: 'pl_7', gx: 20.5, gy: 34.5, radius: 195, color: '#e0a049', intensity: 0.84, flicker: true },
+    { id: 'pl_8', gx: 28.5, gy: 34.5, radius: 195, color: '#e0a049', intensity: 0.84, flicker: true },
     { id: 'pl_police', gx: 23.0, gy: 21.0, radius: 195, color: '#c44b45', intensity: 0.7, flicker: true },
     { id: 'pl_sewer', gx: 40.0, gy: 21.0, radius: 175, color: '#589c8a', intensity: 0.78 },
   ];
@@ -829,13 +829,13 @@ function buildHarborDistrict(): DistrictGridBlueprint {
   ];
 
   const lights: LightSource[] = [
-    { id: 'hl_1', gx: 13.2, gy: 17.2, radius: 215, color: '#e6a84c', intensity: 0.95, flicker: true },
-    { id: 'hl_2', gx: 27.2, gy: 18.2, radius: 220, color: '#f0b65c', intensity: 1.0, flicker: true },
-    { id: 'hl_3', gx: 38.2, gy: 17.2, radius: 205, color: '#e3a24a', intensity: 0.9, flicker: true },
-    { id: 'hl_4', gx: 38.2, gy: 31.2, radius: 210, color: '#e8b058', intensity: 0.92, flicker: true },
-    { id: 'hl_5', gx: 9.2, gy: 32.2, radius: 180, color: '#df9e48', intensity: 0.84, flicker: true },
-    { id: 'hl_6', gx: 9.2, gy: 12.2, radius: 180, color: '#e6a84c', intensity: 0.84, flicker: true },
-    { id: 'hl_7', gx: 21.2, gy: 26.2, radius: 175, color: '#d89b45', intensity: 0.82, flicker: true },
+    { id: 'hl_1', gx: 13.5, gy: 17.5, radius: 215, color: '#e6a84c', intensity: 0.95, flicker: true },
+    { id: 'hl_2', gx: 27.5, gy: 18.5, radius: 220, color: '#f0b65c', intensity: 1.0, flicker: true },
+    { id: 'hl_3', gx: 38.5, gy: 17.5, radius: 205, color: '#e3a24a', intensity: 0.9, flicker: true },
+    { id: 'hl_4', gx: 38.5, gy: 31.5, radius: 210, color: '#e8b058', intensity: 0.92, flicker: true },
+    { id: 'hl_5', gx: 9.5, gy: 32.5, radius: 180, color: '#df9e48', intensity: 0.84, flicker: true },
+    { id: 'hl_6', gx: 9.5, gy: 12.5, radius: 180, color: '#e6a84c', intensity: 0.84, flicker: true },
+    { id: 'hl_7', gx: 21.5, gy: 26.5, radius: 175, color: '#d89b45', intensity: 0.82, flicker: true },
     { id: 'hl_cabin', gx: 38.5, gy: 14.5, radius: 210, color: '#5fa091', intensity: 0.78 },
   ];
 
@@ -1193,6 +1193,40 @@ function buildUnifiedWorldBlueprint(): UnifiedWorldBlueprint {
   markWalkableRect(245, 30, 254, 38);
   markWalkableRect(245, 462, 254, 469);
   markWalkableRect(30, 245, 38, 254);
+
+  // Re-stamp solid props after threshold clears so trees, pillars, gaslamps & cargo always block passage
+  for (const p of props) {
+    if (p.kind === 'puddle') continue;
+    const w = p.w ?? 1;
+    const d = p.d ?? 1;
+    const sx = Math.floor(p.gx);
+    const sy = Math.floor(p.gy);
+    for (let dy = 0; dy < d; dy++) {
+      for (let dx = 0; dx < w; dx++) {
+        const tx = sx + dx;
+        const ty = sy + dy;
+        if (ty < 0 || ty >= size || tx < 0 || tx >= size) continue;
+        // Never block arterial tram tracks
+        const onNS = (tx === 247 || tx === 251) && ty >= 36 && ty <= 463;
+        const onEW = (ty === 247 || ty === 251) && tx >= 36 && tx <= 380;
+        if (onNS || onEW) continue;
+        baseWalkableBits[ty * size + tx] = 0;
+      }
+    }
+  }
+  // Keep explicit spawns and tram drop-offs guaranteed walkable
+  (Object.keys(DISTRICT_BLUEPRINTS) as MapId[]).forEach((mapId) => {
+    const sp = localToWorldGrid(mapId, DISTRICT_BLUEPRINTS[mapId].spawn);
+    baseWalkableBits[sp.y * size + sp.x] = 1;
+  });
+  Object.values(entityPositions).forEach((pt) => {
+    if (pt.y >= 0 && pt.y < size && pt.x >= 0 && pt.x < size) {
+      baseWalkableBits[pt.y * size + pt.x] = 1;
+    }
+  });
+  for (const ts of tramStations) {
+    markWalkableRect(ts.dropOff.x, ts.dropOff.y, ts.dropOff.x, ts.dropOff.y);
+  }
 
   // Localized Building & Facility Entrance Locks
   const gates: CorridorGate[] = [

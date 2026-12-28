@@ -1104,9 +1104,8 @@ export function generateOuterMetropolis(
   props.push({ id: nextPropId('cc_hs_s'), kind: 'hanging_sign', gx: 256, gy: 263, h: 68 });
   props.push({ id: nextPropId('cc_hs_w'), kind: 'hanging_sign', gx: 236, gy: 243, h: 68 });
   props.push({ id: nextPropId('cc_hs_e'), kind: 'hanging_sign', gx: 263, gy: 256, h: 68 });
-  props.push({ id: nextPropId('ot_tram_w'), kind: 'tram_car', gx: 196, gy: 247, w: 5, d: 1, h: 62 });
-  props.push({ id: nextPropId('ot_tram_e'), kind: 'tram_car', gx: 304, gy: 251, w: 5, d: 1, h: 62 });
-  props.push({ id: nextPropId('ot_tram_s'), kind: 'tram_car', gx: 251, gy: 302, w: 1, d: 5, h: 62 });
+  // Active arterial tracks (y=247/251, x=247/251) are kept clear for live rail-bound moving trams;
+  // parked carriages remain on the SW industrial railyard sidings (rail_tr1..4).
   for (const [lx, ly] of [
     [244, 243],
     [255, 243],
@@ -1517,6 +1516,13 @@ export function generateOuterMetropolis(
       }
     }
   }
+
+  // Re-stamp continuous unbroken arterial tram rail lines AFTER all plaza/market/cemetery painting
+  // so moving trams can strictly traverse 'grate' railway tiles across every district without gaps.
+  setTileRect(tileCodes, 247, 36, 247, 463, 'grate');
+  setTileRect(tileCodes, 251, 36, 251, 463, 'grate');
+  setTileRect(tileCodes, 36, 247, 380, 247, 'grate');
+  setTileRect(tileCodes, 36, 251, 380, 251, 'grate');
 
   // 10. Directional Street Signposts pointing accurately to all 4 separated core districts
   addSign('sp_yard_exit', '旧院北巷街口路牌', 200, 137, [

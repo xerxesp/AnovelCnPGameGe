@@ -229,8 +229,8 @@ export const PATROL_OFFICERS: PatrolOfficerDef[] = [
     weaknessHint: '畏冷嗜饮 · 容易中招「调制特饮」',
     patrolLocal: [
       { x: 15, y: 24 },
-      { x: 24, y: 24 },
-      { x: 24, y: 26 },
+      { x: 23, y: 24 },
+      { x: 23, y: 26 },
       { x: 15, y: 26 },
     ],
     detectRadius: 2.45,
@@ -309,9 +309,9 @@ export const PATROL_OFFICERS: PatrolOfficerDef[] = [
     weaknessHint: '死守法条 · 害怕「秩序/质疑」嘴炮与「绊索」',
     patrolLocal: [
       { x: 18, y: 17 },
-      { x: 28, y: 17 },
-      { x: 28, y: 25 },
-      { x: 18, y: 25 },
+      { x: 26, y: 17 },
+      { x: 26, y: 24 },
+      { x: 18, y: 24 },
     ],
     persuasionResist: 1,
     detectRadius: 2.65,
