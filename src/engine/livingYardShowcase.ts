@@ -20,6 +20,8 @@ export interface RailQuery {
   getTile: (gx: number, gy: number) => string;
   /** Optional static obstacle check (buildings, walls, solid props); ignores the player. */
   isTileBlocked?: (gx: number, gy: number) => boolean;
+  /** Optional continuous circle-vs-collider check in foot-center coords for ambient pedestrians. */
+  isCircleBlocked?: (gx: number, gy: number, r: number) => boolean;
 }
 
 export type TramMotionPhase = 'cruise' | 'approaching' | 'boarding' | 'departing';
@@ -917,7 +919,12 @@ export function stepLivingYardState(
     } else {
       const nx = ped.gx + (vx / dist) * step;
       const ny = ped.gy + (vy / dist) * step;
-      if (railQuery?.isTileBlocked && railQuery.isTileBlocked(Math.floor(nx), Math.floor(ny))) {
+      const blocked = railQuery?.isCircleBlocked
+        ? railQuery.isCircleBlocked(nx, ny, 0.22)
+        : railQuery?.isTileBlocked
+        ? railQuery.isTileBlocked(Math.floor(nx), Math.floor(ny))
+        : false;
+      if (blocked) {
         ped.dir = ped.dir === 1 ? -1 : 1;
         ped.pauseTimer = 0.8;
       } else {

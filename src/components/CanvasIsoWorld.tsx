@@ -110,6 +110,13 @@ import {
   getTramGridPos,
   stepLivingYardState,
 } from '../engine/livingYardShowcase';
+import {
+  getPropOcclusionBounds,
+  isCircleClear,
+  moveCircleWithCollision,
+  resolveCirclePosition,
+  type WorldCollisionContext,
+} from '../engine/collisionShapes';
 
 interface CanvasIsoWorldProps {
   mapId: MapId;
@@ -5294,48 +5301,56 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       const prevPx = sim.px;
       const prevPy = sim.py;
       const BODY_R = 0.28;
-      const canStandAt = (gx: number, gy: number, r = BODY_R): boolean => {
-        const cx = gx + 0.5;
-        const cy = gy + 0.5;
-        return (
-          walkable.isWalkable(Math.floor(cx - r), Math.floor(cy - r)) &&
-          walkable.isWalkable(Math.floor(cx + r), Math.floor(cy - r)) &&
-          walkable.isWalkable(Math.floor(cx - r), Math.floor(cy + r)) &&
-          walkable.isWalkable(Math.floor(cx + r), Math.floor(cy + r))
-        );
+      const colCtx: WorldCollisionContext = {
+        size: wb.size,
+        spatialIndex: wb.spatialIndex,
+        getTile: wb.getTile,
+        walkable,
+        gates: wb.gates,
+        unlockedMaps: uMaps,
+        unlockedTruths: uTruths,
       };
 
-      if (!liveCombat && !disabled && !walkable.isWalkable(Math.floor(sim.px + 0.5), Math.floor(sim.py + 0.5))) {
-        const safe = findNearestWalkable(walkable, { x: sim.px, y: sim.py }, { x: sim.px, y: sim.py }, 5);
-        if (safe) {
-          sim.px = safe.x;
-          sim.py = safe.y;
-          sim.velX = 0;
-          sim.velY = 0;
+      if (!liveCombat && !disabled) {
+        const depen = resolveCirclePosition(sim.px + 0.5, sim.py + 0.5, BODY_R, colCtx, 4);
+        if (depen.collided) {
+          sim.px = depen.x - 0.5;
+          sim.py = depen.y - 0.5;
+          if (!isCircleClear(sim.px + 0.5, sim.py + 0.5, BODY_R * 0.9, colCtx)) {
+            const safe = findNearestWalkable(walkable, { x: sim.px, y: sim.py }, { x: sim.px, y: sim.py }, 5);
+            if (safe) {
+              sim.px = safe.x;
+              sim.py = safe.y;
+              sim.velX = 0;
+              sim.velY = 0;
+            }
+          }
         }
       }
-      if (Math.abs(sim.velX) > 0.001 || Math.abs(sim.velY) > 0.001) {
+      if (!liveCombat && (Math.abs(sim.velX) > 0.001 || Math.abs(sim.velY) > 0.001)) {
         const nextX = sim.px + sim.velX * dt;
         const nextY = sim.py + sim.velY * dt;
-        // Slide cleanly along solid walls/props using full circular body footprint
-        const canBoth = canStandAt(nextX, nextY);
-        if (canBoth) {
-          sim.px = nextX;
-          sim.py = nextY;
-        } else {
-          const canX = canStandAt(nextX, sim.py);
-          if (canX) {
-            sim.px = nextX;
-          } else {
+        const movedRes = moveCircleWithCollision(
+          sim.px + 0.5,
+          sim.py + 0.5,
+          nextX + 0.5,
+          nextY + 0.5,
+          BODY_R,
+          colCtx
+        );
+        const rx = movedRes.x - 0.5;
+        const ry = movedRes.y - 0.5;
+        if (movedRes.collided) {
+          // Damp blocked velocity component so corner sliding stays crisp and responsive
+          if (Math.abs(rx - nextX) > 0.002 && Math.abs(rx - sim.px) < Math.abs(sim.velX * dt) * 0.25) {
             sim.velX = 0;
           }
-          const canY = canStandAt(sim.px, nextY);
-          if (canY) {
-            sim.py = nextY;
-          } else {
+          if (Math.abs(ry - nextY) > 0.002 && Math.abs(ry - sim.py) < Math.abs(sim.velY * dt) * 0.25) {
             sim.velY = 0;
           }
         }
+        sim.px = rx;
+        sim.py = ry;
       }
 
       const actualDx = sim.px - prevPx;
@@ -5463,21 +5478,19 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           const targetGy = ent.gy + (ent.patrolPos.y - ent.gy) * prog;
           const dx = targetGx - m.gx;
           const dy = targetGy - m.gy;
-          const canMoveNpc = canStandAt(targetGx, targetGy, 0.24);
-          if (canMoveNpc) {
-            npcMovedDist = Math.hypot(dx, dy);
-            m.gx = targetGx;
-            m.gy = targetGy;
-          } else {
-            // Slide along whichever axis stays free of walls/props
-            const cxFree = canStandAt(targetGx, m.gy, 0.24);
-            const cyFree = canStandAt(m.gx, targetGy, 0.24);
-            const nx = cxFree ? targetGx : m.gx;
-            const ny = cyFree ? targetGy : m.gy;
-            npcMovedDist = Math.hypot(nx - m.gx, ny - m.gy);
-            m.gx = nx;
-            m.gy = ny;
-          }
+          const npcRes = moveCircleWithCollision(
+            m.gx + 0.5,
+            m.gy + 0.5,
+            targetGx + 0.5,
+            targetGy + 0.5,
+            0.24,
+            colCtx
+          );
+          const nx = npcRes.x - 0.5;
+          const ny = npcRes.y - 0.5;
+          npcMovedDist = Math.hypot(nx - m.gx, ny - m.gy);
+          m.gx = nx;
+          m.gy = ny;
           if (npcMovedDist > 0.0012) {
             const isoDelta = gridToIso(dx, dy);
             if (Math.abs(isoDelta.x) > 0.06) {
@@ -5631,18 +5644,21 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
               const step = Math.min(d, speed * dt);
               const nextGx = pm.gx + (dx / d) * step;
               const nextGy = pm.gy + (dy / d) * step;
-              if (canStandAt(nextGx, nextGy, 0.24)) {
-                pm.gx = nextGx;
-                pm.gy = nextGy;
-                moved = step;
-              } else if (canStandAt(nextGx, pm.gy, 0.24)) {
-                moved = Math.abs(nextGx - pm.gx);
-                pm.gx = nextGx;
-              } else if (canStandAt(pm.gx, nextGy, 0.24)) {
-                moved = Math.abs(nextGy - pm.gy);
-                pm.gy = nextGy;
-              } else {
-                // Step smoothly to next waypoint instead of walking straight through an obstacle
+              const copRes = moveCircleWithCollision(
+                pm.gx + 0.5,
+                pm.gy + 0.5,
+                nextGx + 0.5,
+                nextGy + 0.5,
+                0.24,
+                colCtx
+              );
+              const nx = copRes.x - 0.5;
+              const ny = copRes.y - 0.5;
+              moved = Math.hypot(nx - pm.gx, ny - pm.gy);
+              pm.gx = nx;
+              pm.gy = ny;
+              if (copRes.collided && moved < step * 0.2) {
+                // Step smoothly to next waypoint instead of pressing against an obstacle corner
                 pm.wpIdx = (pm.wpIdx + 1) % wps.length;
                 pm.pauseTimer = 0.5;
               }
@@ -5741,6 +5757,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           {
             getTile: (gx, gy) => wb.getTile(gx, gy),
             isTileBlocked: (gx, gy) => !wb.isBaseWalkable(gx, gy),
+            isCircleBlocked: (gx, gy, r) => !isCircleClear(gx, gy, r, colCtx),
           },
           (proximity) => playTramBellDing(proximity)
         );
@@ -6987,12 +7004,13 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
 
             visibleProps.push(prop);
             const depth = prop.gx + w * 0.5 + prop.gy + d * 0.5;
+            const occ = getPropOcclusionBounds(prop);
             renderQueue.push({
               depth,
-              x0: prop.gx,
-              y0: prop.gy,
-              x1: prop.gx + w,
-              y1: prop.gy + d,
+              x0: occ.x0,
+              y0: occ.y0,
+              x1: occ.x1,
+              y1: occ.y1,
               draw: (c, t) => drawProp(c, prop, t, atmo.lampIntensity, atmo.rainIntensity),
             });
           }
