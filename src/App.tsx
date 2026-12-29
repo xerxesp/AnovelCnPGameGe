@@ -176,6 +176,25 @@ import {
   type BondPrivilegeTab,
 } from './components/BondPrivilegesModal';
 import {
+  SkillArchiveModal,
+  type PosterNodeSelection,
+} from './components/SkillArchiveModal';
+import {
+  buildEffectiveBondSummary,
+  claimNewlyReachedTiers,
+  computeSkillPointTotals,
+  createDefaultSkillArchiveState,
+  isChaosSkillUnlocked,
+  isCombatSkillUnlocked,
+  normalizeSkillArchiveState,
+  tryUnlockChaosSkill,
+  tryUnlockCombatSkill,
+  tryUnlockFactionPrivilege,
+  type ChaosSkillId,
+  type CombatSkillId,
+  type SkillArchiveState,
+} from './data/skillArchive';
+import {
   DOUBT_FOURTH_MAN_DOSSIER,
   DOUBT_NAMELESS_AGENTS,
   DOUBT_RANDOM_BUFFS,
@@ -253,7 +272,8 @@ type ActiveWindow =
   | 'clue-puzzle'
   | 'config-studio'
   | 'audio-settings'
-  | 'bond-privileges';
+  | 'bond-privileges'
+  | 'skill-archive';
 
 const BOND_ECONOMY_STORAGE_KEY = 'fogbell_bond_economy_v2';
 
@@ -269,10 +289,13 @@ interface PersistedBondEconomy {
   gambleHistory: GambleHistoryEntry[];
   investmentLogs: InvestmentLogEntry[];
   extendedBond: ExtendedBondState;
+  skillArchive: SkillArchiveState;
+  skillArchiveNeedsMigration: boolean;
 }
 
 function readPersistedBondEconomy(): PersistedBondEconomy {
   const defaults = createDefaultExtendedBondState();
+  const defaultSkillArchive = createDefaultSkillArchiveState();
   try {
     const raw = window.localStorage.getItem(BOND_ECONOMY_STORAGE_KEY);
     if (!raw) {
@@ -283,10 +306,13 @@ function readPersistedBondEconomy(): PersistedBondEconomy {
         gambleHistory: [],
         investmentLogs: [],
         extendedBond: defaults,
+        skillArchive: defaultSkillArchive,
+        skillArchiveNeedsMigration: false,
       };
     }
     const parsed = JSON.parse(raw) as Partial<PersistedBondEconomy>;
     const ext = parsed.extendedBond ?? ({} as Partial<ExtendedBondState>);
+    const normalizedSkill = normalizeSkillArchiveState(parsed.skillArchive);
     return {
       debugTierOverrides: {
         order: normalizeTierOverride(parsed.debugTierOverrides?.order),
@@ -319,6 +345,8 @@ function readPersistedBondEconomy(): PersistedBondEconomy {
         executedDecreeIds: Array.isArray(ext.executedDecreeIds) ? ext.executedDecreeIds : [],
         abandonedQuestKeys: Array.isArray(ext.abandonedQuestKeys) ? ext.abandonedQuestKeys : [],
       },
+      skillArchive: normalizedSkill.state,
+      skillArchiveNeedsMigration: normalizedSkill.needsLegacyMigration,
     };
   } catch {
     return {
@@ -328,6 +356,8 @@ function readPersistedBondEconomy(): PersistedBondEconomy {
       gambleHistory: [],
       investmentLogs: [],
       extendedBond: defaults,
+      skillArchive: defaultSkillArchive,
+      skillArchiveNeedsMigration: false,
     };
   }
 }
@@ -474,6 +504,11 @@ export default function App() {
   const [extendedBond, setExtendedBond] = useState<ExtendedBondState>(
     bondEconomyInit.extendedBond
   );
+  const [skillArchive, setSkillArchive] = useState<SkillArchiveState>(
+    bondEconomyInit.skillArchive
+  );
+  const [skillArchiveFocus, setSkillArchiveFocus] = useState<PosterNodeSelection | null>(null);
+  const pendingLegacySkillMigrationRef = useRef<boolean>(bondEconomyInit.skillArchiveNeedsMigration);
   const [bondPrivilegeTab, setBondPrivilegeTab] = useState<BondPrivilegeTab>('innovation');
   const noticeTimerRef = useRef<number | null>(null);
   const alertSeqRef = useRef(0);
@@ -488,12 +523,14 @@ export default function App() {
         gambleHistory: gambleHistory.slice(0, 12),
         investmentLogs: investmentLogs.slice(0, 12),
         extendedBond,
+        skillArchive,
+        skillArchiveNeedsMigration: false,
       };
       window.localStorage.setItem(BOND_ECONOMY_STORAGE_KEY, JSON.stringify(payload));
     } catch {
       // Ignore storage quota errors
     }
-  }, [debugTierOverrides, merchantBuyCount, investments, gambleHistory, investmentLogs, extendedBond]);
+  }, [debugTierOverrides, merchantBuyCount, investments, gambleHistory, investmentLogs, extendedBond, skillArchive]);
 
   const dismissAcquisitionAlert = useCallback((id: string) => {
     const t = alertTimersRef.current[id];
@@ -551,9 +588,24 @@ export default function App() {
     setSceneMusicContext(mapTrack[currentMap] ?? 'yard_dusk');
   }, [prologueOpen, started, sealedEnding, combatState, activeWindow, currentMap]);
 
-  const bondSummary = useMemo(
+  const realBondSummary = useMemo(
+    () => evaluateTruthBonds(truthDrafts, unlockedTruths, {}),
+    [truthDrafts, unlockedTruths]
+  );
+
+  const rawBondSummary = useMemo(
     () => evaluateTruthBonds(truthDrafts, unlockedTruths, debugTierOverrides),
     [truthDrafts, unlockedTruths, debugTierOverrides]
+  );
+
+  const bondSummary = useMemo(
+    () => buildEffectiveBondSummary(rawBondSummary, skillArchive),
+    [rawBondSummary, skillArchive]
+  );
+
+  const skillPointTotals = useMemo(
+    () => computeSkillPointTotals(skillArchive),
+    [skillArchive]
   );
 
   const pinnedClueIds = useMemo(() => {
@@ -1351,6 +1403,8 @@ export default function App() {
     setAttemptedRedChecks(new Set());
     setFailedRedChecks(new Set());
     setWorldScars([]);
+    setSkillArchive(createDefaultSkillArchiveState());
+    pendingLegacySkillMigrationRef.current = false;
     closeDialogue();
     setChronicle([
       makeEntry({
@@ -2195,6 +2249,7 @@ export default function App() {
         m: 'canvas',
         d: 'dossiers',
         c: 'character',
+        k: 'skill-archive',
         j: 'tasks',
         n: 'dictionary',
       };
@@ -2209,6 +2264,44 @@ export default function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [prologueOpen, tutorialGuideOpen, activeWindow, activeDialogueId, closeDialogue, started, sealedEnding]);
+
+  // Grant +1 universal Archive Skill Point for each REAL faction T1-T5 reached for the first time
+  useEffect(() => {
+    const { nextState, newlyClaimed } = claimNewlyReachedTiers(skillArchive, realBondSummary);
+    const isLegacy = pendingLegacySkillMigrationRef.current;
+
+    if (newlyClaimed.length > 0) {
+      pendingLegacySkillMigrationRef.current = false;
+      setSkillArchive(nextState);
+      if (isLegacy) {
+        showNotice(`已按当前阵营 T 级自动补发 ${newlyClaimed.length} 点档案技艺点，可按 [K] 分配`);
+      } else {
+        const labels = newlyClaimed.map((c) => `${c.factionName} T${c.tier}`).join(' · ');
+        playStampVerify('sub');
+        pushAcquisitionAlert({
+          kind: 'truth_verified',
+          eyebrow: '技艺点到账',
+          title: `${labels} · 获得 +${newlyClaimed.length} 档案技艺点`,
+          detail: '前往「技艺档案 [K]」可永久解锁战斗招式或已达标的经济特权。',
+          rewardText: `+${newlyClaimed.length} 技艺点`,
+          actionLabel: '打开技艺档案',
+          onAction: () => {
+            setSkillArchiveFocus(null);
+            setActiveWindow('skill-archive');
+          },
+          durationMs: 5200,
+        });
+        appendChronicle({
+          kind: 'reward',
+          speaker: '技艺档案',
+          text: `晋升 ${labels}，获赠 +${newlyClaimed.length} 通用档案技艺点（落印后永久锁定）。`,
+        });
+      }
+    } else if (isLegacy) {
+      pendingLegacySkillMigrationRef.current = false;
+      setSkillArchive((prev) => ({ ...prev, migratedLegacy: true }));
+    }
+  }, [realBondSummary, skillArchive, pushAcquisitionAlert, appendChronicle, showNotice]);
 
   // Persist Act 1 tutorial preferences & progress milestones
   useEffect(() => {
@@ -2421,6 +2514,11 @@ export default function App() {
                 if (!prev || prev.phase !== 'player' || prev.player.ap <= 0) return prev;
                 const targeted = applySelectTarget(prev, clickedEnemy.id);
                 if (targeted.actionMode === 'offer_drink') {
+                  if (!isCombatSkillUnlocked(skillArchive, 'brew_drink')) {
+                    playErrorTone();
+                    showNotice('「调制 / 请喝特饮」尚未解锁，请于战后在技艺档案 [K] 解锁');
+                    return prev;
+                  }
                   playBrewFizz();
                   return applyOfferDrink(targeted);
                 }
@@ -2444,6 +2542,11 @@ export default function App() {
           if (!isValid) return;
 
           if (combatState.actionMode === 'sabotage') {
+            if (!isCombatSkillUnlocked(skillArchive, 'sabotage')) {
+              playErrorTone();
+              showNotice('「破坏地形」尚未解锁，请于战后在技艺档案 [K] 解锁');
+              return;
+            }
             playClick(600);
             setPendingQte({
               mode: 'combat',
@@ -2460,14 +2563,26 @@ export default function App() {
               return applyPlayerMove(prev, tile);
             }
             if (prev.actionMode === 'offer_drink') {
+              if (!isCombatSkillUnlocked(skillArchive, 'brew_drink')) {
+                playErrorTone();
+                return prev;
+              }
               playBrewFizz();
               return applyOfferDrink(prev);
             }
             if (prev.actionMode === 'distraction') {
+              if (!isCombatSkillUnlocked(skillArchive, 'distraction')) {
+                playErrorTone();
+                return prev;
+              }
               playCoinChink();
               return applyDistraction(prev, tile);
             }
             if (prev.actionMode === 'tripwire') {
+              if (!isCombatSkillUnlocked(skillArchive, 'tripwire')) {
+                playErrorTone();
+                return prev;
+              }
               playClick(640);
               return applyTripwire(prev, tile);
             }
@@ -2502,37 +2617,71 @@ export default function App() {
             chaosState={chaosState}
             collectedClues={collectedClues}
             collectedDossiers={collectedDossiers}
+            unlockedCombatSkills={skillArchive.unlockedCombatSkills}
+            hasPowerChaos={isChaosSkillUnlocked(skillArchive, 'power_chaos')}
+            onLockedSkillNotify={() => {
+              playErrorTone();
+            }}
             onSelectEnemy={(enemyId: string) => {
               playClick(560);
               setCombatState((prev) => (prev ? applySelectTarget(prev, enemyId) : prev));
             }}
             onSetActionMode={(mode: CombatActionMode) => {
+              if (
+                (mode === 'offer_drink' && !isCombatSkillUnlocked(skillArchive, 'brew_drink')) ||
+                (mode === 'distraction' && !isCombatSkillUnlocked(skillArchive, 'distraction')) ||
+                (mode === 'tripwire' && !isCombatSkillUnlocked(skillArchive, 'tripwire')) ||
+                (mode === 'sabotage' && !isCombatSkillUnlocked(skillArchive, 'sabotage'))
+              ) {
+                playErrorTone();
+                return;
+              }
               playClick(540);
               setCombatState((prev) =>
                 prev ? { ...prev, actionMode: mode, talkOpen: false, brewMenuOpen: false } : prev
               );
             }}
             onSelectSabotageKind={(kind: ChaosFloorKind) => {
+              if (!isCombatSkillUnlocked(skillArchive, 'sabotage')) {
+                playErrorTone();
+                return;
+              }
               playClick(560);
               setCombatState((prev) =>
                 prev ? { ...prev, pendingSabotageKind: kind } : prev
               );
             }}
             onToggleBrewMenu={() => {
+              if (!isCombatSkillUnlocked(skillArchive, 'brew_drink')) {
+                playErrorTone();
+                return;
+              }
               playClick(580);
               setCombatState((prev) =>
                 prev ? { ...prev, brewMenuOpen: !prev.brewMenuOpen, talkOpen: false } : prev
               );
             }}
             onBrewDrink={(drink: Exclude<BrewedDrinkType, 'none'>) => {
+              if (!isCombatSkillUnlocked(skillArchive, 'brew_drink')) {
+                playErrorTone();
+                return;
+              }
               playBrewFizz();
               setCombatState((prev) => (prev ? applyBrewDrink(prev, drink) : prev));
             }}
             onOfferDrinkImmediate={() => {
+              if (!isCombatSkillUnlocked(skillArchive, 'brew_drink')) {
+                playErrorTone();
+                return;
+              }
               playBrewFizz();
               setCombatState((prev) => (prev ? applyOfferDrink(prev) : prev));
             }}
             onDeploySmoke={() => {
+              if (!isCombatSkillUnlocked(skillArchive, 'smoke')) {
+                playErrorTone();
+                return;
+              }
               playSmokePuff();
               setCombatState((prev) => (prev ? applySmokeVial(prev) : prev));
             }}
@@ -2549,12 +2698,25 @@ export default function App() {
               });
             }}
             onToggleTalk={() => {
+              if (!isCombatSkillUnlocked(skillArchive, 'talk')) {
+                playErrorTone();
+                return;
+              }
               playPaperRustle();
               setCombatState((prev) =>
                 prev ? { ...prev, talkOpen: !prev.talkOpen, brewMenuOpen: false } : prev
               );
             }}
             onPersuade={(opt: PersuasionOption) => {
+              if (!isCombatSkillUnlocked(skillArchive, 'talk')) {
+                playErrorTone();
+                return;
+              }
+              if (opt.trait === 'power_break' && !isChaosSkillUnlocked(skillArchive, 'power_chaos')) {
+                playErrorTone();
+                showNotice('需先在技艺档案 [K] 的秩序列点亮「权力混乱 · 指挥链拆解」');
+                return;
+              }
               playDiceRoll();
               setCombatState((prev) => {
                 if (!prev) return prev;
@@ -2748,6 +2910,7 @@ export default function App() {
             pendingDossierPassages={pendingDossierPassages}
             unverifiedCanvasCount={unverifiedCanvasCount}
             uncompletedBranchCount={uncompletedBranchCount}
+            availableSkillPoints={skillPointTotals.available}
             audioMuted={audioMuted}
             customConfigActive={isUsingCustomContentConfig()}
             onOpenCanvas={() => {
@@ -2761,6 +2924,11 @@ export default function App() {
             onOpenCharacter={() => {
               playClick(520);
               setActiveWindow('character');
+            }}
+            onOpenSkillArchive={() => {
+              playClick(540);
+              setSkillArchiveFocus(null);
+              setActiveWindow('skill-archive');
             }}
             onOpenTasks={() => {
               playClick(520);
@@ -2839,6 +3007,11 @@ export default function App() {
             });
           }}
           onInstigateConflict={(conflict: SocialConflictDef) => {
+            if (!isChaosSkillUnlocked(skillArchive, 'social_chaos')) {
+              playErrorTone();
+              showNotice('需先在技艺档案 [K] 的质疑列点亮「社会混乱 · 舆论煽动」');
+              return;
+            }
             playDiceRoll();
             const result = runSocialInstigation(
               chaosState,
@@ -2868,10 +3041,20 @@ export default function App() {
             }
           }}
           onTriggerSabotage={(spec: SabotagePropSpec) => {
+            if (!isChaosSkillUnlocked(skillArchive, 'physical_chaos')) {
+              playErrorTone();
+              showNotice('需先在技艺档案 [K] 的创新列点亮「物理混乱 · 场景破坏」');
+              return;
+            }
             playClick(600);
             setPendingQte({ mode: 'world', spec });
           }}
           onDismantleCommand={(chain: EliteCommandChainDef, node: CommandNodeDef) => {
+            if (!isChaosSkillUnlocked(skillArchive, 'power_chaos')) {
+              playErrorTone();
+              showNotice('需先在技艺档案 [K] 的秩序列点亮「权力混乱 · 指挥链拆解」');
+              return;
+            }
             playCommandBreak();
             const res = dismantleCommandNode(chaosState, chain, node);
             setChaosState(res.nextState);
@@ -2880,6 +3063,13 @@ export default function App() {
               speaker: '权力混乱 · 指挥断裂',
               text: res.summary,
             });
+          }}
+          unlockedChaosSkills={skillArchive.unlockedChaosSkills}
+          onOpenChaosSkill={(chaosId: ChaosSkillId) => {
+            playClick(540);
+            closeDialogue();
+            setSkillArchiveFocus({ kind: 'chaos', id: chaosId });
+            setActiveWindow('skill-archive');
           }}
           onClose={closeDialogue}
         />
@@ -2953,9 +3143,50 @@ export default function App() {
         factionPoints={extendedBond.factionPoints}
         unbindCards={extendedBond.unbindCards}
         onOpenBondPrivileges={(tab) => {
-          if (tab) setBondPrivilegeTab(tab);
-          setActiveWindow('bond-privileges');
+          setSkillArchiveFocus({
+            kind: 'privilege',
+            faction: tab ?? 'economy',
+            tier: 1,
+          });
+          setActiveWindow('skill-archive');
         }}
+      />
+
+      {/* Dedicated 1948 Retro Poster 4-Column Skill Tree Modal (Fallout 4 S.P.E.C.I.A.L.-inspired) */}
+      <SkillArchiveModal
+        open={started && !sealedEnding && activeWindow === 'skill-archive'}
+        initialFocus={skillArchiveFocus}
+        readOnlyInCombat={Boolean(combatState)}
+        bondSummary={bondSummary}
+        skillArchive={skillArchive}
+        onUnlockCombatSkill={(skillId: CombatSkillId) => {
+          if (combatState) return;
+          setSkillArchive((prev) => {
+            const next = tryUnlockCombatSkill(prev, skillId);
+            if (!next) return prev;
+            showNotice('已永久落印战斗招式！');
+            return next;
+          });
+        }}
+        onUnlockChaosSkill={(chaosId: ChaosSkillId) => {
+          if (combatState) return;
+          setSkillArchive((prev) => {
+            const next = tryUnlockChaosSkill(prev, chaosId);
+            if (!next) return prev;
+            showNotice('已永久解锁混乱能力！');
+            return next;
+          });
+        }}
+        onUnlockPrivilege={(faction: FactionId, tier: BondTierIndex) => {
+          if (combatState) return;
+          setSkillArchive((prev) => {
+            const next = tryUnlockFactionPrivilege(prev, bondSummary, faction, tier);
+            if (!next) return prev;
+            showNotice(`已永久激活经济 T${tier} 特权！`);
+            return next;
+          });
+        }}
+        onClose={() => setActiveWindow(null)}
       />
 
       {/* Interactive 1948 Bond Privileges Modal (Innovation / Order / Doubt T1-T5) */}
@@ -3505,6 +3736,10 @@ export default function App() {
           }}
           onSettleInvestmentCycle={() => settleInvestmentCycle('手动周期结算')}
           onOpenTruthWeb={() => setActiveWindow('canvas')}
+          onOpenSkillArchive={() => {
+            setSkillArchiveFocus({ kind: 'privilege', faction: 'economy', tier: 1 });
+            setActiveWindow('skill-archive');
+          }}
           onClose={() => setActiveWindow(null)}
         />
       )}

@@ -19,8 +19,10 @@ import {
   Flame,
   ShieldOff,
   ScrollText,
+  Lock,
 } from 'lucide-react';
 import type { TruthId } from '../data/gameData';
+import type { CombatSkillId } from '../data/skillArchive';
 import { resolveSpeakerPortrait } from '../data/portraits';
 import {
   BREW_RECIPES,
@@ -54,6 +56,9 @@ interface TacticalCombatHudProps {
   chaosState?: ChaosWorldState | null;
   collectedClues?: Set<number>;
   collectedDossiers?: Set<string>;
+  unlockedCombatSkills?: CombatSkillId[];
+  hasPowerChaos?: boolean;
+  onLockedSkillNotify?: (skillName: string) => void;
   onSelectEnemy: (enemyId: string) => void;
   onSetActionMode: (mode: CombatActionMode) => void;
   onSelectSabotageKind: (kind: ChaosFloorKind) => void;
@@ -86,6 +91,9 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
   chaosState,
   collectedClues,
   collectedDossiers,
+  unlockedCombatSkills = [],
+  hasPowerChaos = false,
+  onLockedSkillNotify,
   onSelectEnemy,
   onSetActionMode,
   onSelectSabotageKind,
@@ -105,7 +113,36 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
   const [sabotageMenuOpen, setSabotageMenuOpen] = useState(false);
   const [hoveredTip, setHoveredTip] = useState<ActionTooltipInfo | null>(null);
   const [activeCategory, setActiveCategory] = useState<ActionCategory>('all');
+  const [lockedBannerTip, setLockedBannerTip] = useState<string | null>(null);
+  const lockedTimerRef = useRef<number | null>(null);
   const logEndRef = useRef<HTMLDivElement | null>(null);
+
+  const skillSet = useMemo(() => new Set<CombatSkillId>(unlockedCombatSkills), [unlockedCombatSkills]);
+  const hasBrew = skillSet.has('brew_drink');
+  const hasDistraction = skillSet.has('distraction');
+  const hasSmoke = skillSet.has('smoke');
+  const hasTalk = skillSet.has('talk');
+  const hasTripwire = skillSet.has('tripwire');
+  const hasSabotage = skillSet.has('sabotage');
+
+  const notifyLocked = React.useCallback(
+    (skillName: string) => {
+      if (lockedTimerRef.current !== null) window.clearTimeout(lockedTimerRef.current);
+      setLockedBannerTip(`「${skillName}」尚未解锁 — 战后请打开「技艺档案 [K]」消耗 1 技艺点永久解锁`);
+      lockedTimerRef.current = window.setTimeout(() => {
+        setLockedBannerTip(null);
+        lockedTimerRef.current = null;
+      }, 2600);
+      onLockedSkillNotify?.(skillName);
+    },
+    [onLockedSkillNotify]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (lockedTimerRef.current !== null) window.clearTimeout(lockedTimerRef.current);
+    };
+  }, []);
 
   const selectedUnit = useMemo(
     () => enemies.find((u) => u.id === selectedEnemyId) ?? enemies[0],
@@ -206,23 +243,47 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
         setSabotageMenuOpen(false);
         onSetActionMode('move');
       } else if (e.key === '2') {
+        if (!hasBrew) {
+          notifyLocked('调制 / 请喝特饮');
+          return;
+        }
         setSabotageMenuOpen(false);
         if (player.brewedDrink !== 'none' && canOfferDrink) onOfferDrinkImmediate();
         else if (player.brewedDrink !== 'none') onSetActionMode('offer_drink');
         else onToggleBrewMenu();
       } else if (e.key === '3') {
+        if (!hasDistraction) {
+          notifyLocked('声东击西');
+          return;
+        }
         setSabotageMenuOpen(false);
         onSetActionMode('distraction');
       } else if (e.key === '4') {
+        if (!hasSmoke) {
+          notifyLocked('烟雾掩护');
+          return;
+        }
         setSabotageMenuOpen(false);
         onDeploySmoke();
       } else if (e.key === '5') {
+        if (!hasTalk) {
+          notifyLocked('嘴炮说服');
+          return;
+        }
         setSabotageMenuOpen(false);
         onToggleTalk();
       } else if (e.key === '6') {
+        if (!hasTripwire) {
+          notifyLocked('布置绊索');
+          return;
+        }
         setSabotageMenuOpen(false);
         onSetActionMode('tripwire');
       } else if (e.key === '7') {
+        if (!hasSabotage) {
+          notifyLocked('破坏地形');
+          return;
+        }
         setSabotageMenuOpen((v) => !v);
       } else if (e.key === '8') {
         setSabotageMenuOpen(false);
@@ -245,6 +306,13 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
     player.brewedDrink,
     canOfferDrink,
     canStrike,
+    hasBrew,
+    hasDistraction,
+    hasSmoke,
+    hasTalk,
+    hasTripwire,
+    hasSabotage,
+    notifyLocked,
     onSelectEnemy,
     onSetActionMode,
     onToggleBrewMenu,
@@ -314,7 +382,9 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
   const showGroup = (cat: Exclude<ActionCategory, 'all'>) =>
     activeCategory === 'all' || activeCategory === cat;
 
-  const readoutText = hoveredTip
+  const readoutText = lockedBannerTip
+    ? lockedBannerTip
+    : hoveredTip
     ? `${hoveredTip.title} · ${hoveredTip.cost} · ${hoveredTip.range} — ${hoveredTip.summary}`
     : combat.lastRollSummary
     ? combat.lastRollSummary
@@ -551,7 +621,7 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
 
       {/* MIDDLE RIGHT: Inline Persuasion, Drink Brew, Sabotage Drawers OR Resolution Banner */}
       <div className="flex flex-1 items-center justify-end py-1.5">
-        {!isEnded && talkOpen && (
+        {!isEnded && talkOpen && hasTalk && (
           <div className="print-paper pointer-events-auto max-h-[54vh] w-full max-w-md overflow-y-auto border-2 border-[#191714] p-3 shadow-2xl">
             <div className="mb-2 flex items-center justify-between border-b border-[#191714]/25 pb-1.5">
               <div>
@@ -581,6 +651,7 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
                     ? 2
                     : 1;
                 const cantAfford = Boolean(opt.coinCost && coins < opt.coinCost);
+                const powerLocked = opt.trait === 'power_break' && !hasPowerChaos;
                 const alreadyUsed = combat.usedTalkIds.includes(opt.id);
                 const pct =
                   opt.trait === 'power_break' || opt.trait === 'truth' || opt.trait === 'leverage'
@@ -602,10 +673,10 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
                   <button
                     key={opt.id}
                     type="button"
-                    disabled={phase !== 'player' || player.ap <= 0 || cantAfford || alreadyUsed}
+                    disabled={phase !== 'player' || player.ap <= 0 || cantAfford || alreadyUsed || powerLocked}
                     onClick={() => onPersuade(opt)}
                     className={`w-full border px-2.5 py-2 text-left transition-colors ${
-                      alreadyUsed
+                      alreadyUsed || powerLocked
                         ? 'cursor-not-allowed border-[#191714]/20 bg-[#d9cfba]/55 opacity-55'
                         : cantAfford
                         ? 'cursor-not-allowed border-[#8c2e26]/35 bg-[#e6dac3]/60 opacity-65'
@@ -617,7 +688,7 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
                         {opt.label}
                       </span>
                       <span className="shrink-0 font-mono text-[10px] font-bold text-[#8c2e26] tabular-nums whitespace-nowrap">
-                        {alreadyUsed ? '已使用' : `${tagLabel} · ${pct}%`}
+                        {alreadyUsed ? '已使用' : powerLocked ? '需点亮权力混乱 [K]' : `${tagLabel} · ${pct}%`}
                       </span>
                     </div>
                     <div className="mt-0.5 flex items-center justify-between text-[11px] text-[#5c4d38]">
@@ -633,7 +704,7 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
           </div>
         )}
 
-        {!isEnded && brewMenuOpen && (
+        {!isEnded && brewMenuOpen && hasBrew && (
           <div className="print-paper pointer-events-auto w-full max-w-sm border-2 border-[#191714] p-3 shadow-2xl">
             <div className="mb-2 flex items-center justify-between border-b border-[#191714]/25 pb-1.5">
               <div>
@@ -676,7 +747,7 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
           </div>
         )}
 
-        {!isEnded && sabotageMenuOpen && (
+        {!isEnded && sabotageMenuOpen && hasSabotage && (
           <div className="print-paper pointer-events-auto w-full max-w-sm border-2 border-[#191714] p-3 shadow-2xl">
             <div className="mb-2 flex items-center justify-between border-b border-[#191714]/25 pb-1.5">
               <div>
@@ -943,13 +1014,18 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
                       <TacticalSlot
                         active={actionMode === 'offer_drink'}
                         disabled={phase !== 'player' || player.ap <= 0}
+                        locked={!hasBrew}
                         hotkey="2"
                         cost="1"
                         label={`请喝${activeRecipe.shortLabel}`}
                         accent="poison"
-                        highlight={canOfferDrink}
+                        highlight={canOfferDrink && hasBrew}
                         icon={<Sparkles className="h-4 w-4 text-[#a4d67c]" />}
                         onClick={() => {
+                          if (!hasBrew) {
+                            notifyLocked('调制 / 请喝特饮');
+                            return;
+                          }
                           setSabotageMenuOpen(false);
                           if (canOfferDrink) onOfferDrinkImmediate();
                           else onSetActionMode('offer_drink');
@@ -957,9 +1033,11 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
                         onHover={() =>
                           setHoveredTip({
                             title: `请喝 · ${activeRecipe.name}`,
-                            cost: '1 AP',
-                            range: `射程 ${OFFER_DRINK_RANGE} 格`,
-                            summary: activeRecipe.effectSummary,
+                            cost: hasBrew ? '1 AP' : '未解锁',
+                            range: hasBrew ? `射程 ${OFFER_DRINK_RANGE} 格` : '需 1 技艺点',
+                            summary: hasBrew
+                              ? activeRecipe.effectSummary
+                              : '战后前往「技艺档案 [K]」消耗 1 档案技艺点永久解锁',
                           })
                         }
                         onLeave={() => setHoveredTip(null)}
@@ -968,21 +1046,28 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
                       <TacticalSlot
                         active={brewMenuOpen}
                         disabled={phase !== 'player' || player.ap <= 0}
+                        locked={!hasBrew}
                         hotkey="2"
                         cost="1"
                         label="调制特饮"
                         accent="poison"
                         icon={<FlaskConical className="h-4 w-4 text-[#9ec979]" />}
                         onClick={() => {
+                          if (!hasBrew) {
+                            notifyLocked('调制 / 请喝特饮');
+                            return;
+                          }
                           setSabotageMenuOpen(false);
                           onToggleBrewMenu();
                         }}
                         onHover={() =>
                           setHoveredTip({
                             title: '暗袋调饮',
-                            cost: '1 AP',
-                            range: '自身准备',
-                            summary: '调制毒饮、安神露或辛辣药酒，近距离劝饮削弱敌方',
+                            cost: hasBrew ? '1 AP' : '未解锁',
+                            range: hasBrew ? '自身准备' : '需 1 技艺点',
+                            summary: hasBrew
+                              ? '调制毒饮、安神露或辛辣药酒，近距离劝饮削弱敌方'
+                              : '战后前往「技艺档案 [K]」消耗 1 档案技艺点永久解锁',
                           })
                         }
                         onLeave={() => setHoveredTip(null)}
@@ -991,20 +1076,27 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
                     <TacticalSlot
                       active={false}
                       disabled={phase !== 'player' || player.ap <= 0}
+                      locked={!hasSmoke}
                       hotkey="4"
                       cost="1"
                       label="烟雾掩护"
                       icon={<CloudFog className="h-4 w-4 text-[#9ec4d6]" />}
                       onClick={() => {
+                        if (!hasSmoke) {
+                          notifyLocked('烟雾掩护');
+                          return;
+                        }
                         setSabotageMenuOpen(false);
                         onDeploySmoke();
                       }}
                       onHover={() =>
                         setHoveredTip({
                           title: '烟雾掩护',
-                          cost: '1 AP',
-                          range: '自身周围',
-                          summary: '进入隐匿使敌方挥空，并大幅提高脱身成功率',
+                          cost: hasSmoke ? '1 AP' : '未解锁',
+                          range: hasSmoke ? '自身周围' : '需 1 技艺点',
+                          summary: hasSmoke
+                            ? '进入隐匿使敌方挥空，并大幅提高脱身成功率'
+                            : '战后前往「技艺档案 [K]」消耗 1 档案技艺点永久解锁',
                         })
                       }
                       onLeave={() => setHoveredTip(null)}
@@ -1012,20 +1104,27 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
                     <TacticalSlot
                       active={actionMode === 'tripwire'}
                       disabled={phase !== 'player' || player.ap <= 0}
+                      locked={!hasTripwire}
                       hotkey="6"
                       cost="1"
                       label="布置绊索"
                       icon={<Crosshair className="h-4 w-4 text-[#e09c5f]" />}
                       onClick={() => {
+                        if (!hasTripwire) {
+                          notifyLocked('布置绊索');
+                          return;
+                        }
                         setSabotageMenuOpen(false);
                         onSetActionMode('tripwire');
                       }}
                       onHover={() =>
                         setHoveredTip({
                           title: '黄铜绊索',
-                          cost: '1 AP',
-                          range: '附近空地',
-                          summary: '敌方踩中即摔伤并陷入眩晕，中断本回合行动',
+                          cost: hasTripwire ? '1 AP' : '未解锁',
+                          range: hasTripwire ? '附近空地' : '需 1 技艺点',
+                          summary: hasTripwire
+                            ? '敌方踩中即摔伤并陷入眩晕，中断本回合行动'
+                            : '战后前往「技艺档案 [K]」消耗 1 档案技艺点永久解锁',
                         })
                       }
                       onLeave={() => setHoveredTip(null)}
@@ -1033,18 +1132,27 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
                     <TacticalSlot
                       active={sabotageMenuOpen || actionMode === 'sabotage'}
                       disabled={phase !== 'player' || player.ap <= 0}
+                      locked={!hasSabotage}
                       hotkey="7"
                       cost="1"
                       label="破坏地形"
-                      highlight
+                      highlight={hasSabotage}
                       icon={<Hammer className="h-4 w-4 text-[#e8a378]" />}
-                      onClick={() => setSabotageMenuOpen((v) => !v)}
+                      onClick={() => {
+                        if (!hasSabotage) {
+                          notifyLocked('破坏地形');
+                          return;
+                        }
+                        setSabotageMenuOpen((v) => !v);
+                      }}
                       onHover={() =>
                         setHoveredTip({
                           title: '破坏地形',
-                          cost: '1 AP',
-                          range: `射程 ${SABOTAGE_RANGE} 格`,
-                          summary: '油污滑倒、碎玻璃流血、墨酸腐蚀或蒸汽减命中',
+                          cost: hasSabotage ? '1 AP' : '未解锁',
+                          range: hasSabotage ? `射程 ${SABOTAGE_RANGE} 格` : '需 1 技艺点',
+                          summary: hasSabotage
+                            ? '油污滑倒、碎玻璃流血、墨酸腐蚀或蒸汽减命中'
+                            : '战后前往「技艺档案 [K]」消耗 1 档案技艺点永久解锁',
                         })
                       }
                       onLeave={() => setHoveredTip(null)}
@@ -1066,20 +1174,27 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
                     <TacticalSlot
                       active={actionMode === 'distraction'}
                       disabled={phase !== 'player' || player.ap <= 0}
+                      locked={!hasDistraction}
                       hotkey="3"
                       cost="1"
                       label="声东击西"
                       icon={<Coins className="h-4 w-4 text-[#e0c070]" />}
                       onClick={() => {
+                        if (!hasDistraction) {
+                          notifyLocked('声东击西');
+                          return;
+                        }
                         setSabotageMenuOpen(false);
                         onSetActionMode('distraction');
                       }}
                       onHover={() =>
                         setHoveredTip({
                           title: '声东击西',
-                          cost: '1 AP',
-                          range: '任意空地',
-                          summary: '弹射铜币引开范围 6 格内所有敌方视线并降低警戒',
+                          cost: hasDistraction ? '1 AP' : '未解锁',
+                          range: hasDistraction ? '任意空地' : '需 1 技艺点',
+                          summary: hasDistraction
+                            ? '弹射铜币引开范围 6 格内所有敌方视线并降低警戒'
+                            : '战后前往「技艺档案 [K]」消耗 1 档案技艺点永久解锁',
                         })
                       }
                       onLeave={() => setHoveredTip(null)}
@@ -1087,22 +1202,29 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
                     <TacticalSlot
                       active={talkOpen}
                       disabled={phase !== 'player' || player.ap <= 0}
+                      locked={!hasTalk}
                       hotkey="5"
                       cost="1"
                       label="嘴炮说服"
                       accent="brass"
-                      highlight
+                      highlight={hasTalk}
                       icon={<MessageSquareText className="h-4 w-4 text-[#f0cf80]" />}
                       onClick={() => {
+                        if (!hasTalk) {
+                          notifyLocked('嘴炮说服');
+                          return;
+                        }
                         setSabotageMenuOpen(false);
                         onToggleTalk();
                       }}
                       onHover={() =>
                         setHoveredTip({
                           title: '交涉劝退',
-                          cost: '1 AP',
-                          range: '当前选中目标',
-                          summary: '出示铁证、贿赂或话术瓦解戒心，归零即不战放行',
+                          cost: hasTalk ? '1 AP' : '未解锁',
+                          range: hasTalk ? '当前选中目标' : '需 1 技艺点',
+                          summary: hasTalk
+                            ? '出示铁证、贿赂或话术瓦解戒心，归零即不战放行'
+                            : '战后前往「技艺档案 [K]」消耗 1 档案技艺点永久解锁',
                         })
                       }
                       onLeave={() => setHoveredTip(null)}
@@ -1205,6 +1327,7 @@ interface TacticalSlotProps {
   active: boolean;
   highlight?: boolean;
   disabled: boolean;
+  locked?: boolean;
   accent?: 'default' | 'crimson' | 'poison' | 'brass';
   hotkey?: string;
   cost: string;
@@ -1219,6 +1342,7 @@ const TacticalSlot: React.FC<TacticalSlotProps> = ({
   active,
   highlight,
   disabled,
+  locked = false,
   accent = 'default',
   hotkey,
   cost,
@@ -1228,7 +1352,9 @@ const TacticalSlot: React.FC<TacticalSlotProps> = ({
   onHover,
   onLeave,
 }) => {
-  const borderClass = active
+  const borderClass = locked
+    ? 'border-[#4a4236]/75 bg-[#181512]/90 text-[#8a7f6c] hover:border-[#8c6b3b]/70 opacity-75'
+    : active
     ? 'border-[#e8c166] bg-[#48371c] text-[#fbf2dc]'
     : accent === 'crimson' && highlight
     ? 'border-[#c45b4e]/85 bg-[#2e1e1b] text-[#f6e2dc] hover:bg-[#3f2722]'
@@ -1241,24 +1367,37 @@ const TacticalSlot: React.FC<TacticalSlotProps> = ({
   return (
     <button
       type="button"
-      disabled={disabled}
+      disabled={!locked && disabled}
+      aria-disabled={locked || disabled}
       onClick={onClick}
       onMouseEnter={onHover}
       onMouseLeave={onLeave}
       onFocus={onHover}
       onBlur={onLeave}
-      className={`relative flex h-[54px] min-w-[68px] flex-col items-center justify-center border px-2 pt-2 pb-1.5 transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40 ${borderClass}`}
+      className={`relative flex h-[54px] min-w-[68px] flex-col items-center justify-center border px-2 pt-2 pb-1.5 transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40 ${
+        locked ? 'cursor-pointer' : ''
+      } ${borderClass}`}
     >
       {hotkey && (
         <span className="pointer-events-none absolute left-1 top-0.5 font-mono text-[9px] leading-none text-[#b5a58a]">
           {hotkey}
         </span>
       )}
-      <span className="pointer-events-none absolute right-1 top-0.5 font-mono text-[8.5px] leading-none text-[#c9b07a]">
-        {cost}AP
+      {locked ? (
+        <span className="pointer-events-none absolute right-1 top-0.5 text-[#c99b52]" aria-label="未解锁">
+          <Lock className="h-2.5 w-2.5" />
+        </span>
+      ) : (
+        <span className="pointer-events-none absolute right-1 top-0.5 font-mono text-[8.5px] leading-none text-[#c9b07a]">
+          {cost}AP
+        </span>
+      )}
+      <span className={`mb-0.5 flex items-center justify-center ${locked ? 'grayscale opacity-50' : ''}`}>
+        {icon}
       </span>
-      <span className="mb-0.5 flex items-center justify-center">{icon}</span>
-      <span className="text-[10.5px] font-medium leading-none whitespace-nowrap">{label}</span>
+      <span className={`text-[10.5px] font-medium leading-none whitespace-nowrap ${locked ? 'line-through decoration-[#8a7f6c]/60' : ''}`}>
+        {label}
+      </span>
     </button>
   );
 };

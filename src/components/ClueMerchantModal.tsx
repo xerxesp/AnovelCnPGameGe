@@ -60,6 +60,7 @@ interface ClueMerchantModalProps {
   onInvest: (bizId: 'bar' | 'store') => void;
   onSettleInvestmentCycle: () => void;
   onOpenTruthWeb: () => void;
+  onOpenSkillArchive?: () => void;
   onClose: () => void;
 }
 
@@ -85,6 +86,7 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
   onInvest,
   onSettleInvestmentCycle,
   onOpenTruthWeb,
+  onOpenSkillArchive,
   onClose,
 }) => {
   const [tab, setTab] = useState<MerchantTab>('buy-clues');
@@ -329,17 +331,22 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
                   ))}
                 </div>
                 <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold tracking-[0.06em]">
-                  {bondSummary.hasOrderT1 && (
-                    <span className="text-[#23425c]">秩序T1 · 购卡随机 +1~2 点</span>
-                  )}
-                  {dynamicMarketActive && (
-                    <span className="text-[#275943]">创新T5 · 供需浮动物价</span>
-                  )}
-                  {bondSummary.hasEconomyT3 && (
+                  {bondSummary.hasEconomyT3 ? (
                     <span className="text-[#7d5210]">
                       线人搭头 · 购卡 20% 概率赠 1 张
                     </span>
-                  )}
+                  ) : bondSummary.byFaction.economy.highestTier >= 3 && onOpenSkillArchive ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playClick(540);
+                        onOpenSkillArchive();
+                      }}
+                      className="text-[#8c2e26] underline cursor-pointer"
+                    >
+                      经济T3已达标 · 前往技艺档案 [K] 激活线人搭头
+                    </button>
+                  ) : null}
                 </div>
               </div>
 
@@ -428,7 +435,11 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
               <div className="pb-2 border-b border-[#191612]/15 flex flex-wrap items-center justify-between gap-2 text-xs text-[#5d5446]">
                 <span>出售已挂载线索将同步卸下槽位</span>
                 <span className={bondSummary.hasEconomyT2 ? 'font-bold text-[#7d5210]' : ''}>
-                  {bondSummary.hasEconomyT2 ? '典当溢价 · 每张 +1 金' : '经济羁绊可解锁 +1 金溢价'}
+                  {bondSummary.hasEconomyT2
+                    ? '典当溢价 · 每张 +1 金'
+                    : bondSummary.byFaction.economy.highestTier >= 2
+                    ? '经济T2已达标 · 可前往技艺档案 [K] 激活 +1 金溢价'
+                    : '达经济 T2 后可于技艺档案激活 +1 金溢价'}
                 </span>
               </div>
 
@@ -567,18 +578,34 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
                     暗市骰盅尚未开启
                   </h3>
                   <p className="text-xs text-[#5d5446]">
-                    需在真相图谱累积更高经济阵营羁绊。
+                    {bondSummary.byFaction.economy.highestTier >= 4
+                      ? '经济 T4 已达标，请前往「技艺档案 [K]」消耗 1 技艺点永久激活。'
+                      : '需在真相图谱累积至经济 T4，并前往「技艺档案 [K]」耗点激活。'}
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playClick(540);
-                      onOpenTruthWeb();
-                    }}
-                    className="px-4 py-1.5 text-xs font-bold bg-[#191612] text-[#f3dfb6] hover:bg-[#8c2e26] transition-colors"
-                  >
-                    前往真相图谱
-                  </button>
+                  <div className="flex items-center justify-center gap-2">
+                    {bondSummary.byFaction.economy.highestTier >= 4 && onOpenSkillArchive && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playClick(540);
+                          onOpenSkillArchive();
+                        }}
+                        className="px-4 py-1.5 text-xs font-bold bg-[#8c2e26] text-[#f3dfb6] hover:bg-[#6e211b] transition-colors cursor-pointer"
+                      >
+                        前往技艺档案 [K] 激活
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playClick(540);
+                        onOpenTruthWeb();
+                      }}
+                      className="px-4 py-1.5 text-xs font-bold bg-[#191612] text-[#f3dfb6] hover:bg-[#3a3228] transition-colors cursor-pointer"
+                    >
+                      前往真相图谱
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <div className="space-y-5">
@@ -658,18 +685,34 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
                     产业入股尚未开启
                   </h3>
                   <p className="text-xs text-[#5d5446]">
-                    需在真相图谱累积更高经济阵营羁绊。
+                    {bondSummary.byFaction.economy.highestTier >= 5
+                      ? '经济 T5 已达标，请前往「技艺档案 [K]」消耗 1 技艺点永久激活。'
+                      : '需在真相图谱累积至经济 T5，并前往「技艺档案 [K]」耗点激活。'}
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playClick(540);
-                      onOpenTruthWeb();
-                    }}
-                    className="px-4 py-1.5 text-xs font-bold bg-[#191612] text-[#f3dfb6] hover:bg-[#8c2e26] transition-colors"
-                  >
-                    前往真相图谱
-                  </button>
+                  <div className="flex items-center justify-center gap-2">
+                    {bondSummary.byFaction.economy.highestTier >= 5 && onOpenSkillArchive && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playClick(540);
+                          onOpenSkillArchive();
+                        }}
+                        className="px-4 py-1.5 text-xs font-bold bg-[#8c2e26] text-[#f3dfb6] hover:bg-[#6e211b] transition-colors cursor-pointer"
+                      >
+                        前往技艺档案 [K] 激活
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playClick(540);
+                        onOpenTruthWeb();
+                      }}
+                      className="px-4 py-1.5 text-xs font-bold bg-[#191612] text-[#f3dfb6] hover:bg-[#3a3228] transition-colors cursor-pointer"
+                    >
+                      前往真相图谱
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <>

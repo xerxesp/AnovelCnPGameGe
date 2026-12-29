@@ -3427,6 +3427,120 @@ export function playStampVerify(kind: 'core' | 'sub' | 'extended' = 'core') {
   }
 }
 
+/** Tactile 1948 brass signet wax-seal stamp + mechanical metal clasp lock for SkillArchive unlocks */
+export function playWaxSealClasp(tier: 'combat' | 'chaos' | 'privilege' = 'combat'): void {
+  if (settings.muted || settings.uiClicks <= 0.001) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const vol = settings.uiClicks;
+    const now = ctx.currentTime;
+
+    // 1. Heavy mahogany-handled signet thud hitting thick ledger paper
+    const thud = ctx.createOscillator();
+    const thudGain = ctx.createGain();
+    thud.type = 'sine';
+    const startHz = tier === 'chaos' ? 142 : tier === 'privilege' ? 132 : 156;
+    thud.frequency.setValueAtTime(startHz, now);
+    thud.frequency.exponentialRampToValueAtTime(42, now + 0.16);
+    thudGain.gain.setValueAtTime(0.0005, now);
+    thudGain.gain.linearRampToValueAtTime(0.18 * vol, now + 0.008);
+    thudGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.19);
+    thud.connect(thudGain);
+    thudGain.connect(ctx.destination);
+    thud.start(now);
+    thud.stop(now + 0.21);
+
+    // Sub-harmonic body knock for physical desk weight
+    const knock = ctx.createOscillator();
+    const knockGain = ctx.createGain();
+    knock.type = 'triangle';
+    knock.frequency.setValueAtTime(92, now);
+    knock.frequency.exponentialRampToValueAtTime(34, now + 0.1);
+    knockGain.gain.setValueAtTime(0.11 * vol, now);
+    knockGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.11);
+    knock.connect(knockGain);
+    knockGain.connect(ctx.destination);
+    knock.start(now);
+    knock.stop(now + 0.12);
+
+    // 2. Warm wax-press resistance crunch (filtered noise transient)
+    const bufLen = Math.floor(ctx.sampleRate * 0.085);
+    const waxBuf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+    const data = waxBuf.getChannelData(0);
+    for (let i = 0; i < bufLen; i++) {
+      const env = Math.pow(1 - i / bufLen, 1.85);
+      data[i] = (Math.random() * 2 - 1) * env;
+    }
+    const waxSrc = ctx.createBufferSource();
+    waxSrc.buffer = waxBuf;
+    const waxFilter = ctx.createBiquadFilter();
+    waxFilter.type = 'bandpass';
+    waxFilter.frequency.setValueAtTime(760, now);
+    waxFilter.frequency.exponentialRampToValueAtTime(310, now + 0.08);
+    waxFilter.Q.setValueAtTime(2.2, now);
+    const waxGain = ctx.createGain();
+    waxGain.gain.setValueAtTime(0.13 * vol, now);
+    waxGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.085);
+    waxSrc.connect(waxFilter);
+    waxFilter.connect(waxGain);
+    waxGain.connect(ctx.destination);
+    waxSrc.start(now);
+
+    // 3. Double antique brass clasp click ("ka-chk" permanent lock-in)
+    const triggerClaspHit = (offset: number, gainScale: number, pitchMult: number) => {
+      const t = now + offset;
+      const partials = [1420 * pitchMult, 2340 * pitchMult, 3490 * pitchMult];
+      partials.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = idx === 0 ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(freq, t);
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.94, t + 0.055);
+        const peak = (0.045 - idx * 0.011) * gainScale * vol;
+        g.gain.setValueAtTime(0.0004, t);
+        g.gain.linearRampToValueAtTime(peak, t + 0.003);
+        g.gain.exponentialRampToValueAtTime(0.0004, t + (idx === 0 ? 0.09 : 0.055));
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.1);
+      });
+      playBrushTick(ctx, ctx.destination, t, 0.042 * gainScale * vol, 2650 * pitchMult);
+    };
+
+    triggerClaspHit(0.028, 0.85, 0.96);
+    triggerClaspHit(0.072, 1.15, 1.08);
+
+    // 4. Dignified bronze die resonance tail tuned by node category
+    const bellNotes =
+      tier === 'privilege'
+        ? [392, 493.88, 587.33, 783.99]
+        : tier === 'chaos'
+        ? [293.66, 440, 523.25]
+        : [440, 659.25, 880];
+    bellNotes.forEach((freq, idx) => {
+      const t = now + 0.088 + idx * 0.042;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.0004, t);
+      g.gain.linearRampToValueAtTime((tier === 'privilege' ? 0.032 : 0.028) * vol, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0004, t + 0.62 + idx * 0.08);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.72 + idx * 0.08);
+    });
+
+    // 5. Subtle settling paper tick as ledger absorbs the impact
+    playBrushTick(ctx, ctx.destination, now + 0.14, 0.022 * vol, 1280);
+  } catch {
+    // ignore
+  }
+}
+
 /** Mysterious echoing celesta arpeggio when a cross-clue spawns a Sub-Truth or Extended Truth */
 export function playBranchSpawned(): void {
   if (settings.muted || settings.uiClicks <= 0.001) return;

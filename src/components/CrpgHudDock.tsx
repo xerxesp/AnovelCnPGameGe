@@ -6,6 +6,7 @@ import {
   FileJson,
   LogOut,
   Save,
+  Scale,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -553,11 +554,13 @@ interface CrpgHudDockProps {
   pendingDossierPassages: number;
   unverifiedCanvasCount: number;
   uncompletedBranchCount: number;
+  availableSkillPoints?: number;
   audioMuted: boolean;
   customConfigActive: boolean;
   onOpenCanvas: () => void;
   onOpenDossiers: () => void;
   onOpenCharacter: () => void;
+  onOpenSkillArchive: () => void;
   onOpenTasks: () => void;
   onOpenDictionary: () => void;
   onOpenSaves: () => void;
@@ -582,11 +585,13 @@ export const CrpgHudDock: React.FC<CrpgHudDockProps> = ({
   pendingDossierPassages,
   unverifiedCanvasCount,
   uncompletedBranchCount,
+  availableSkillPoints = 0,
   audioMuted,
   customConfigActive,
   onOpenCanvas,
   onOpenDossiers,
   onOpenCharacter,
+  onOpenSkillArchive,
   onOpenTasks,
   onOpenDictionary,
   onOpenSaves,
@@ -693,6 +698,15 @@ export const CrpgHudDock: React.FC<CrpgHudDockProps> = ({
             title="角色与装备 [C]"
             onClick={onOpenCharacter}
             icon={<CrpgCharacterIcon className="w-[17px] h-[17px] text-[#dcd0b6]" />}
+          />
+          <DockKey
+            label="技艺"
+            hotkey="K"
+            dotCount={availableSkillPoints}
+            highlight={availableSkillPoints > 0}
+            title="技艺档案 [K]"
+            onClick={onOpenSkillArchive}
+            icon={<Scale className="w-[17px] h-[17px] text-[#e0bd6f]" />}
           />
           <DockKey
             label="任务"

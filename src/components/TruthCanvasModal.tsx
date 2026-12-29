@@ -2022,20 +2022,24 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                             })}
                           </div>
 
-                          {onOpenBondPrivileges && fid !== 'economy' && (
+                          {onOpenBondPrivileges && (
                             <button
                               type="button"
                               onClick={() => {
                                 playClick(540);
-                                onOpenBondPrivileges(fid as 'innovation' | 'order' | 'doubt');
+                                onOpenBondPrivileges(
+                                  fid === 'economy' ? undefined : (fid as 'innovation' | 'order' | 'doubt')
+                                );
                               }}
                               className={`w-full mt-1 py-1 px-2 text-[10.5px] font-bold border transition-colors cursor-pointer ${
-                                st.highestTier > 0
+                                fid === 'economy' && st.highestTier > 0
                                   ? `${vis.stampClass} hover:brightness-110`
                                   : 'bg-[#efe6d4] text-[#5d5344] border-[#b6a78b] hover:border-[#191714]'
                               }`}
                             >
-                              {st.highestTier > 0 ? `打开${vis.name}特权台 →` : `预览${vis.name}特权台`}
+                              {fid === 'economy'
+                                ? '前往技艺档案 [K] 激活经济特权 →'
+                                : `查看${vis.name}（暂缓实装 · 技艺档案 [K]）`}
                             </button>
                           )}
                         </div>

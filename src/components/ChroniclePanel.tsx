@@ -9,6 +9,7 @@ import {
   type TraitId,
 } from '../data/crpgWorld';
 import { resolveSpeakerPortrait } from '../data/portraits';
+import type { ChaosSkillId } from '../data/skillArchive';
 import type { TimePhaseId } from '../engine/clockSchedule';
 import type { NpcAttitudeResult } from '../engine/worldEchoEngine';
 import {
@@ -78,6 +79,8 @@ interface ChroniclePanelProps {
   onInstigateConflict?: (conflict: SocialConflictDef) => void;
   onTriggerSabotage?: (spec: SabotagePropSpec) => void;
   onDismantleCommand?: (chain: EliteCommandChainDef, node: CommandNodeDef) => void;
+  unlockedChaosSkills?: ChaosSkillId[];
+  onOpenChaosSkill?: (chaosId: ChaosSkillId) => void;
   onClose: () => void;
 }
 
@@ -136,6 +139,8 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
   onInstigateConflict,
   onTriggerSabotage,
   onDismantleCommand,
+  unlockedChaosSkills = [],
+  onOpenChaosSkill,
   onClose,
 }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -383,6 +388,9 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
     ? [...chaosState.recentEvents].reverse().find((ev) => ev.district === activeDistrict) ?? null
     : null;
   const hasChaosActions = Boolean(entityConflict || entitySabotage || entityCommand || opinionLevel > 0 || latestDistrictEvent);
+  const hasSocialChaos = unlockedChaosSkills.includes('social_chaos');
+  const hasPhysicalChaos = unlockedChaosSkills.includes('physical_chaos');
+  const hasPowerChaos = unlockedChaosSkills.includes('power_chaos');
 
   const attitudeColor =
     activeAttitude?.level === 'hostile'
@@ -581,15 +589,27 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
                     </button>
                   )}
                   {onInstigateConflict && (
-                    <button
-                      type="button"
-                      disabled={(chaosState.socialStages[entityConflict.id] ?? 'dormant') === 'uproar'}
-                      onClick={() => onInstigateConflict(entityConflict)}
-                      className="inline-flex items-center gap-1 border border-[#c44a3f] bg-[#4a201b] px-2.5 py-1 text-[10.5px] font-bold text-[#fae6e0] hover:bg-[#622a23] disabled:opacity-45 cursor-pointer"
-                    >
-                      <Flame className="w-3 h-3" />
-                      <span>挑拨离间</span>
-                    </button>
+                    hasSocialChaos ? (
+                      <button
+                        type="button"
+                        disabled={(chaosState.socialStages[entityConflict.id] ?? 'dormant') === 'uproar'}
+                        onClick={() => onInstigateConflict(entityConflict)}
+                        className="inline-flex items-center gap-1 border border-[#c44a3f] bg-[#4a201b] px-2.5 py-1 text-[10.5px] font-bold text-[#fae6e0] hover:bg-[#622a23] disabled:opacity-45 cursor-pointer"
+                      >
+                        <Flame className="w-3 h-3" />
+                        <span>挑拨离间</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onOpenChaosSkill?.('social_chaos')}
+                        title="前往技艺档案 [K] 的质疑列点亮「社会混乱 · 舆论煽动」"
+                        className="inline-flex items-center gap-1 border border-[#8c7e66] bg-[#2a231b] px-2.5 py-1 text-[10.5px] font-bold text-[#d9c7a3] hover:border-[#e3b25d] cursor-pointer"
+                      >
+                        <Lock className="w-3 h-3 text-[#d9b265]" />
+                        <span>需点亮社会混乱 [K]</span>
+                      </button>
+                    )
                   )}
                 </div>
               </div>
@@ -605,14 +625,26 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
                     生成「{CHAOS_FLOOR_META[entitySabotage.floorKind].name}」（{CHAOS_FLOOR_META[entitySabotage.floorKind].shortTag}）
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => onTriggerSabotage(entitySabotage)}
-                  className="inline-flex items-center gap-1 border border-[#d9b265] bg-[#3d2e17] px-2.5 py-1 text-[10.5px] font-bold text-[#faedd0] hover:bg-[#523d1e] cursor-pointer shrink-0"
-                >
-                  <Hammer className="w-3 h-3" />
-                  <span>破坏场景 (QTE)</span>
-                </button>
+                {hasPhysicalChaos ? (
+                  <button
+                    type="button"
+                    onClick={() => onTriggerSabotage(entitySabotage)}
+                    className="inline-flex items-center gap-1 border border-[#d9b265] bg-[#3d2e17] px-2.5 py-1 text-[10.5px] font-bold text-[#faedd0] hover:bg-[#523d1e] cursor-pointer shrink-0"
+                  >
+                    <Hammer className="w-3 h-3" />
+                    <span>破坏场景 (QTE)</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onOpenChaosSkill?.('physical_chaos')}
+                    title="前往技艺档案 [K] 的创新列点亮「物理混乱 · 场景破坏」"
+                    className="inline-flex items-center gap-1 border border-[#8c7e66] bg-[#2a231b] px-2.5 py-1 text-[10.5px] font-bold text-[#d9c7a3] hover:border-[#e3b25d] cursor-pointer shrink-0"
+                  >
+                    <Lock className="w-3 h-3 text-[#d9b265]" />
+                    <span>需点亮物理混乱 [K]</span>
+                  </button>
+                )}
               </div>
             )}
 
@@ -630,6 +662,19 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
                 </div>
                 {(() => {
                   const done = chaosState.dismantledNodes.includes(entityCommand.node.id);
+                  if (!done && !hasPowerChaos) {
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => onOpenChaosSkill?.('power_chaos')}
+                        title="前往技艺档案 [K] 的秩序列点亮「权力混乱 · 指挥链拆解」"
+                        className="inline-flex items-center gap-1 border border-[#8c7e66] bg-[#2a231b] px-2.5 py-1 text-[10.5px] font-bold text-[#d9c7a3] hover:border-[#e3b25d] cursor-pointer shrink-0"
+                      >
+                        <Lock className="w-3 h-3 text-[#d9b265]" />
+                        <span>需点亮权力混乱 [K]</span>
+                      </button>
+                    );
+                  }
                   const chk = canDismantleCommandNode(
                     chaosState,
                     entityCommand.node,
