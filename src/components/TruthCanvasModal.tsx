@@ -2038,8 +2038,8 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                               }`}
                             >
                               {fid === 'economy'
-                                ? '前往技艺档案 [K] 激活经济特权 →'
-                                : `查看${vis.name}（暂缓实装 · 技艺档案 [K]）`}
+                                ? '打开技艺档案 [K] →'
+                                : `查看${vis.name} · 技艺档案 [K]`}
                             </button>
                           )}
                         </div>

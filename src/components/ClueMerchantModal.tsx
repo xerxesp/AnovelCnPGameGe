@@ -135,6 +135,11 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
     }, 320);
   };
 
+  React.useEffect(() => {
+    if (tab === 'gamble' && !bondSummary.hasEconomyT4) setTab('buy-clues');
+    if (tab === 'invest' && !bondSummary.hasEconomyT5) setTab('buy-clues');
+  }, [tab, bondSummary.hasEconomyT4, bondSummary.hasEconomyT5]);
+
   const tabs: { id: MerchantTab; label: string; count?: number; locked?: boolean }[] = [
     { id: 'buy-clues', label: '购入线索', count: availableClues.length },
     { id: 'sell-clues', label: '典当出售', count: sellableClues.length },
@@ -143,8 +148,8 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
       label: '黑市装备',
       count: shopGear.filter((g) => !ownedGearIds.includes(g.id)).length,
     },
-    { id: 'gamble', label: '暗市骰盅', locked: !bondSummary.hasEconomyT4 },
-    { id: 'invest', label: '产业入股', locked: !bondSummary.hasEconomyT5 },
+    ...(bondSummary.hasEconomyT4 ? [{ id: 'gamble' as MerchantTab, label: '暗市骰盅' }] : []),
+    ...(bondSummary.hasEconomyT5 ? [{ id: 'invest' as MerchantTab, label: '产业入股' }] : []),
   ];
 
   return (
@@ -330,24 +335,13 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
                     </button>
                   ))}
                 </div>
-                <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold tracking-[0.06em]">
-                  {bondSummary.hasEconomyT3 ? (
+                {bondSummary.hasEconomyT3 && (
+                  <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold tracking-[0.06em]">
                     <span className="text-[#7d5210]">
                       线人搭头 · 购卡 20% 概率赠 1 张
                     </span>
-                  ) : bondSummary.byFaction.economy.highestTier >= 3 && onOpenSkillArchive ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        playClick(540);
-                        onOpenSkillArchive();
-                      }}
-                      className="text-[#8c2e26] underline cursor-pointer"
-                    >
-                      经济T3已达标 · 前往技艺档案 [K] 激活线人搭头
-                    </button>
-                  ) : null}
-                </div>
+                  </div>
+                )}
               </div>
 
               {filteredAvailableClues.length === 0 ? (
@@ -434,13 +428,9 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
             <div className="space-y-3">
               <div className="pb-2 border-b border-[#191612]/15 flex flex-wrap items-center justify-between gap-2 text-xs text-[#5d5446]">
                 <span>出售已挂载线索将同步卸下槽位</span>
-                <span className={bondSummary.hasEconomyT2 ? 'font-bold text-[#7d5210]' : ''}>
-                  {bondSummary.hasEconomyT2
-                    ? '典当溢价 · 每张 +1 金'
-                    : bondSummary.byFaction.economy.highestTier >= 2
-                    ? '经济T2已达标 · 可前往技艺档案 [K] 激活 +1 金溢价'
-                    : '达经济 T2 后可于技艺档案激活 +1 金溢价'}
-                </span>
+                {bondSummary.hasEconomyT2 && (
+                  <span className="font-bold text-[#7d5210]">典当溢价 · 每张 +1 金</span>
+                )}
               </div>
 
               {sellableClues.length === 0 ? (
@@ -569,45 +559,8 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
           )}
 
           {/* Tab 4: Economy T4 Gamble */}
-          {tab === 'gamble' && (
+          {tab === 'gamble' && bondSummary.hasEconomyT4 && (
             <div className="max-w-2xl mx-auto">
-              {!bondSummary.hasEconomyT4 ? (
-                <div className="py-12 text-center space-y-3 border-y border-[#191612]/20">
-                  <Lock className="w-7 h-7 text-[#8a5d14] mx-auto" />
-                  <h3 className="font-display text-lg font-bold text-[#191612]">
-                    暗市骰盅尚未开启
-                  </h3>
-                  <p className="text-xs text-[#5d5446]">
-                    {bondSummary.byFaction.economy.highestTier >= 4
-                      ? '经济 T4 已达标，请前往「技艺档案 [K]」消耗 1 技艺点永久激活。'
-                      : '需在真相图谱累积至经济 T4，并前往「技艺档案 [K]」耗点激活。'}
-                  </p>
-                  <div className="flex items-center justify-center gap-2">
-                    {bondSummary.byFaction.economy.highestTier >= 4 && onOpenSkillArchive && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          playClick(540);
-                          onOpenSkillArchive();
-                        }}
-                        className="px-4 py-1.5 text-xs font-bold bg-[#8c2e26] text-[#f3dfb6] hover:bg-[#6e211b] transition-colors cursor-pointer"
-                      >
-                        前往技艺档案 [K] 激活
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        playClick(540);
-                        onOpenTruthWeb();
-                      }}
-                      className="px-4 py-1.5 text-xs font-bold bg-[#191612] text-[#f3dfb6] hover:bg-[#3a3228] transition-colors cursor-pointer"
-                    >
-                      前往真相图谱
-                    </button>
-                  </div>
-                </div>
-              ) : (
                 <div className="space-y-5">
                   <div className="flex flex-wrap items-baseline justify-between gap-2 pb-2.5 border-b border-[#191612]/25">
                     <h3 className="font-display text-lg font-bold text-[#191612]">
@@ -671,50 +624,12 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
                     </div>
                   )}
                 </div>
-              )}
             </div>
           )}
 
           {/* Tab 5: Economy T5 Investments */}
-          {tab === 'invest' && (
+          {tab === 'invest' && bondSummary.hasEconomyT5 && (
             <div className="space-y-4">
-              {!bondSummary.hasEconomyT5 ? (
-                <div className="py-12 text-center space-y-3 border-y border-[#191612]/20">
-                  <Lock className="w-7 h-7 text-[#8a5d14] mx-auto" />
-                  <h3 className="font-display text-lg font-bold text-[#191612]">
-                    产业入股尚未开启
-                  </h3>
-                  <p className="text-xs text-[#5d5446]">
-                    {bondSummary.byFaction.economy.highestTier >= 5
-                      ? '经济 T5 已达标，请前往「技艺档案 [K]」消耗 1 技艺点永久激活。'
-                      : '需在真相图谱累积至经济 T5，并前往「技艺档案 [K]」耗点激活。'}
-                  </p>
-                  <div className="flex items-center justify-center gap-2">
-                    {bondSummary.byFaction.economy.highestTier >= 5 && onOpenSkillArchive && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          playClick(540);
-                          onOpenSkillArchive();
-                        }}
-                        className="px-4 py-1.5 text-xs font-bold bg-[#8c2e26] text-[#f3dfb6] hover:bg-[#6e211b] transition-colors cursor-pointer"
-                      >
-                        前往技艺档案 [K] 激活
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        playClick(540);
-                        onOpenTruthWeb();
-                      }}
-                      className="px-4 py-1.5 text-xs font-bold bg-[#191612] text-[#f3dfb6] hover:bg-[#3a3228] transition-colors cursor-pointer"
-                    >
-                      前往真相图谱
-                    </button>
-                  </div>
-                </div>
-              ) : (
                 <>
                   <div className="divide-y divide-dashed divide-[#b0a289] border-y border-[#191612]/25">
                     {ECONOMY_INVESTMENTS.map((biz) => {
@@ -803,7 +718,6 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
                     </div>
                   )}
                 </>
-              )}
             </div>
           )}
         </div>

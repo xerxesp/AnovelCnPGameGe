@@ -322,7 +322,7 @@ const WaxSealBadge: React.FC<{ variant: 'cost' | 'stamped'; justStamped?: boolea
           className={`relative z-10 w-7 h-7 rounded-full bg-[radial-gradient(circle_at_35%_30%,#3d7b5a_0%,#25523b_65%,#193727_100%)] border border-[#142c1f] ring-1 ring-inset ring-[#6fb38c]/50 shadow-[0_2px_4px_rgba(0,0,0,0.42)] flex items-center justify-center text-[#f3ead4] ${
             justStamped ? 'animate-wax-slam' : ''
           }`}
-          aria-label="已落印"
+          aria-label="已解锁"
         >
           <Check className="w-3.5 h-3.5 stroke-[2.8]" />
         </span>
@@ -420,11 +420,11 @@ export const SkillArchiveModal: React.FC<SkillArchiveModalProps> = ({
           ? 'available'
           : 'insufficient',
         actionLabel: unlocked
-          ? '已永久落印'
+          ? '已解锁'
           : readOnlyInCombat
-          ? '战后可落印'
+          ? '战后可解锁'
           : canPurchase
-          ? '消耗 1 点 · 永久落印'
+          ? '消耗 1 点 · 解锁'
           : '缺 1 技艺点',
         canPurchase,
       };
@@ -450,11 +450,11 @@ export const SkillArchiveModal: React.FC<SkillArchiveModalProps> = ({
           ? 'available'
           : 'insufficient',
         actionLabel: unlocked
-          ? '已永久落印'
+          ? '已解锁'
           : readOnlyInCombat
-          ? '战后可落印'
+          ? '战后可解锁'
           : canPurchase
-          ? '消耗 1 点 · 永久落印'
+          ? '消耗 1 点 · 解锁'
           : '缺 1 技艺点',
         canPurchase,
       };
@@ -509,13 +509,13 @@ export const SkillArchiveModal: React.FC<SkillArchiveModalProps> = ({
       actionLabel: !enabled
         ? '暂缓 · 不耗点'
         : purchased
-        ? '已落印生效'
+        ? '已激活'
         : !reached
         ? `需先达 T${tier}`
         : readOnlyInCombat
         ? '战后可激活'
         : canPurchase
-        ? '消耗 1 点 · 永久激活'
+        ? '消耗 1 点 · 激活'
         : '缺 1 技艺点',
       canPurchase,
     };
@@ -598,12 +598,12 @@ export const SkillArchiveModal: React.FC<SkillArchiveModalProps> = ({
                 </span>
                 <span aria-hidden="true">/</span>
                 <span>
-                  已印 {activeUnlockedCount}/{ACTIVE_SKILL_COUNT}
+                  已解锁 {activeUnlockedCount}/{ACTIVE_SKILL_COUNT}
                 </span>
                 {readOnlyInCombat && (
                   <>
                     <span aria-hidden="true" className="hidden sm:inline">/</span>
-                    <span className="hidden sm:inline text-[#ef8e85] font-bold">交锋查阅</span>
+                    <span className="hidden sm:inline text-[#ef8e85] font-bold">战斗查阅</span>
                   </>
                 )}
               </div>
@@ -613,15 +613,15 @@ export const SkillArchiveModal: React.FC<SkillArchiveModalProps> = ({
               <div className="hidden lg:flex items-center gap-3 text-[11px] text-[#cbbda4] pr-2 border-r border-[#5c4c39]">
                 <span className="inline-flex items-center gap-1">
                   <span className="w-2 h-2 bg-[#2e6346] border border-[#8ec5a6]/55" />
-                  已印
+                  已解锁
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <span className="w-2 h-2 bg-[#962d24] border border-[#f0c7a4]/65" />
-                  可点
+                  可解锁
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <span className="w-2 h-2 bg-[#d9cfba] border border-[#7c6f5a]" />
-                  未锁
+                  未解锁
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <span className="w-2 h-2 bg-[#463a2e] border border-dashed border-[#c7b99e]" />
@@ -817,7 +817,7 @@ export const SkillArchiveModal: React.FC<SkillArchiveModalProps> = ({
                             : 'bg-[#1c1610]/35 border-[#f5e8cc]/35'
                         }`}
                       >
-                        已印 {colUnlockedCount}
+                        已解锁 {colUnlockedCount}
                       </span>
                     </header>
 
@@ -1116,7 +1116,7 @@ export const SkillArchiveModal: React.FC<SkillArchiveModalProps> = ({
                   key={`echo-${unlockBurst?.nonce}`}
                   className="pointer-events-none absolute left-1/2 top-1/2 px-2.5 py-0.5 border-2 border-[#25523b] bg-[#e3ede0]/92 font-display text-sm font-bold tracking-[0.2em] text-[#1c3927] whitespace-nowrap animate-preview-stamp-echo z-30"
                 >
-                  已落印
+                  已解锁
                 </span>
               )}
             </div>
@@ -1182,14 +1182,14 @@ export const SkillArchiveModal: React.FC<SkillArchiveModalProps> = ({
                   )}
                   <span>
                     {confirmArmed && inspector.canPurchase
-                      ? '确认落印（永久锁定）'
+                      ? '确认解锁（不可重置）'
                       : inspector.actionLabel}
                   </span>
                 </button>
               </div>
 
               <div className="font-mono-num text-[10.5px] text-[#594d3d] tabular-nums lg:text-right">
-                累计 {totals.earned}/{totals.maxPossible}（初始{totals.starting}+T级{totals.fromTiers}）· 基础四项免费 · 永久锁定
+                累计 {totals.earned}/{totals.maxPossible}（初始{totals.starting}+T级{totals.fromTiers}）· 基础四项免费 · 不可重置
               </div>
             </div>
           </footer>

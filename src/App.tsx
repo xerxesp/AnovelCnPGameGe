@@ -2282,7 +2282,7 @@ export default function App() {
           kind: 'truth_verified',
           eyebrow: '技艺点到账',
           title: `${labels} · 获得 +${newlyClaimed.length} 档案技艺点`,
-          detail: '前往「技艺档案 [K]」可永久解锁战斗招式或已达标的经济特权。',
+          detail: '前往「技艺档案 [K]」可解锁战斗招式或已达标的经济特权。',
           rewardText: `+${newlyClaimed.length} 技艺点`,
           actionLabel: '打开技艺档案',
           onAction: () => {
@@ -2294,7 +2294,7 @@ export default function App() {
         appendChronicle({
           kind: 'reward',
           speaker: '技艺档案',
-          text: `晋升 ${labels}，获赠 +${newlyClaimed.length} 通用档案技艺点（落印后永久锁定）。`,
+          text: `晋升 ${labels}，获赠 +${newlyClaimed.length} 技艺点（解锁后不可重置）。`,
         });
       }
     } else if (isLegacy) {
@@ -3164,7 +3164,7 @@ export default function App() {
           setSkillArchive((prev) => {
             const next = tryUnlockCombatSkill(prev, skillId);
             if (!next) return prev;
-            showNotice('已永久落印战斗招式！');
+            showNotice('已解锁战斗招式！');
             return next;
           });
         }}
@@ -3173,7 +3173,7 @@ export default function App() {
           setSkillArchive((prev) => {
             const next = tryUnlockChaosSkill(prev, chaosId);
             if (!next) return prev;
-            showNotice('已永久解锁混乱能力！');
+            showNotice('已解锁混乱能力！');
             return next;
           });
         }}
@@ -3182,7 +3182,7 @@ export default function App() {
           setSkillArchive((prev) => {
             const next = tryUnlockFactionPrivilege(prev, bondSummary, faction, tier);
             if (!next) return prev;
-            showNotice(`已永久激活经济 T${tier} 特权！`);
+            showNotice(`已激活经济 T${tier} 特权！`);
             return next;
           });
         }}
