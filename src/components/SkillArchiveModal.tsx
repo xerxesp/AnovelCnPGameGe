@@ -90,9 +90,9 @@ const COLUMN_THEME: Record<
     spineLine: 'bg-[#b3a68e]',
     spineBg: 'bg-[#efe7d3]',
     spineText: 'text-[#314a60]',
-    spineFlowBg: 'bg-[linear-gradient(to_bottom,rgba(52,86,115,0.72)_50%,transparent_50%)]',
-    spineBeadBg: 'bg-[#417096] shadow-[0_0_6px_rgba(65,112,150,0.85)]',
-    spineLitLine: 'bg-[#2f6345]',
+    spineFlowBg: 'bg-[linear-gradient(to_bottom,rgba(47,99,69,0.78)_0%,rgba(198,154,62,0.85)_34%,transparent_58%)]',
+    spineBeadBg: 'bg-[linear-gradient(to_bottom,transparent_0%,rgba(61,123,90,0.45)_45%,rgba(222,178,79,0.95)_86%,#fff2cb_100%)] shadow-[0_3px_8px_rgba(205,158,58,0.75)]',
+    spineLitLine: 'bg-[linear-gradient(to_bottom,#285741_0%,#b88a32_52%,#2f6345_100%)]',
     connectorActive: 'bg-[#345673]',
     cardBg: 'bg-[#f8f3e6]',
     cardBorder: 'border-[#bfb196]',
@@ -111,9 +111,9 @@ const COLUMN_THEME: Record<
     spineLine: 'bg-[#b3a68e]',
     spineBg: 'bg-[#efe7d3]',
     spineText: 'text-[#354c3b]',
-    spineFlowBg: 'bg-[linear-gradient(to_bottom,rgba(69,94,76,0.74)_50%,transparent_50%)]',
-    spineBeadBg: 'bg-[#3d7a57] shadow-[0_0_6px_rgba(61,122,87,0.85)]',
-    spineLitLine: 'bg-[#2f6345]',
+    spineFlowBg: 'bg-[linear-gradient(to_bottom,rgba(47,104,74,0.8)_0%,rgba(204,158,64,0.84)_36%,transparent_60%)]',
+    spineBeadBg: 'bg-[linear-gradient(to_bottom,transparent_0%,rgba(61,133,94,0.5)_45%,rgba(224,180,82,0.95)_86%,#fff2cb_100%)] shadow-[0_3px_8px_rgba(61,133,94,0.7)]',
+    spineLitLine: 'bg-[linear-gradient(to_bottom,#285741_0%,#b88a32_52%,#2f6345_100%)]',
     connectorActive: 'bg-[#455e4c]',
     cardBg: 'bg-[#f8f3e6]',
     cardBorder: 'border-[#bfb196]',
@@ -132,9 +132,9 @@ const COLUMN_THEME: Record<
     spineLine: 'bg-[#bfa368]',
     spineBg: 'bg-[#f3e5bf]',
     spineText: 'text-[#6c4f19]',
-    spineFlowBg: 'bg-[linear-gradient(to_bottom,rgba(156,121,57,0.82)_50%,transparent_50%)]',
-    spineBeadBg: 'bg-[#c48d29] shadow-[0_0_7px_rgba(196,141,41,0.9)]',
-    spineLitLine: 'bg-[#2f6345]',
+    spineFlowBg: 'bg-[linear-gradient(to_bottom,rgba(196,144,44,0.88)_0%,rgba(47,99,69,0.72)_38%,transparent_62%)]',
+    spineBeadBg: 'bg-[linear-gradient(to_bottom,transparent_0%,rgba(196,144,44,0.48)_42%,rgba(240,198,98,0.96)_86%,#fff7d6_100%)] shadow-[0_3px_9px_rgba(196,141,41,0.85)]',
+    spineLitLine: 'bg-[linear-gradient(to_bottom,#9c7426_0%,#2f6345_52%,#c49434_100%)]',
     connectorActive: 'bg-[#9c7939]',
     cardBg: 'bg-[#f8edd0]',
     cardBorder: 'border-[#c2a467]',
@@ -153,9 +153,9 @@ const COLUMN_THEME: Record<
     spineLine: 'bg-[#b3a68e]',
     spineBg: 'bg-[#efe7d3]',
     spineText: 'text-[#6b2620]',
-    spineFlowBg: 'bg-[linear-gradient(to_bottom,rgba(124,45,38,0.72)_50%,transparent_50%)]',
-    spineBeadBg: 'bg-[#a3382e] shadow-[0_0_6px_rgba(163,56,46,0.85)]',
-    spineLitLine: 'bg-[#2f6345]',
+    spineFlowBg: 'bg-[linear-gradient(to_bottom,rgba(150,52,44,0.76)_0%,rgba(198,154,62,0.82)_36%,transparent_60%)]',
+    spineBeadBg: 'bg-[linear-gradient(to_bottom,transparent_0%,rgba(163,56,46,0.45)_45%,rgba(222,178,79,0.94)_86%,#fff2cb_100%)] shadow-[0_3px_8px_rgba(198,148,60,0.72)]',
+    spineLitLine: 'bg-[linear-gradient(to_bottom,#285741_0%,#b88a32_52%,#2f6345_100%)]',
     connectorActive: 'bg-[#7c2d26]',
     cardBg: 'bg-[#f8f3e6]',
     cardBorder: 'border-[#bfb196]',
@@ -294,6 +294,17 @@ const WaxParticleBurst: React.FC = () => (
         className={`absolute -left-[2.5px] -top-[2.5px] shadow-[0_1px_2px_rgba(0,0,0,0.35)] ${p.cls}`}
       />
     ))}
+  </span>
+);
+
+/** Luminous brass-verdigris dust motes drifting softly along a freshly energized spine */
+const SpineLuminousTrail: React.FC = () => (
+  <span className="pointer-events-none absolute inset-0 overflow-visible" aria-hidden="true">
+    <span className="absolute left-1/2 top-[18%] w-1.5 h-1.5 rounded-full bg-[#e6be62] shadow-[0_0_6px_rgba(230,190,98,0.9)] animate-spine-mote-l" />
+    <span className="absolute left-1/2 top-[34%] w-1 h-1 rotate-45 bg-[#468b66] shadow-[0_0_5px_rgba(70,139,102,0.85)] animate-spine-mote-r [animation-delay:60ms]" />
+    <span className="absolute left-1/2 top-[48%] w-1.5 h-1.5 rounded-full bg-[#fff1c6] shadow-[0_0_7px_rgba(240,198,98,0.95)] animate-spine-mote-u [animation-delay:110ms]" />
+    <span className="absolute left-1/2 top-[62%] w-1 h-1 rounded-full bg-[#d4a442] shadow-[0_0_5px_rgba(212,164,66,0.85)] animate-spine-mote-l [animation-delay:140ms]" />
+    <span className="absolute left-1/2 top-[76%] w-1.5 h-1.5 rotate-45 bg-[#387556] shadow-[0_0_6px_rgba(56,117,86,0.85)] animate-spine-mote-r [animation-delay:190ms]" />
   </span>
 );
 
@@ -812,30 +823,43 @@ export const SkillArchiveModal: React.FC<SkillArchiveModalProps> = ({
 
                     {/* Numbered Vertical Animated Conduit Spine + Woodcut Vignette Card Stack */}
                     <div className="relative px-2 py-2 flex-1 flex flex-col gap-1.5">
-                      {/* Multi-layer animated spine rail */}
+                      {/* Multi-layer animated verdigris-brass spine rail */}
                       <div
                         className="pointer-events-none absolute left-[17px] top-5 bottom-5 w-[2px] animate-spine-draw"
                         aria-hidden="true"
                       >
                         {/* Base engraved hairline */}
-                        <div className={`absolute inset-0 ${theme.spineLine} opacity-65`} />
-                        {/* Animated flowing ink/brass dashes when column has live or unlockable nodes */}
+                        <div className={`absolute inset-0 ${theme.spineLine} opacity-60`} />
+                        {/* Subtle breathing ambient verdigris-brass halo for active columns */}
+                        {colUnlockedCount > 0 && (
+                          <div className="absolute -inset-x-[1px] inset-y-0 bg-[linear-gradient(to_bottom,rgba(47,99,69,0.22),rgba(196,152,62,0.34),rgba(47,99,69,0.22))] animate-spine-segment-glow rounded-full" />
+                        )}
+                        {/* Animated harmonic Bezier flowing dashes */}
                         {hasLiveConduit && (
                           <div
-                            className={`absolute inset-0 ${theme.spineFlowBg} animate-spine-flow opacity-85`}
+                            className={`absolute inset-0 ${theme.spineFlowBg} animate-spine-flow`}
                           />
                         )}
-                        {/* Surge glow flash on freshly unlocked column */}
+                        {/* Surge glow flash + drifting luminous motes on freshly unlocked column */}
                         {colJustSurged && (
-                          <div
-                            key={unlockBurst?.nonce}
-                            className="absolute -inset-x-[1.5px] inset-y-0 bg-gradient-to-b from-[#f3d485] via-[#3c8d5e] to-[#f3d485] animate-spine-surge rounded-full"
-                          />
+                          <>
+                            <div
+                              key={unlockBurst?.nonce}
+                              className="absolute -inset-x-[2px] inset-y-0 bg-gradient-to-b from-[#f6d98c] via-[#3d8b5e] to-[#f6d98c] shadow-[0_0_10px_rgba(218,173,76,0.72)] animate-spine-surge rounded-full"
+                            />
+                            <SpineLuminousTrail key={`motes-${unlockBurst?.nonce}`} />
+                          </>
                         )}
-                        {/* Traveling pulse bead gliding along active conduit */}
+                        {/* Traveling verdigris-brass comet gliding smoothly along active conduit */}
                         {hasLiveConduit && (
                           <span
-                            className={`absolute left-1/2 w-[5px] h-[5px] rounded-full ${theme.spineBeadBg} animate-spine-bead ${COL_DELAY_CLASS[colIdx]}`}
+                            className={`absolute left-1/2 w-[3.5px] h-[22px] rounded-full ${theme.spineBeadBg} animate-spine-bead ${COL_DELAY_CLASS[colIdx]}`}
+                          />
+                        )}
+                        {/* Counter-phase ambient floating brass ember mote on columns with lit nodes */}
+                        {colUnlockedCount > 0 && (
+                          <span
+                            className={`absolute left-1/2 w-[4px] h-[4px] rounded-full bg-[#f0ca72] shadow-[0_0_7px_rgba(240,202,114,0.95)] animate-spine-ember ${COL_DELAY_CLASS[colIdx]}`}
                           />
                         )}
                       </div>
@@ -849,58 +873,86 @@ export const SkillArchiveModal: React.FC<SkillArchiveModalProps> = ({
                           row.state === 'locked_tier';
                         const prevUnlocked = idx > 0 && rows[idx - 1].state === 'unlocked';
                         const segmentLit = row.state === 'unlocked' && prevUnlocked;
+                        const connectorColor = isJustUnlocked
+                          ? '#d4a03a'
+                          : row.state === 'unlocked'
+                          ? '#2f6345'
+                          : isSel
+                          ? '#8c2e26'
+                          : row.state === 'available'
+                          ? '#b5842e'
+                          : '#b3a68e';
 
                         return (
                           <div
                             key={row.key}
-                            className={`relative flex items-center gap-2 ${
+                            className={`relative flex items-center gap-1.5 ${
                               row.groupStart
                                 ? `pt-1.5 mt-0.5 border-t border-dashed ${theme.divider}`
                                 : ''
                             }`}
                           >
-                            {/* Lit connector segment above node when consecutive rows are unlocked */}
+                            {/* Lit verdigris-brass connector segment above node when consecutive rows are unlocked */}
                             {idx > 0 && (segmentLit || isJustUnlocked) && (
                               <span
-                                className={`pointer-events-none absolute left-[9px] -top-[9px] w-[2px] h-[22px] z-0 ${
+                                className={`pointer-events-none absolute left-[9px] -top-[9px] w-[2.5px] h-[22px] rounded-full z-0 ${
                                   isJustUnlocked
-                                    ? 'bg-[#e6b952] animate-spine-surge'
-                                    : theme.spineLitLine
+                                    ? 'bg-[#e6b952] shadow-[0_0_8px_rgba(230,185,82,0.85)] animate-spine-surge'
+                                    : `${theme.spineLitLine} animate-spine-segment-glow`
                                 }`}
                                 aria-hidden="true"
                               />
                             )}
 
-                            {/* Circled Spine Node + Horizontal Bridge Tick into Card */}
+                            {/* Circled Spine Node + Curved SVG Bezier Drafting Connector + Rivet Pin */}
                             <div className="relative z-10 flex items-center shrink-0">
                               <span
-                                className={`w-[19px] h-[19px] rounded-full flex items-center justify-center font-mono-num text-[11.5px] font-bold leading-none transition-all duration-200 ${
+                                className={`w-[19px] h-[19px] rounded-full flex items-center justify-center font-mono-num text-[11.5px] font-bold leading-none transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                                   row.state === 'unlocked'
-                                    ? 'bg-[#25523b] text-[#f4ecd8] ring-1 ring-[#6fb38c]/70 shadow-[0_0_5px_rgba(37,82,59,0.5)]'
+                                    ? 'bg-[radial-gradient(circle_at_35%_30%,#387454_0%,#214834_72%,#173224_100%)] text-[#f6ead0] ring-1 ring-[#d5ab54]/80 shadow-[0_0_7px_rgba(47,99,69,0.58),0_0_11px_rgba(198,154,62,0.28)]'
                                     : isSel
-                                    ? 'bg-[#8c2e26] text-[#fff4de] ring-2 ring-[#8c2e26]/35'
+                                    ? 'bg-[#8c2e26] text-[#fff4de] ring-2 ring-[#c89635]/60 shadow-[0_0_7px_rgba(140,46,38,0.45)]'
                                     : row.state === 'available'
-                                    ? `${theme.spineBg} text-[#8c2e26] ring-1 ring-[#962d24]/80 animate-spine-ready`
+                                    ? `${theme.spineBg} text-[#8c2e26] ring-1 ring-[#b88632]/85 animate-spine-ready`
                                     : `${theme.spineBg} ${theme.spineText}`
                                 }`}
                               >
                                 {CIRCLED_NUMBERS[idx] ?? idx + 1}
                               </span>
-                              {/* Horizontal connector tick bridging spine node → card */}
-                              <span
-                                className={`w-[7px] h-[1.5px] transition-colors duration-200 ${
-                                  isJustUnlocked
-                                    ? 'bg-[#d4a03a]'
-                                    : row.state === 'unlocked'
-                                    ? 'bg-[#2f6345]'
-                                    : isSel
-                                    ? 'bg-[#8c2e26]'
-                                    : row.state === 'available'
-                                    ? theme.connectorActive
-                                    : 'bg-[#b3a68e]/70'
-                                }`}
+                              {/* Curved Bezier drafting bracket bridging spine node → card rivet */}
+                              <svg
+                                viewBox="0 0 11 10"
+                                className="w-[10px] h-[9px] shrink-0 overflow-visible"
                                 aria-hidden="true"
-                              />
+                              >
+                                <path
+                                  d="M0 5 C3.5 5, 5.5 2.4, 9.5 5"
+                                  fill="none"
+                                  stroke={connectorColor}
+                                  strokeWidth={
+                                    isJustUnlocked || row.state === 'unlocked' || isSel ? '1.8' : '1.2'
+                                  }
+                                  strokeLinecap="round"
+                                  className="animate-connector-draw transition-colors duration-300"
+                                />
+                                <circle
+                                  cx="9.5"
+                                  cy="5"
+                                  r={isJustUnlocked || row.state === 'unlocked' ? '1.8' : '1.2'}
+                                  fill={
+                                    row.state === 'unlocked' || isJustUnlocked
+                                      ? '#d9ae54'
+                                      : isSel
+                                      ? '#8c2e26'
+                                      : connectorColor
+                                  }
+                                  className={
+                                    row.state === 'unlocked' || row.state === 'available'
+                                      ? 'animate-rivet-glint'
+                                      : ''
+                                  }
+                                />
+                              </svg>
                             </div>
 
                             {/* Wide Horizontal Card Button */}
