@@ -136,7 +136,20 @@ export const AcquisitionAlertBanner: React.FC<AcquisitionAlertBannerProps> = ({
             />
 
             {/* Upright foreground dispatch banner (0deg so text stays razor sharp!) */}
-            <div className={`relative overflow-hidden ${theme.card} animate-dispatch-flash`}>
+            <div
+              className={`relative overflow-hidden ${theme.card} animate-dispatch-flash ${
+                alert.kind === 'truth_verified' || alert.kind === 'chain_complete' || alert.kind === 'clue'
+                  ? 'animate-stamp-impact-shake'
+                  : ''
+              }`}
+            >
+              {/* Subtle one-shot gold sheen sweep */}
+              <span
+                className="pointer-events-none absolute inset-0 overflow-hidden z-10"
+                aria-hidden="true"
+              >
+                <span className="block w-1/2 h-full bg-gradient-to-r from-transparent via-[#fff5cf]/50 to-transparent animate-unlock-sheen" />
+              </span>
               {/* Top stamped newsprint header strip */}
               <div className={`px-3.5 py-1 flex items-center justify-between gap-2 ${theme.ribbon}`}>
                 <div className="flex items-center gap-2 text-[11px] font-mono-num font-bold tracking-[0.14em] min-w-0">
@@ -174,7 +187,7 @@ export const AcquisitionAlertBanner: React.FC<AcquisitionAlertBannerProps> = ({
                 {/* Right Stamp Seal + Optional Action */}
                 <div className="flex flex-col items-end gap-2 shrink-0">
                   <div
-                    className={`px-2 py-1 border-2 text-[11px] font-bold tracking-wider whitespace-nowrap animate-seal-slam ${
+                    className={`px-2 py-1 border-2 text-[11px] font-bold tracking-wider whitespace-nowrap animate-wax-slam ${
                       alert.kind === 'truth_unlock' || alert.kind === 'chain_complete'
                         ? 'border-[#e2be70] text-[#e2be70] bg-[#14100c]/85'
                         : alert.kind === 'truth_verified'

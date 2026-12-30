@@ -477,8 +477,15 @@ const PaperclipSvg: React.FC<{ className?: string }> = ({ className = '' }) => (
 );
 
 /** Scalloped 1940s wax/ink notary seal badge (pure SVG graphics, crisp unrotated label) */
-const WaxSealStamp: React.FC<{ label?: string }> = ({ label = '已核验' }) => (
-  <div className="relative inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-[#1e4631] border border-[#9fd8b5] text-[#ecfaf1] shadow-[2px_2px_0_rgba(10,28,18,0.65)]">
+const WaxSealStamp: React.FC<{ label?: string; justStamped?: boolean }> = ({
+  label = '已核验',
+  justStamped = false,
+}) => (
+  <div
+    className={`relative inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-[#1e4631] border border-[#9fd8b5] text-[#ecfaf1] shadow-[2px_2px_0_rgba(10,28,18,0.65)] ${
+      justStamped ? 'animate-wax-slam' : ''
+    }`}
+  >
     <svg viewBox="0 0 20 20" className="w-3.5 h-3.5 shrink-0" aria-hidden="true">
       <path
         d="M10 1.5 L12.1 3.3 L14.8 2.6 L15.6 5.2 L18.3 6.2 L17.6 8.9 L19.2 11.2 L17.1 13.1 L17.4 15.8 L14.7 16.4 L13.4 18.8 L10.7 18 L8.3 19.3 L6.7 17 L4 17 L3.6 14.3 L1.3 12.8 L2.4 10.2 L1.1 7.8 L3.4 6.1 L3.6 3.4 L6.4 3.4 L8.1 1.3 Z"
@@ -809,6 +816,70 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
   const [activeContradictionId, setActiveContradictionId] = useState<string | null>(null);
   const [activeSuspectEmblem, setActiveSuspectEmblem] = useState<string | null>(null);
   const [bondPanelOpen, setBondPanelOpen] = useState(false);
+  const [showDebugControls, setShowDebugControls] = useState(false);
+  const [freshVerifiedIds, setFreshVerifiedIds] = useState<Partial<Record<TruthId, number>>>({});
+  const prevVerifiedRef = useRef<Set<TruthId> | null>(null);
+  const verifyTimersRef = useRef<Record<string, number>>({});
+
+  // Hidden developer shortcut: Alt+Shift+D toggles tier override controls inside the bond drawer
+  useEffect(() => {
+    if (!open) return;
+    const onDebugKey = (e: KeyboardEvent) => {
+      if (e.altKey && e.shiftKey && (e.key === 'D' || e.key === 'd')) {
+        e.preventDefault();
+        setShowDebugControls((v) => !v);
+        setBondPanelOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onDebugKey);
+    return () => window.removeEventListener('keydown', onDebugKey);
+  }, [open]);
+
+  // Detect live unverified -> verified transitions to fire wax-seal slam, ripple & gold sheen
+  useEffect(() => {
+    const currentVerified = new Set<TruthId>();
+    (Object.keys(truthDrafts) as TruthId[]).forEach((tid) => {
+      if (truthDrafts[tid]?.status === 'verified') currentVerified.add(tid);
+    });
+    if (!open) {
+      prevVerifiedRef.current = currentVerified;
+      return;
+    }
+    const prev = prevVerifiedRef.current;
+    prevVerifiedRef.current = currentVerified;
+    if (!prev) return;
+    const newly: TruthId[] = [];
+    currentVerified.forEach((tid) => {
+      if (!prev.has(tid)) newly.push(tid);
+    });
+    if (newly.length === 0) return;
+    const nonce = Date.now();
+    setFreshVerifiedIds((old) => {
+      const next = { ...old };
+      newly.forEach((tid) => {
+        next[tid] = nonce;
+      });
+      return next;
+    });
+    newly.forEach((tid) => {
+      if (verifyTimersRef.current[tid]) window.clearTimeout(verifyTimersRef.current[tid]);
+      verifyTimersRef.current[tid] = window.setTimeout(() => {
+        setFreshVerifiedIds((old) => {
+          if (old[tid] !== nonce) return old;
+          const next = { ...old };
+          delete next[tid];
+          return next;
+        });
+        delete verifyTimersRef.current[tid];
+      }, 980);
+    });
+  }, [open, truthDrafts]);
+
+  useEffect(() => {
+    return () => {
+      Object.values(verifyTimersRef.current).forEach((t) => window.clearTimeout(t));
+    };
+  }, []);
 
   const [clueFilterChapter, setClueFilterChapter] = useState<'all' | 0 | 1 | 2 | 3>('all');
   const [clueSearch, setClueSearch] = useState('');
@@ -1831,7 +1902,7 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
           {/* Integrated Truth Bond Tier Strip (Bond tiers are ONLY shown here inside Truth Web) */}
           {bondSummary && (
             <section
-              aria-label="真相羁绊等级与T级调试"
+              aria-label="真相羁绊"
               className="shrink-0 bg-[#231d16] border-b-2 border-[#8a5d14]/70 text-[#f3ead8]"
             >
               <div className="px-4 py-1.5 flex flex-wrap items-center justify-between gap-2">
@@ -1852,7 +1923,7 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                             playClick(520);
                             setBondPanelOpen((v) => !v);
                           }}
-                          title={`${vis.name}阵营：真实结局卡 ${st.realCount} 张${st.isOverridden ? `（当前调试锁定 T${st.highestTier}）` : ''} — 点击展开详情与直接设置 T 级`}
+                          title={`${vis.name}阵营：已获结局卡 ${st.realCount} 张${st.isOverridden ? `（当前测试锁定 ${st.highestTier} 阶）` : ''} — 点击展开详情`}
                           className={`px-2 py-0.5 text-[11px] font-mono-num font-bold border transition-colors cursor-pointer inline-flex items-center gap-1 ${
                             st.highestTier > 0
                               ? vis.stampClass
@@ -1902,7 +1973,7 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                     }`}
                   >
                     <FlaskConical className="w-3 h-3" />
-                    <span>{bondPanelOpen ? '收起羁绊 / 调试' : '羁绊详情 / T级调试'}</span>
+                    <span>{bondPanelOpen ? '收起阵营羁绊' : '阵营羁绊'}</span>
                   </button>
                 </div>
               </div>
@@ -1946,8 +2017,8 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                             </div>
                           </div>
 
-                          {/* Direct T-Tier Debug Buttons */}
-                          {onSetDebugTier && (
+                          {/* Direct T-Tier Debug Buttons (hidden behind Alt+Shift+D or subtle toggle) */}
+                          {showDebugControls && onSetDebugTier && (
                             <div className="space-y-1">
                               <div className="flex items-center justify-between text-[10px] text-[#5c5345]">
                                 <span className="font-bold">直接设置 T 级（调试）：</span>
@@ -2080,6 +2151,16 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                           </span>
                         );
                       })
+                    )}
+                    {onSetDebugTier && (
+                      <button
+                        type="button"
+                        onClick={() => setShowDebugControls((v) => !v)}
+                        title="切换隐藏调试开关 (Alt+Shift+D)"
+                        className="ml-auto px-1.5 py-0.5 text-[10px] font-mono-num text-[#8b7f6c] opacity-40 hover:opacity-100 hover:text-[#191714] transition-opacity cursor-pointer"
+                      >
+                        {showDebugControls ? '收起调试' : '···'}
+                      </button>
                     )}
                   </div>
                 </div>
@@ -3406,6 +3487,9 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                     activeContradiction !== null &&
                     (activeContradiction.nodeA === node.id || activeContradiction.nodeB === node.id);
 
+                  const freshNonce = freshVerifiedIds[node.id];
+                  const isJustVerified = Boolean(freshNonce);
+
                   return (
                     <article
                       key={node.id}
@@ -3445,10 +3529,31 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
 
                       {/* Foreground Crisp Folio Sheet (Strictly 0deg so every character is razor sharp!) */}
                       <div
+                        key={isJustVerified ? `vshake-${freshNonce}` : 'steady'}
                         className={`relative flex flex-col ${cardShellClass} ${
                           isChainNode ? 'node-chain-highlight' : ''
-                        } ${isContradictionNode ? 'ring-3 ring-[#b32d22]' : ''}`}
+                        } ${isContradictionNode ? 'ring-3 ring-[#b32d22]' : ''} ${
+                          isJustVerified ? 'animate-stamp-impact-shake' : ''
+                        }`}
                       >
+                        {isJustVerified && (
+                          <>
+                            <span
+                              key={`vripple-${freshNonce}`}
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-0 border-2 border-[#c89635] animate-unlock-ripple z-30"
+                            />
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-0 overflow-hidden z-20"
+                            >
+                              <span
+                                key={`vsheen-${freshNonce}`}
+                                className="block w-1/2 h-full bg-gradient-to-r from-transparent via-[#fff5cf]/70 to-transparent animate-unlock-sheen"
+                              />
+                            </span>
+                          </>
+                        )}
                         {/* Pushpin + Paperclip / Masking Tape */}
                         <span
                           aria-hidden="true"
@@ -3502,7 +3607,10 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
 
                           <div className="flex items-center gap-1.5 shrink-0">
                             {isVerified ? (
-                              <WaxSealStamp />
+                              <WaxSealStamp
+                                key={isJustVerified ? `seal-${freshNonce}` : 'seal-steady'}
+                                justStamped={isJustVerified}
+                              />
                             ) : (
                               <GripHorizontal className="w-4 h-4 opacity-55" />
                             )}

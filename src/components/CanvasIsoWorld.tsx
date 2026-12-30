@@ -45,7 +45,15 @@ import {
   type UnifiedWorldBlueprint,
 } from '../engine/districtMaps';
 import type { NpcAttitudeResult } from '../engine/worldEchoEngine';
-import type { ChaosFloorTile, ChaosFloorKind } from '../engine/chaosSystem';
+import {
+  getCommandChainForEntity,
+  getEntitySabotageSpec,
+  getEntitySocialConflict,
+  type ChaosFloorKind,
+  type ChaosFloorTile,
+  type ChaosWorldState,
+} from '../engine/chaosSystem';
+import type { ChaosSkillId } from '../data/skillArchive';
 import {
   ensureIsoSpritesLoaded,
   getIsoSprite,
@@ -144,7 +152,10 @@ interface CanvasIsoWorldProps {
   npcAttitudes?: Record<string, NpcAttitudeResult>;
   resolvedPoliceIds?: Set<string>;
   combatState?: CombatState | null;
+  hoveredCombatEnemyId?: string | null;
   chaosFloorTiles?: ChaosFloorTile[];
+  chaosState?: ChaosWorldState | null;
+  unlockedChaosSkills?: ChaosSkillId[];
   onEncounterPolice?: (
     officer: PatrolOfficerDef,
     playerWorldPos: GridPoint,
@@ -165,6 +176,7 @@ interface ResolvedEntity {
   hasUnreadDossier: boolean;
   isInteracted: boolean;
   attitude?: NpcAttitudeResult;
+  chaosBadges?: Array<{ kind: ChaosSkillId; label: string; color: string }>;
 }
 
 interface NpcMotionState {
@@ -4534,7 +4546,10 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
   npcAttitudes,
   resolvedPoliceIds,
   combatState,
+  hoveredCombatEnemyId = null,
   chaosFloorTiles,
+  chaosState,
+  unlockedChaosSkills = [],
   onEncounterPolice,
   onCombatTileClick,
   controlsDisabled,
@@ -4639,6 +4654,23 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         }
       }
 
+      const chaosBadges: Array<{ kind: ChaosSkillId; label: string; color: string }> = [];
+      if (unlockedChaosSkills.includes('physical_chaos') && getEntitySabotageSpec(def.id)) {
+        chaosBadges.push({ kind: 'physical_chaos', label: '破', color: '#c45b4e' });
+      }
+      if (unlockedChaosSkills.includes('power_chaos')) {
+        const cmd = getCommandChainForEntity(def.id);
+        if (cmd && !chaosState?.dismantledNodes.includes(cmd.node.id)) {
+          chaosBadges.push({ kind: 'power_chaos', label: '拆', color: '#d4a359' });
+        }
+      }
+      if (unlockedChaosSkills.includes('social_chaos')) {
+        const conf = getEntitySocialConflict(def.id);
+        if (conf && (chaosState?.socialStages[conf.id] ?? 'dormant') !== 'uproar') {
+          chaosBadges.push({ kind: 'social_chaos', label: '煽', color: '#5fa89c' });
+        }
+      }
+
       return {
         def,
         gx: safePt.x,
@@ -4650,6 +4682,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         hasUnreadDossier,
         isInteracted: interactedEntities.has(def.id),
         attitude: def.kind === 'npc' ? npcAttitudes?.[def.id] : undefined,
+        chaosBadges: chaosBadges.length > 0 ? chaosBadges : undefined,
       };
     });
   }, [
@@ -4662,6 +4695,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     extractedPassages,
     interactedEntities,
     npcAttitudes,
+    unlockedChaosSkills,
+    chaosState,
   ]);
 
   // Keep latest playerGridPos in a ref so teleportNonce effect snaps cleanly without re-triggering on walk sync
@@ -4826,6 +4861,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     openTramPanel: (station: CityTramStation) => setTramPanelStation(station),
     resolvedPoliceIds,
     combatState: combatState ?? null,
+    hoveredCombatEnemyId: hoveredCombatEnemyId ?? null,
     chaosFloorTiles: chaosFloorTiles ?? [],
     onEncounterPolice,
     onCombatTileClick,
@@ -4852,6 +4888,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     openTramPanel: (station: CityTramStation) => setTramPanelStation(station),
     resolvedPoliceIds,
     combatState: combatState ?? null,
+    hoveredCombatEnemyId: hoveredCombatEnemyId ?? null,
     chaosFloorTiles: chaosFloorTiles ?? [],
     onEncounterPolice,
     onCombatTileClick,
@@ -6737,6 +6774,54 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           }
         }
       } else {
+        // Draw enemy melee danger zones (under player tactical range diamonds for clean legibility)
+        const hoveredEnemyId = latestRef.current.hoveredCombatEnemyId;
+        const dangerPulse = 0.5 + 0.5 * Math.sin(now * 0.0055);
+        const dangerMap = new Map<string, { x: number; y: number; focused: boolean; onPlayer: boolean }>();
+        for (const eu of liveCombat.enemies) {
+          if (eu.defeated || eu.drowsyTurns > 0 || eu.stunnedTurns > 0 || eu.distractedTarget) continue;
+          const isFocused = eu.id === hoveredEnemyId || (!hoveredEnemyId && eu.id === liveCombat.selectedEnemyId);
+          for (let dx = -1; dx <= 1; dx++) {
+            for (let dy = -1; dy <= 1; dy++) {
+              if (dx === 0 && dy === 0) continue;
+              const tx = eu.gx + dx;
+              const ty = eu.gy + dy;
+              if (!walkable.isWalkable(tx, ty)) continue;
+              const key = `${tx},${ty}`;
+              const existing = dangerMap.get(key);
+              const onPlayer = tx === liveCombat.player.gx && ty === liveCombat.player.gy;
+              dangerMap.set(key, {
+                x: tx,
+                y: ty,
+                focused: Boolean(existing?.focused || isFocused),
+                onPlayer: Boolean(existing?.onPlayer || onPlayer),
+              });
+            }
+          }
+        }
+        dangerMap.forEach((cell) => {
+          const dp = gridToIso(cell.x + 0.5, cell.y + 0.5);
+          drawIsoDiamond(ctx, dp.x, dp.y, ISO_TILE_W - 6, ISO_TILE_H - 3);
+          const fillAlpha = cell.onPlayer
+            ? 0.28 + dangerPulse * 0.14
+            : cell.focused
+            ? 0.17 + dangerPulse * 0.06
+            : 0.11;
+          ctx.fillStyle = `rgba(196, 58, 48, ${fillAlpha.toFixed(3)})`;
+          ctx.fill();
+          ctx.save();
+          ctx.setLineDash([4, 3]);
+          ctx.strokeStyle = cell.onPlayer
+            ? `rgba(245, 118, 102, ${(0.72 + dangerPulse * 0.22).toFixed(2)})`
+            : cell.focused
+            ? 'rgba(224, 96, 82, 0.72)'
+            : 'rgba(190, 74, 64, 0.42)';
+          ctx.lineWidth = cell.onPlayer ? 1.7 : 1.05;
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        });
+
         // Draw crisp in-place tactical grid diamonds directly on the original map floor!
         const tTiles = computeTargetTiles(liveCombat, walkable);
         const modeFill =
@@ -6781,18 +6866,51 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         for (const eu of liveCombat.enemies) {
           if (eu.defeated) continue;
           const isSelectedTarget = eu.id === liveCombat.selectedEnemyId;
+          const isHoveredTarget = eu.id === hoveredEnemyId;
           const enp = gridToIso(eu.gx + 0.5, eu.gy + 0.5);
           drawIsoDiamond(ctx, enp.x, enp.y, ISO_TILE_W - 4, ISO_TILE_H - 2);
-          ctx.strokeStyle = isSelectedTarget
+          ctx.strokeStyle = isSelectedTarget || isHoveredTarget
             ? 'rgba(242, 198, 96, 0.96)'
             : 'rgba(204, 88, 74, 0.72)';
-          ctx.lineWidth = isSelectedTarget ? 2.4 : 1.5;
+          ctx.lineWidth = isSelectedTarget || isHoveredTarget ? 2.4 : 1.5;
           ctx.stroke();
-          if (isSelectedTarget) {
+          if (isSelectedTarget || isHoveredTarget) {
             drawIsoDiamond(ctx, enp.x, enp.y, ISO_TILE_W - 10, ISO_TILE_H - 5);
             ctx.strokeStyle = 'rgba(218, 92, 78, 0.9)';
             ctx.lineWidth = 1.4;
             ctx.stroke();
+          }
+
+          // Draw curved dashed intent trajectory & target crosshair toward enemy.intentTile
+          if (eu.intentTile && (eu.intentTile.x !== eu.gx || eu.intentTile.y !== eu.gy)) {
+            const tp = gridToIso(eu.intentTile.x + 0.5, eu.intentTile.y + 0.5);
+            const isDistracted = Boolean(eu.distractedTarget);
+            const emphasized = isHoveredTarget || (!hoveredEnemyId && isSelectedTarget);
+            const midX = (enp.x + tp.x) * 0.5;
+            const midY = (enp.y + tp.y) * 0.5 - (emphasized ? 20 : 14);
+            ctx.save();
+            ctx.setLineDash([5, 4]);
+            ctx.lineDashOffset = -(now * 0.025);
+            ctx.strokeStyle = isDistracted
+              ? `rgba(232, 190, 92, ${emphasized ? 0.86 : 0.46})`
+              : `rgba(226, 86, 72, ${emphasized ? 0.86 : 0.42})`;
+            ctx.lineWidth = emphasized ? 2.0 : 1.2;
+            ctx.beginPath();
+            ctx.moveTo(enp.x, enp.y - 6);
+            ctx.quadraticCurveTo(midX, midY, tp.x, tp.y - 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Pulsing intent target ring / crosshair diamond
+            const ringScale = 0.85 + dangerPulse * 0.25;
+            ctx.strokeStyle = isDistracted
+              ? `rgba(240, 200, 102, ${emphasized ? 0.9 : 0.5})`
+              : `rgba(238, 96, 82, ${emphasized ? 0.92 : 0.52})`;
+            ctx.lineWidth = emphasized ? 1.8 : 1.1;
+            ctx.beginPath();
+            ctx.ellipse(tp.x, tp.y, 12 * ringScale, 6 * ringScale, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
           }
         }
 
@@ -6911,10 +7029,288 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             drawChaosFloorTileOverlay(ctx, ep.x, ep.y, ef.kind, ef.strength === 'enhanced', now);
           }
         }
+
+        // Combat hover preview: dashed A* path + landing danger warning / skill-range arcs
+        if (liveCombat.phase === 'player' && liveCombat.player.ap > 0 && sim.hoverTile) {
+          const hx = Math.round(sim.hoverTile.x);
+          const hy = Math.round(sim.hoverTile.y);
+          const isValidHover = tTiles.some((t) => t.x === hx && t.y === hy);
+          if (isValidHover) {
+            const hp = gridToIso(hx + 0.5, hy + 0.5);
+            const hPulse = 0.5 + 0.5 * Math.sin(now * 0.0085);
+
+            const drawPreviewTag = (
+              cx: number,
+              cy: number,
+              label: string,
+              borderColor: string,
+              textColor: string
+            ) => {
+              ctx.save();
+              ctx.font = '700 11px "Noto Serif SC", "Songti SC", serif';
+              const tw = ctx.measureText(label).width;
+              const padX = 8;
+              const bw = tw + padX * 2;
+              const bh = 20;
+              const bx = cx - bw * 0.5;
+              const by = cy - bh;
+              ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+              ctx.shadowBlur = 5;
+              ctx.shadowOffsetY = 2;
+              ctx.fillStyle = 'rgba(18, 15, 13, 0.92)';
+              ctx.fillRect(bx, by, bw, bh);
+              ctx.shadowBlur = 0;
+              ctx.shadowOffsetY = 0;
+              ctx.strokeStyle = borderColor;
+              ctx.lineWidth = 1.25;
+              ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
+              ctx.fillStyle = textColor;
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(label, cx, by + bh * 0.5 + 0.5);
+              ctx.restore();
+            };
+
+            if (liveCombat.actionMode === 'move') {
+              const landDanger = dangerMap.get(`${hx},${hy}`);
+              const isDanger = Boolean(landDanger);
+              const strokeCol = isDanger
+                ? `rgba(244, 112, 98, ${(0.84 + hPulse * 0.16).toFixed(2)})`
+                : `rgba(146, 214, 240, ${(0.8 + hPulse * 0.16).toFixed(2)})`;
+              const fillCol = isDanger
+                ? `rgba(208, 58, 48, ${(0.24 + hPulse * 0.12).toFixed(2)})`
+                : `rgba(92, 168, 206, ${(0.18 + hPulse * 0.08).toFixed(2)})`;
+              const pathPts = findAStarPath(
+                walkable,
+                { x: liveCombat.player.gx, y: liveCombat.player.gy },
+                { x: hx, y: hy },
+                400
+              );
+              const waypoints: GridPoint[] =
+                pathPts.length > 0
+                  ? [{ x: liveCombat.player.gx, y: liveCombat.player.gy }, ...pathPts]
+                  : [
+                      { x: liveCombat.player.gx, y: liveCombat.player.gy },
+                      { x: hx, y: hy },
+                    ];
+
+              // Animated dashed movement path & stepping waypoint dots
+              ctx.save();
+              ctx.beginPath();
+              waypoints.forEach((wp, idx) => {
+                const wpi = gridToIso(wp.x + 0.5, wp.y + 0.5);
+                if (idx === 0) ctx.moveTo(wpi.x, wpi.y);
+                else ctx.lineTo(wpi.x, wpi.y);
+              });
+              ctx.strokeStyle = 'rgba(12, 10, 8, 0.55)';
+              ctx.lineWidth = 4.2;
+              ctx.lineCap = 'round';
+              ctx.lineJoin = 'round';
+              ctx.stroke();
+
+              ctx.setLineDash([6, 5]);
+              ctx.lineDashOffset = -(now * 0.028);
+              ctx.strokeStyle = strokeCol;
+              ctx.lineWidth = 2.2;
+              ctx.stroke();
+              ctx.setLineDash([]);
+
+              for (let i = 1; i < waypoints.length - 1; i++) {
+                const wpi = gridToIso(waypoints[i].x + 0.5, waypoints[i].y + 0.5);
+                ctx.fillStyle = strokeCol;
+                ctx.beginPath();
+                ctx.arc(wpi.x, wpi.y, 2.8, 0, Math.PI * 2);
+                ctx.fill();
+              }
+              ctx.restore();
+
+              // Emphasized double landing diamond
+              drawIsoDiamond(ctx, hp.x, hp.y, ISO_TILE_W - 4, ISO_TILE_H - 2);
+              ctx.fillStyle = fillCol;
+              ctx.fill();
+              ctx.strokeStyle = strokeCol;
+              ctx.lineWidth = isDanger ? 2.2 : 1.9;
+              ctx.stroke();
+              drawIsoDiamond(ctx, hp.x, hp.y, ISO_TILE_W - 14, ISO_TILE_H - 7);
+              ctx.strokeStyle = isDanger
+                ? 'rgba(252, 168, 152, 0.85)'
+                : 'rgba(218, 240, 250, 0.72)';
+              ctx.lineWidth = 1.1;
+              ctx.stroke();
+
+              drawPreviewTag(
+                hp.x,
+                hp.y - 20,
+                isDanger ? '⚠ 危险落点' : '安全落点',
+                isDanger ? 'rgba(244, 112, 98, 0.95)' : 'rgba(136, 198, 228, 0.88)',
+                isDanger ? '#ffcec6' : '#dff3fc'
+              );
+            } else if (liveCombat.actionMode === 'distraction') {
+              const luredEnemies = liveCombat.enemies.filter(
+                (eu) =>
+                  !eu.defeated &&
+                  (Math.max(Math.abs(eu.gx - hx), Math.abs(eu.gy - hy)) <= 6 ||
+                    eu.id === liveCombat.selectedEnemyId)
+              );
+              const midX = (plp.x + hp.x) * 0.5;
+              const midY = (plp.y + hp.y) * 0.5 - 28;
+              ctx.save();
+              ctx.setLineDash([5, 4]);
+              ctx.lineDashOffset = -(now * 0.03);
+              ctx.strokeStyle = 'rgba(240, 198, 102, 0.92)';
+              ctx.lineWidth = 2.0;
+              ctx.beginPath();
+              ctx.moveTo(plp.x, plp.y - 8);
+              ctx.quadraticCurveTo(midX, midY, hp.x, hp.y);
+              ctx.stroke();
+
+              // Soft pulsing coin lure ring at landing tile
+              const rScale = 0.88 + hPulse * 0.2;
+              ctx.strokeStyle = 'rgba(240, 198, 102, 0.72)';
+              ctx.lineWidth = 1.4;
+              ctx.beginPath();
+              ctx.ellipse(hp.x, hp.y, 26 * rScale, 13 * rScale, 0, 0, Math.PI * 2);
+              ctx.stroke();
+
+              // Preview links to enemies that will be lured
+              ctx.lineWidth = 1.25;
+              for (const eu of luredEnemies) {
+                const ep = gridToIso(eu.gx + 0.5, eu.gy + 0.5);
+                ctx.strokeStyle = 'rgba(240, 198, 102, 0.62)';
+                ctx.beginPath();
+                ctx.moveTo(hp.x, hp.y);
+                ctx.lineTo(ep.x, ep.y - 4);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.strokeStyle = 'rgba(244, 206, 114, 0.92)';
+                ctx.beginPath();
+                ctx.ellipse(ep.x, ep.y, 20, 10, 0, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.setLineDash([5, 4]);
+              }
+              ctx.setLineDash([]);
+              ctx.restore();
+
+              drawIsoDiamond(ctx, hp.x, hp.y, ISO_TILE_W - 6, ISO_TILE_H - 3);
+              ctx.fillStyle = 'rgba(226, 180, 82, 0.22)';
+              ctx.fill();
+              ctx.strokeStyle = 'rgba(246, 208, 116, 0.92)';
+              ctx.lineWidth = 2.0;
+              ctx.stroke();
+
+              drawPreviewTag(
+                hp.x,
+                hp.y - 22,
+                luredEnemies.length > 0 ? `引开 ×${luredEnemies.length}` : '空投声响',
+                'rgba(238, 194, 96, 0.92)',
+                '#fde8b2'
+              );
+            } else if (liveCombat.actionMode === 'strike') {
+              const unitAtHover = liveCombat.enemies.find(
+                (eu) => !eu.defeated && eu.gx === hx && eu.gy === hy
+              );
+              const isWeakpoint = Boolean(
+                unitAtHover &&
+                  (unitAtHover.drowsyTurns > 0 ||
+                    unitAtHover.stunnedTurns > 0 ||
+                    unitAtHover.poisonedTurns > 0 ||
+                    unitAtHover.coughingTurns > 0 ||
+                    Boolean(unitAtHover.distractedTarget))
+              );
+              const strokeCol = isWeakpoint
+                ? 'rgba(248, 208, 96, 0.96)'
+                : 'rgba(238, 102, 88, 0.92)';
+              const midX = (plp.x + hp.x) * 0.5;
+              const midY = (plp.y + hp.y) * 0.5 - 16;
+              ctx.save();
+              ctx.setLineDash([5, 4]);
+              ctx.lineDashOffset = -(now * 0.032);
+              ctx.strokeStyle = strokeCol;
+              ctx.lineWidth = isWeakpoint ? 2.4 : 2.0;
+              ctx.beginPath();
+              ctx.moveTo(plp.x, plp.y - 8);
+              ctx.quadraticCurveTo(midX, midY, hp.x, hp.y - 4);
+              ctx.stroke();
+              ctx.setLineDash([]);
+              ctx.restore();
+
+              drawIsoDiamond(ctx, hp.x, hp.y, ISO_TILE_W - 4, ISO_TILE_H - 2);
+              ctx.fillStyle = isWeakpoint
+                ? `rgba(244, 196, 78, ${(0.22 + hPulse * 0.12).toFixed(2)})`
+                : 'rgba(210, 68, 56, 0.24)';
+              ctx.fill();
+              ctx.strokeStyle = strokeCol;
+              ctx.lineWidth = isWeakpoint ? 2.5 : 2.0;
+              ctx.stroke();
+
+              if (unitAtHover) {
+                drawPreviewTag(
+                  hp.x,
+                  hp.y - 44,
+                  isWeakpoint ? '×2 破绽重击' : '强光近击',
+                  isWeakpoint ? 'rgba(248, 208, 96, 0.96)' : 'rgba(236, 102, 88, 0.92)',
+                  isWeakpoint ? '#fff0bd' : '#ffd2cc'
+                );
+              }
+            } else {
+              // tripwire | sabotage | offer_drink
+              const modeCfg =
+                liveCombat.actionMode === 'tripwire'
+                  ? {
+                      stroke: 'rgba(234, 152, 92, 0.92)',
+                      fill: 'rgba(208, 114, 62, 0.22)',
+                      text: '#ffe0c4',
+                      label: '布设绊索',
+                    }
+                  : liveCombat.actionMode === 'sabotage'
+                  ? {
+                      stroke: 'rgba(246, 186, 94, 0.94)',
+                      fill: 'rgba(222, 134, 54, 0.24)',
+                      text: '#ffebc0',
+                      label: '破坏地形',
+                    }
+                  : {
+                      stroke: 'rgba(170, 228, 128, 0.94)',
+                      fill: 'rgba(116, 178, 86, 0.24)',
+                      text: '#e0f8cc',
+                      label: '请喝特饮',
+                    };
+              const midX = (plp.x + hp.x) * 0.5;
+              const midY = (plp.y + hp.y) * 0.5 - 22;
+              ctx.save();
+              ctx.setLineDash([5, 4]);
+              ctx.lineDashOffset = -(now * 0.028);
+              ctx.strokeStyle = modeCfg.stroke;
+              ctx.lineWidth = 2.0;
+              ctx.beginPath();
+              ctx.moveTo(plp.x, plp.y - 8);
+              ctx.quadraticCurveTo(midX, midY, hp.x, hp.y);
+              ctx.stroke();
+              ctx.setLineDash([]);
+              ctx.restore();
+
+              drawIsoDiamond(ctx, hp.x, hp.y, ISO_TILE_W - 6, ISO_TILE_H - 3);
+              ctx.fillStyle = modeCfg.fill;
+              ctx.fill();
+              ctx.strokeStyle = modeCfg.stroke;
+              ctx.lineWidth = 2.0;
+              ctx.stroke();
+
+              drawPreviewTag(
+                hp.x,
+                hp.y - 22,
+                modeCfg.label,
+                modeCfg.stroke,
+                modeCfg.text
+              );
+            }
+          }
+        }
       }
 
-      // 3C. Hover walkable tile highlight
+      // 3C. Hover walkable tile highlight (exploration only; combat uses tactical preview above)
       if (
+        !liveCombat &&
         sim.hoverTile &&
         !sim.hoverEntityId &&
         !sim.hoverBenchId &&
@@ -7924,6 +8320,48 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         const dist = Math.hypot(sim.px - live.gx, sim.py - live.gy);
         const shouldShow =
           showAllLabels || isHov || isAct || ent.hasBranchBeacon || ent.isVisiting || dist < 3.4;
+
+        const yLift =
+          ent.def.id === 'ent_yard_friend_phone'
+            ? 88
+            : ent.def.kind === 'npc'
+            ? 84
+            : ent.def.kind === 'portal'
+            ? 76
+            : ent.def.kind === 'object'
+            ? 64
+            : ent.def.id === 'ent_yard_dossier'
+            ? 46
+            : 62;
+
+        // Draw subtle unlocked Chaos skill corner badges directly over actionable entities
+        if (ent.chaosBadges && ent.chaosBadges.length > 0 && dist < 16) {
+          const isoB = gridToIso(live.gx + 0.5, live.gy + 0.5);
+          const bsx = (isoB.x - camCenterX) * z + viewW * 0.5;
+          const bsy = (isoB.y - camCenterY) * z + viewH * 0.5 - (yLift + (shouldShow ? 28 : 4)) * z;
+          if (bsx > -40 && bsx < viewW + 40 && bsy > -40 && bsy < viewH + 40) {
+            const totalW = ent.chaosBadges.length * 18 - 2;
+            ent.chaosBadges.forEach((b, bIdx) => {
+              const bx = Math.round(bsx - totalW * 0.5 + bIdx * 18 + 8);
+              const by = Math.round(bsy);
+              ctx.save();
+              ctx.fillStyle = 'rgba(20, 16, 12, 0.92)';
+              ctx.beginPath();
+              ctx.arc(bx, by, 7.5, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = b.color;
+              ctx.lineWidth = 1.4;
+              ctx.stroke();
+              ctx.fillStyle = '#f6ecd6';
+              ctx.font = 'bold 9.5px "Noto Serif SC", serif';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(b.label, bx, by + 0.5);
+              ctx.restore();
+            });
+          }
+        }
+
         if (!shouldShow) continue;
 
         const tagColor = ent.hasBranchBeacon
@@ -7940,18 +8378,6 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           : isHov || showAllLabels || ent.isVisiting
           ? ent.scheduleNote ?? ent.def.subtitle
           : undefined;
-        const yLift =
-          ent.def.id === 'ent_yard_friend_phone'
-            ? 88
-            : ent.def.kind === 'npc'
-            ? 84
-            : ent.def.kind === 'portal'
-            ? 76
-            : ent.def.kind === 'object'
-            ? 64
-            : ent.def.id === 'ent_yard_dossier'
-            ? 46
-            : 62;
         drawTag(
           live.gx,
           live.gy,

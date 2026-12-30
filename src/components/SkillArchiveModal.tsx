@@ -406,8 +406,8 @@ export const SkillArchiveModal: React.FC<SkillArchiveModalProps> = ({
       const canPurchase = !readOnlyInCombat && !unlocked && totals.available >= 1;
       return {
         title: def.name,
-        badge: `${col.letter} · 招式 · [${def.hotkey}]`,
-        prerequisite: '无 T 级前置 · 消耗 1 点（基础四项免费）',
+        badge: `${col.letter} · 招式 · ${def.apCost}AP`,
+        prerequisite: '无阶位前置 · 消耗 1 点（基础四项免费）',
         summary: def.summary,
         detail: def.detail,
         artKey: def.id as SkillArtKey,
@@ -437,7 +437,7 @@ export const SkillArchiveModal: React.FC<SkillArchiveModalProps> = ({
       return {
         title: def.name,
         badge: `${col.letter} · 混乱`,
-        prerequisite: '无 T 级前置 · 解锁地图主动触发',
+        prerequisite: '无阶位前置 · 解锁地图主动触发',
         summary: def.summary,
         detail: def.detail,
         artKey: def.id as SkillArtKey,
@@ -481,18 +481,19 @@ export const SkillArchiveModal: React.FC<SkillArchiveModalProps> = ({
     const purchased = isPrivilegePurchased(skillArchive, faction, tier);
     const canPurchase =
       enabled && reached && !purchased && !readOnlyInCombat && totals.available >= 1;
+    const shortTitle = priv.title.replace(/^.+?·\s*/, '');
     return {
-      title: priv.title,
-      badge: `${col.letter} · 特权 · T${tier}`,
+      title: shortTitle,
+      badge: `${col.letter} · 阵营`,
       prerequisite: !enabled
-        ? '暂缓实装（晋升仍正常 +1 技艺点）'
+        ? '暂未开放（晋升仍正常 +1 技艺点）'
         : reached
-        ? `已达经济 T${tier}（需 ${priv.threshold} 张结局卡）`
-        : `需经济 T${tier}（${bondSummary.byFaction.economy.effectiveCount}/${priv.threshold} 张）`,
+        ? `前置已满足（需 ${priv.threshold} 张经济结局卡）`
+        : `需 ${priv.threshold} 张经济结局卡（当前 ${bondSummary.byFaction.economy.effectiveCount}/${priv.threshold} 张）`,
       summary: priv.effect,
       detail: !enabled
-        ? '本阵营 T1–T5 暂不开放耗点激活。'
-        : '激活后立即永久生效。',
+        ? '本列以下技艺暂不开放耗点解锁。'
+        : '激活后立即生效。',
       artKey: getPrivilegeArtKey(faction, tier),
       artMuted: !enabled,
       state: !enabled
@@ -507,11 +508,11 @@ export const SkillArchiveModal: React.FC<SkillArchiveModalProps> = ({
         ? 'available'
         : 'insufficient',
       actionLabel: !enabled
-        ? '暂缓 · 不耗点'
+        ? '暂未开放 · 不耗点'
         : purchased
         ? '已激活'
         : !reached
-        ? `需先达 T${tier}`
+        ? `需 ${priv.threshold} 张结局卡`
         : readOnlyInCombat
         ? '战后可激活'
         : canPurchase
@@ -625,7 +626,7 @@ export const SkillArchiveModal: React.FC<SkillArchiveModalProps> = ({
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <span className="w-2 h-2 bg-[#463a2e] border border-dashed border-[#c7b99e]" />
-                  暂缓
+                  暂未开放
                 </span>
               </div>
 
@@ -690,7 +691,7 @@ export const SkillArchiveModal: React.FC<SkillArchiveModalProps> = ({
                   rows.push({
                     key: `combat_${sk.id}`,
                     node: { kind: 'combat', id: sk.id },
-                    tag: `[招式] [${sk.hotkey}] ${sk.apCost}AP`,
+                    tag: `[招式] ${sk.apCost}AP`,
                     title: unlocked
                       ? sk.name.replace(' / 请喝', '')
                       : `${sk.name.replace(' / 请喝', '')} · 1点`,
@@ -747,11 +748,11 @@ export const SkillArchiveModal: React.FC<SkillArchiveModalProps> = ({
                     key: `${fid}_t${priv.tier}`,
                     groupStart: idx === 0,
                     node: { kind: 'privilege', faction: fid, tier: priv.tier },
-                    tag: `[特权 · T${priv.tier}]`,
+                    tag: '[阵营]',
                     title:
                       !enabled || purchased || !reached
-                        ? `T${priv.tier} ${shortName}`
-                        : `T${priv.tier} ${shortName} · 1点`,
+                        ? shortName
+                        : `${shortName} · 1点`,
                     artKey: getPrivilegeArtKey(fid, priv.tier),
                     state: !enabled
                       ? 'suspended'
@@ -806,7 +807,7 @@ export const SkillArchiveModal: React.FC<SkillArchiveModalProps> = ({
                               ? `调试 T${st.highestTier}`
                               : `T${st.highestTier} · ${st.realCount}张`}
                             {' · '}
-                            {enabled ? '现役' : '暂缓'}
+                            {enabled ? '已开放' : '暂未开放'}
                           </div>
                         </div>
                       </div>
@@ -1056,7 +1057,7 @@ export const SkillArchiveModal: React.FC<SkillArchiveModalProps> = ({
                                 )}
                                 {row.state === 'suspended' && (
                                   <span className="absolute right-0.5 top-1/2 -translate-y-1/2 px-1 py-0.5 bg-[#e6dfd0]/95 border border-[#8d816c] font-mono-num text-[9.5px] font-bold text-[#5e5445] leading-none shadow-[0_1px_2px_rgba(0,0,0,0.2)]">
-                                    暂缓
+                                    暂未开放
                                   </span>
                                 )}
                                 {row.state === 'locked_tier' && (
@@ -1081,7 +1082,7 @@ export const SkillArchiveModal: React.FC<SkillArchiveModalProps> = ({
                     <footer
                       className={`px-3 py-1.5 border-t border-dashed ${theme.divider} text-[10px] text-[#6a5d49] text-center`}
                     >
-                      {vis.name} T1–T5 晋升仍 +1 点
+                      {vis.name}每达新阶仍 +1 点
                     </footer>
                     </div>
                   </section>
@@ -1189,7 +1190,7 @@ export const SkillArchiveModal: React.FC<SkillArchiveModalProps> = ({
               </div>
 
               <div className="font-mono-num text-[10.5px] text-[#594d3d] tabular-nums lg:text-right">
-                累计 {totals.earned}/{totals.maxPossible}（初始{totals.starting}+T级{totals.fromTiers}）· 基础四项免费 · 不可重置
+                累计 {totals.earned}/{totals.maxPossible}（初始{totals.starting}+阶位{totals.fromTiers}）· 基础四项免费 · 不可重置
               </div>
             </div>
           </footer>

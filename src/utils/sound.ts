@@ -3325,6 +3325,21 @@ export function playClueAcquired(): void {
     const now = ctx.currentTime;
     // Brief archival paper flip
     playPaperRustle();
+    // Subtle light brass ledger-stamp press for tactile clue check-in
+    const press = ctx.createOscillator();
+    const pg = ctx.createGain();
+    press.type = 'sine';
+    press.frequency.setValueAtTime(168, now);
+    press.frequency.exponentialRampToValueAtTime(64, now + 0.09);
+    pg.gain.setValueAtTime(0.0004, now);
+    pg.gain.linearRampToValueAtTime(0.085 * vol, now + 0.006);
+    pg.gain.exponentialRampToValueAtTime(0.0004, now + 0.11);
+    press.connect(pg);
+    pg.connect(ctx.destination);
+    press.start(now);
+    press.stop(now + 0.12);
+    playBrushTick(ctx, ctx.destination, now + 0.018, 0.026 * vol, 1950);
+
     // Classic brass typewriter carriage ding + noir minor-to-major shimmer
     const bellNotes = [
       { f: 587.33, t: 0.04, d: 0.52, a: 0.042 }, // D5
@@ -3393,15 +3408,39 @@ export function playStampVerify(kind: 'core' | 'sub' | 'extended' = 'core') {
     const thudGain = ctx.createGain();
     thud.type = 'sine';
     thud.frequency.setValueAtTime(kind === 'extended' ? 175 : 155, now);
-    thud.frequency.exponentialRampToValueAtTime(56, now + 0.14);
-    thudGain.gain.setValueAtTime(0.11 * vol, now);
-    thudGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.16);
+    thud.frequency.exponentialRampToValueAtTime(48, now + 0.15);
+    thudGain.gain.setValueAtTime(0.14 * vol, now);
+    thudGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.18);
     thud.connect(thudGain);
     thudGain.connect(ctx.destination);
     thud.start(now);
-    thud.stop(now + 0.17);
+    thud.stop(now + 0.19);
 
+    // Warm wax-press resistance crunch (short tactile noise burst)
+    const wLen = Math.floor(ctx.sampleRate * 0.068);
+    const wBuf = ctx.createBuffer(1, wLen, ctx.sampleRate);
+    const wData = wBuf.getChannelData(0);
+    for (let i = 0; i < wLen; i++) {
+      wData[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / wLen, 1.9);
+    }
+    const wSrc = ctx.createBufferSource();
+    wSrc.buffer = wBuf;
+    const wFilter = ctx.createBiquadFilter();
+    wFilter.type = 'bandpass';
+    wFilter.frequency.setValueAtTime(820, now);
+    wFilter.frequency.exponentialRampToValueAtTime(340, now + 0.065);
+    wFilter.Q.setValueAtTime(2.0, now);
+    const wGain = ctx.createGain();
+    wGain.gain.setValueAtTime(0.095 * vol, now);
+    wGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.068);
+    wSrc.connect(wFilter);
+    wFilter.connect(wGain);
+    wGain.connect(ctx.destination);
+    wSrc.start(now);
+
+    // Brass clasp lock-in tick
     playBrushTick(ctx, ctx.destination, now, 0.03 * vol, 1400);
+    playBrushTick(ctx, ctx.destination, now + 0.048, 0.038 * vol, 2650);
 
     const chord =
       kind === 'extended'
@@ -3763,6 +3802,73 @@ export function playCombatHit(heavy = false): void {
     osc.start(now);
     osc.stop(now + 0.19);
     playBrushTick(ctx, ctx.destination, now, (heavy ? 0.05 : 0.036) * vol, 1250);
+  } catch {
+    // ignore
+  }
+}
+
+/** Exclusive heavy shatter + brass harmonic chime for ×2 weakpoint/vulnerable strikes */
+export function playWeakpointStrike(): void {
+  if (settings.muted || settings.uiClicks <= 0.001) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const vol = settings.uiClicks;
+    const now = ctx.currentTime;
+
+    // 1. Deep sub-bass body punch
+    const bodyOsc = ctx.createOscillator();
+    const bodyGain = ctx.createGain();
+    bodyOsc.type = 'triangle';
+    bodyOsc.frequency.setValueAtTime(210, now);
+    bodyOsc.frequency.exponentialRampToValueAtTime(34, now + 0.24);
+    bodyGain.gain.setValueAtTime(0.18 * vol, now);
+    bodyGain.gain.exponentialRampToValueAtTime(0.0004, now + 0.26);
+    bodyOsc.connect(bodyGain);
+    bodyGain.connect(ctx.destination);
+    bodyOsc.start(now);
+    bodyOsc.stop(now + 0.28);
+
+    // 2. Crisp brass/whip impact snap (bandpass noise burst)
+    const snapLen = Math.floor(ctx.sampleRate * 0.09);
+    const snapBuf = ctx.createBuffer(1, snapLen, ctx.sampleRate);
+    const snapData = snapBuf.getChannelData(0);
+    for (let i = 0; i < snapLen; i++) {
+      const env = Math.pow(1 - i / snapLen, 2.4);
+      snapData[i] = (Math.random() * 2 - 1) * env;
+    }
+    const snapSrc = ctx.createBufferSource();
+    snapSrc.buffer = snapBuf;
+    const snapFilter = ctx.createBiquadFilter();
+    snapFilter.type = 'bandpass';
+    snapFilter.frequency.setValueAtTime(2350, now);
+    snapFilter.Q.setValueAtTime(1.6, now);
+    const snapGain = ctx.createGain();
+    snapGain.gain.setValueAtTime(0.16 * vol, now);
+    snapGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.09);
+    snapSrc.connect(snapFilter);
+    snapFilter.connect(snapGain);
+    snapGain.connect(ctx.destination);
+    snapSrc.start(now);
+
+    // 3. Staggered brass-bell harmonic glint (D5 -> A5 -> D6)
+    const freqs = [587.33, 880, 1174.66];
+    freqs.forEach((freq, idx) => {
+      const start = now + 0.015 + idx * 0.022;
+      const chime = ctx.createOscillator();
+      const cg = ctx.createGain();
+      chime.type = idx === 0 ? 'sine' : 'triangle';
+      chime.frequency.setValueAtTime(freq, start);
+      chime.frequency.exponentialRampToValueAtTime(freq * 0.992, start + 0.32);
+      cg.gain.setValueAtTime((idx === 0 ? 0.075 : 0.048) * vol, start);
+      cg.gain.exponentialRampToValueAtTime(0.0004, start + 0.36);
+      chime.connect(cg);
+      cg.connect(ctx.destination);
+      chime.start(start);
+      chime.stop(start + 0.38);
+    });
+
+    playBrushTick(ctx, ctx.destination, now, 0.065 * vol, 1650);
   } catch {
     // ignore
   }

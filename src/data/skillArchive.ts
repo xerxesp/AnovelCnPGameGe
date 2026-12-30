@@ -59,7 +59,7 @@ export const COMBAT_SKILL_DEFS: CombatSkillDef[] = [
     category: 'control',
     associatedFaction: 'order',
     summary: '开启交涉劝退面板，以铁证、贿赂或话术瓦解戒心。',
-    detail: '目标戒心归零即可不战放行并额外获得 +1 铜币；若同时点亮「权力混乱」还可拆解精英指挥链。',
+    detail: '目标戒心归零即可不战放行并额外获得 +1 铜币；若同时解锁「权力混乱」还可拆解精英指挥链。',
   },
   {
     id: 'tripwire',
@@ -79,7 +79,7 @@ export const COMBAT_SKILL_DEFS: CombatSkillDef[] = [
     category: 'trick',
     associatedFaction: 'innovation',
     summary: '战斗棋盘内制造油污滑倒、碎玻璃、墨酸或蒸汽减命中。',
-    detail: '仅作用于回合制战斗网格，涵盖四类地形破坏；街区探索机关破坏请点亮本列「物理混乱」。',
+    detail: '仅作用于回合制战斗网格，涵盖四类地形破坏；街区探索机关破坏请解锁本列「物理混乱」。',
   },
   {
     id: 'brew_drink',
@@ -110,7 +110,7 @@ export const CHAOS_SKILL_DEFS: ChaosSkillDef[] = [
     shortTitle: '权力 · 拆解',
     associatedFaction: 'order',
     summary: '解锁地图中对精英指挥链节点的主动拆解交互。',
-    detail: '点亮后可在街区对话中瓦解精英权威节点、永久废除对应特性，并放行战斗交涉中的「瓦解权力」选项。',
+    detail: '解锁后可在街区对话中瓦解精英权威节点、永久废除对应特性，并放行战斗交涉中的「瓦解权力」选项。',
   },
   {
     id: 'physical_chaos',
@@ -118,7 +118,7 @@ export const CHAOS_SKILL_DEFS: ChaosSkillDef[] = [
     shortTitle: '物理 · 破坏',
     associatedFaction: 'innovation',
     summary: '解锁街区探索中所有实物机关的现场破坏检定。',
-    detail: '点亮后可对地图内油桶、玻璃窗、蒸汽阀与墨酸器物发动 QTE 破坏，留下持久地形效果（与战斗「破坏地形」独立）。',
+    detail: '解锁后可对地图内油桶、玻璃窗、蒸汽阀与墨酸器物发动 QTE 破坏，留下持久地形效果（与战斗「破坏地形」独立）。',
   },
   {
     id: 'social_chaos',
@@ -126,7 +126,7 @@ export const CHAOS_SKILL_DEFS: ChaosSkillDef[] = [
     shortTitle: '社会 · 煽动',
     associatedFaction: 'doubt',
     summary: '解锁地图人物与街区冲突的「挑拨离间」及舆论随机事件。',
-    detail: '观察破绽仍保持免费；点亮后才可主动煽动冲突推高舆论等级并触发随机事件与增益。',
+    detail: '观察破绽仍保持免费；解锁后才可主动煽动冲突推高舆论等级并触发随机事件与增益。',
   },
 ];
 
@@ -155,7 +155,7 @@ export const ACTIVE_SKILL_COUNT = COMBAT_SKILL_DEFS.length + CHAOS_SKILL_DEFS.le
  * Single source of truth for which factions' T1-T5 privileges are currently active.
  * ONLY Economy privileges have live effects and accept skill points.
  * Order / Innovation / Doubt still grant +1 universal Archive Skill Point per first-time tier
- * reached, but their T1-T5 privileges remain suspended ("暂缓实装").
+ * reached, but their T1-T5 slots remain unopened ("暂未开放").
  */
 export const ENABLED_PRIVILEGE_FACTIONS: Record<FactionId, boolean> = {
   economy: true,

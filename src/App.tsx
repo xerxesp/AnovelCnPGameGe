@@ -110,6 +110,7 @@ import {
   computeTargetTiles,
   createCombatState,
   resolveEnemyTurn,
+  STRIKE_RANGE,
   type BrewedDrinkType,
   type CombatActionMode,
   type CombatState,
@@ -172,10 +173,6 @@ import {
 import { CluePuzzleModal } from './components/CluePuzzleModal';
 import { CLUE_PUZZLE_MAP, PUZZLE_BY_ENTITY_ID } from './data/cluePuzzles';
 import {
-  BondPrivilegesModal,
-  type BondPrivilegeTab,
-} from './components/BondPrivilegesModal';
-import {
   SkillArchiveModal,
   type PosterNodeSelection,
 } from './components/SkillArchiveModal';
@@ -195,18 +192,9 @@ import {
   type SkillArchiveState,
 } from './data/skillArchive';
 import {
-  DOUBT_FOURTH_MAN_DOSSIER,
-  DOUBT_NAMELESS_AGENTS,
   DOUBT_RANDOM_BUFFS,
   EMPTY_DEBUG_TIER_OVERRIDES,
-  INNOVATION_DEVICES,
-  INNOVATION_GEAR_MODS,
-  INNOVATION_RND_PROJECTS,
-  INNOVATION_RULE_MUTATIONS,
   INVESTMENT_MAP,
-  ORDER_DECREES,
-  ORDER_DISPATCH_RESOURCES,
-  ORDER_SPECIAL_NPCS,
   createDefaultExtendedBondState,
   evaluateTruthBonds,
   getClueFactionScores,
@@ -215,8 +203,6 @@ import {
   type DebugTierOverride,
   type DebugTierOverrideMap,
   type ExtendedBondState,
-  type GearModId,
-  type RuleMutationId,
 } from './data/truthBond';
 import type { FactionId } from './data/gameData';
 import {
@@ -228,6 +214,7 @@ import {
   playClueAcquired,
   playCoinChink,
   playCombatHit,
+  playWeakpointStrike,
   playDiceRoll,
   playDistrictGate,
   playCombatStartStinger,
@@ -272,7 +259,6 @@ type ActiveWindow =
   | 'clue-puzzle'
   | 'config-studio'
   | 'audio-settings'
-  | 'bond-privileges'
   | 'skill-archive';
 
 const BOND_ECONOMY_STORAGE_KEY = 'fogbell_bond_economy_v2';
@@ -280,6 +266,19 @@ const BOND_ECONOMY_STORAGE_KEY = 'fogbell_bond_economy_v2';
 function normalizeTierOverride(val: unknown): DebugTierOverride {
   if (val === 0 || val === 1 || val === 2 || val === 3 || val === 4 || val === 5) return val;
   return null;
+}
+
+function isCombatUnitVulnerable(
+  unit: CombatState['enemy'] | undefined
+): boolean {
+  if (!unit) return false;
+  return (
+    unit.drowsyTurns > 0 ||
+    unit.stunnedTurns > 0 ||
+    unit.poisonedTurns > 0 ||
+    unit.coughingTurns > 0 ||
+    Boolean(unit.distractedTarget)
+  );
 }
 
 interface PersistedBondEconomy {
@@ -508,8 +507,8 @@ export default function App() {
     bondEconomyInit.skillArchive
   );
   const [skillArchiveFocus, setSkillArchiveFocus] = useState<PosterNodeSelection | null>(null);
+  const [hoveredCombatEnemyId, setHoveredCombatEnemyId] = useState<string | null>(null);
   const pendingLegacySkillMigrationRef = useRef<boolean>(bondEconomyInit.skillArchiveNeedsMigration);
-  const [bondPrivilegeTab, setBondPrivilegeTab] = useState<BondPrivilegeTab>('innovation');
   const noticeTimerRef = useRef<number | null>(null);
   const alertSeqRef = useRef(0);
   const alertTimersRef = useRef<Record<string, number>>({});
@@ -690,7 +689,7 @@ export default function App() {
 
       pushAcquisitionAlert({
         kind: totalDelta >= 0 ? 'clue' : 'truth_verified',
-        eyebrow: '经济 T5 · 产业周期结算',
+        eyebrow: '经济 · 产业周期结算',
         title: totalDelta >= 0 ? `本周期盈利 +${totalDelta} 金币` : `本周期亏损 ${totalDelta} 金币`,
         detail: parts.join(' · '),
         rewardText: totalDelta >= 0 ? '已入账' : '已扣减',
@@ -698,7 +697,7 @@ export default function App() {
       });
       appendChronicle({
         kind: 'reward',
-        speaker: '经济 T5 · 产业分红',
+        speaker: '经济 · 产业分红',
         text: `${detail}，合计 ${totalDelta >= 0 ? `+${totalDelta}` : totalDelta} 金币。`,
       });
     },
@@ -2282,7 +2281,7 @@ export default function App() {
           kind: 'truth_verified',
           eyebrow: '技艺点到账',
           title: `${labels} · 获得 +${newlyClaimed.length} 档案技艺点`,
-          detail: '前往「技艺档案 [K]」可解锁战斗招式或已达标的经济特权。',
+          detail: '前往「技艺档案 [K]」可解锁战斗招式或已满足条件的经济技艺。',
           rewardText: `+${newlyClaimed.length} 技艺点`,
           actionLabel: '打开技艺档案',
           onAction: () => {
@@ -2480,7 +2479,10 @@ export default function App() {
         npcAttitudes={npcAttitudes}
         resolvedPoliceIds={effectiveResolvedPoliceIds}
         combatState={combatState}
+        hoveredCombatEnemyId={hoveredCombatEnemyId}
         chaosFloorTiles={chaosState.floorTiles}
+        chaosState={chaosState}
+        unlockedChaosSkills={skillArchive.unlockedChaosSkills}
         onEncounterPolice={(officer: PatrolOfficerDef, pPos, oPos) => {
           if (combatState || activeWindow || sealedEnding) return;
           playPoliceWhistle();
@@ -2510,6 +2512,14 @@ export default function App() {
               isValid &&
               (combatState.actionMode === 'offer_drink' || combatState.actionMode === 'strike')
             ) {
+              if (combatState.actionMode === 'strike') {
+                if (isCombatUnitVulnerable(clickedEnemy)) {
+                  playWeakpointStrike();
+                } else {
+                  playCombatHit(true);
+                  playImpactThump(true);
+                }
+              }
               setCombatState((prev) => {
                 if (!prev || prev.phase !== 'player' || prev.player.ap <= 0) return prev;
                 const targeted = applySelectTarget(prev, clickedEnemy.id);
@@ -2522,8 +2532,6 @@ export default function App() {
                   playBrewFizz();
                   return applyOfferDrink(targeted);
                 }
-                playCombatHit(true);
-                playImpactThump(true);
                 const next = applyFlashlightStrike(targeted);
                 if (next.phase === 'victory') {
                   playCombatVictoryStinger(false);
@@ -2554,6 +2562,23 @@ export default function App() {
               floorKind: combatState.pendingSabotageKind,
             });
             return;
+          }
+
+          if (
+            combatState.actionMode === 'strike' &&
+            combatState.phase === 'player' &&
+            combatState.player.ap > 0
+          ) {
+            const strikeTarget =
+              combatState.enemies.find(
+                (u) => !u.defeated && u.id === combatState.selectedEnemyId
+              ) ?? combatState.enemy;
+            if (isCombatUnitVulnerable(strikeTarget)) {
+              playWeakpointStrike();
+            } else {
+              playCombatHit(true);
+              playImpactThump(true);
+            }
           }
 
           setCombatState((prev) => {
@@ -2587,8 +2612,6 @@ export default function App() {
               return applyTripwire(prev, tile);
             }
             if (prev.actionMode === 'strike') {
-              playCombatHit(true);
-              playImpactThump(true);
               const next = applyFlashlightStrike(prev);
               if (next.phase === 'victory') {
                 playCombatVictoryStinger(false);
@@ -2619,13 +2642,11 @@ export default function App() {
             collectedDossiers={collectedDossiers}
             unlockedCombatSkills={skillArchive.unlockedCombatSkills}
             hasPowerChaos={isChaosSkillUnlocked(skillArchive, 'power_chaos')}
-            onLockedSkillNotify={() => {
-              playErrorTone();
-            }}
             onSelectEnemy={(enemyId: string) => {
               playClick(560);
               setCombatState((prev) => (prev ? applySelectTarget(prev, enemyId) : prev));
             }}
+            onHoverEnemy={setHoveredCombatEnemyId}
             onSetActionMode={(mode: CombatActionMode) => {
               if (
                 (mode === 'offer_drink' && !isCombatSkillUnlocked(skillArchive, 'brew_drink')) ||
@@ -2686,8 +2707,27 @@ export default function App() {
               setCombatState((prev) => (prev ? applySmokeVial(prev) : prev));
             }}
             onStrikeImmediate={() => {
-              playCombatHit(true);
-              playImpactThump(true);
+              const strikeTarget =
+                combatState.enemies.find(
+                  (u) => !u.defeated && u.id === combatState.selectedEnemyId
+                ) ?? combatState.enemy;
+              const inStrikeRange =
+                Math.max(
+                  Math.abs(combatState.player.gx - strikeTarget.gx),
+                  Math.abs(combatState.player.gy - strikeTarget.gy)
+                ) <= STRIKE_RANGE;
+              if (
+                combatState.phase === 'player' &&
+                combatState.player.ap > 0 &&
+                inStrikeRange
+              ) {
+                if (isCombatUnitVulnerable(strikeTarget)) {
+                  playWeakpointStrike();
+                } else {
+                  playCombatHit(true);
+                  playImpactThump(true);
+                }
+              }
               setCombatState((prev) => {
                 if (!prev) return prev;
                 const next = applyFlashlightStrike(prev);
@@ -2714,7 +2754,7 @@ export default function App() {
               }
               if (opt.trait === 'power_break' && !isChaosSkillUnlocked(skillArchive, 'power_chaos')) {
                 playErrorTone();
-                showNotice('需先在技艺档案 [K] 的秩序列点亮「权力混乱 · 指挥链拆解」');
+                showNotice('需先在技艺档案 [K] 的秩序列解锁「权力混乱 · 指挥链拆解」');
                 return;
               }
               playDiceRoll();
@@ -3009,7 +3049,7 @@ export default function App() {
           onInstigateConflict={(conflict: SocialConflictDef) => {
             if (!isChaosSkillUnlocked(skillArchive, 'social_chaos')) {
               playErrorTone();
-              showNotice('需先在技艺档案 [K] 的质疑列点亮「社会混乱 · 舆论煽动」');
+              showNotice('需先在技艺档案 [K] 的质疑列解锁「社会混乱 · 舆论煽动」');
               return;
             }
             playDiceRoll();
@@ -3043,7 +3083,7 @@ export default function App() {
           onTriggerSabotage={(spec: SabotagePropSpec) => {
             if (!isChaosSkillUnlocked(skillArchive, 'physical_chaos')) {
               playErrorTone();
-              showNotice('需先在技艺档案 [K] 的创新列点亮「物理混乱 · 场景破坏」');
+              showNotice('需先在技艺档案 [K] 的创新列解锁「物理混乱 · 场景破坏」');
               return;
             }
             playClick(600);
@@ -3052,7 +3092,7 @@ export default function App() {
           onDismantleCommand={(chain: EliteCommandChainDef, node: CommandNodeDef) => {
             if (!isChaosSkillUnlocked(skillArchive, 'power_chaos')) {
               playErrorTone();
-              showNotice('需先在技艺档案 [K] 的秩序列点亮「权力混乱 · 指挥链拆解」');
+              showNotice('需先在技艺档案 [K] 的秩序列解锁「权力混乱 · 指挥链拆解」');
               return;
             }
             playCommandBreak();
@@ -3065,12 +3105,6 @@ export default function App() {
             });
           }}
           unlockedChaosSkills={skillArchive.unlockedChaosSkills}
-          onOpenChaosSkill={(chaosId: ChaosSkillId) => {
-            playClick(540);
-            closeDialogue();
-            setSkillArchiveFocus({ kind: 'chaos', id: chaosId });
-            setActiveWindow('skill-archive');
-          }}
           onClose={closeDialogue}
         />
 
@@ -3182,277 +3216,11 @@ export default function App() {
           setSkillArchive((prev) => {
             const next = tryUnlockFactionPrivilege(prev, bondSummary, faction, tier);
             if (!next) return prev;
-            showNotice(`已激活经济 T${tier} 特权！`);
+            showNotice('已激活经济阵营技艺！');
             return next;
           });
         }}
         onClose={() => setActiveWindow(null)}
-      />
-
-      {/* Interactive 1948 Bond Privileges Modal (Innovation / Order / Doubt T1-T5) */}
-      <BondPrivilegesModal
-        open={activeWindow === 'bond-privileges'}
-        initialTab={bondPrivilegeTab}
-        coins={coins}
-        bondSummary={bondSummary}
-        extendedBond={extendedBond}
-        ownedGearIds={ownedGearIds}
-        collectedClues={collectedClues}
-        unlockedTruths={unlockedTruths}
-        truthDrafts={truthDrafts}
-        activeBranchQuests={activeBranchQuests}
-        completedBranchKeys={completedBranchKeys}
-        onClose={() => setActiveWindow('canvas')}
-        onModGear={(gearId: string, modId: GearModId) => {
-          const g = GEAR_MAP[gearId];
-          const m = INNOVATION_GEAR_MODS.find((item) => item.id === modId);
-          if (!g || !m || extendedBond.gearMods[gearId]) return;
-          playClick(600);
-          setExtendedBond((prev) => ({
-            ...prev,
-            usedGearIds: prev.usedGearIds.includes(gearId) ? prev.usedGearIds : [...prev.usedGearIds, gearId],
-            gearMods: { ...prev.gearMods, [gearId]: modId },
-          }));
-          showNotice(`创新T1：已为《${g.name}》完成改造「${m.name}」`);
-        }}
-        onLearnDevice={(deviceId: string) => {
-          const dev = INNOVATION_DEVICES.find((d) => d.id === deviceId);
-          if (!dev || extendedBond.learnedDeviceIds.includes(deviceId)) return;
-          playStampVerify('sub');
-          setExtendedBond((prev) => ({
-            ...prev,
-            learnedDeviceIds: [...prev.learnedDeviceIds, deviceId],
-          }));
-          appendChronicle({
-            kind: 'reward',
-            speaker: '创新T2 · 装置解析',
-            text: `解析「${dev.name}」，习得能力【${dev.abilityName}】：${dev.abilityEffect}`,
-          });
-          showNotice(`创新T2：已习得能力【${dev.abilityName}】`);
-        }}
-        onAdvanceRnd={(projectId: string) => {
-          const proj = INNOVATION_RND_PROJECTS.find((p) => p.id === projectId);
-          if (!proj || extendedBond.rndCompletedIds.includes(projectId)) return;
-          if (coins < proj.costCoins || extendedBond.factionPoints.innovation < proj.costPoints) {
-            playErrorTone();
-            showNotice('金币或创新点数不足');
-            return;
-          }
-          const nextProg = (extendedBond.rndProgress[projectId] ?? 0) + 1;
-          const completedNow = nextProg >= proj.stepsNeeded;
-          setCoins((c) => c - proj.costCoins);
-          setExtendedBond((prev) => ({
-            ...prev,
-            factionPoints: {
-              ...prev.factionPoints,
-              innovation: Math.max(0, prev.factionPoints.innovation - proj.costPoints) + (completedNow && proj.id === 'auto_lens' ? 2 : proj.id === 'press_matrix' && completedNow ? 2 : 0),
-              order: prev.factionPoints.order + (completedNow && proj.id === 'press_matrix' ? 2 : 0),
-              economy: prev.factionPoints.economy + (completedNow && proj.id === 'press_matrix' ? 2 : 0),
-              doubt: prev.factionPoints.doubt + (completedNow && proj.id === 'press_matrix' ? 2 : 0),
-            },
-            rndProgress: { ...prev.rndProgress, [projectId]: nextProg },
-            rndCompletedIds: completedNow ? [...prev.rndCompletedIds, projectId] : prev.rndCompletedIds,
-            unbindCards: prev.unbindCards + (completedNow && proj.id === 'signal_grid' ? 1 : 0),
-          }));
-          if (completedNow) {
-            playStampVerify('core');
-            if (proj.id === 'signal_grid') setCoins((c) => c + 6);
-            const uncollected = CLUES.filter((c) => !collectedClues.has(c.id));
-            if (proj.id === 'auto_lens' && uncollected.length > 0) {
-              grantClues([uncollected[Math.floor(Math.random() * uncollected.length)].id]);
-            } else if (proj.id === 'press_matrix' && uncollected.length > 0) {
-              grantClues(uncollected.slice(0, 2).map((c) => c.id));
-            }
-            showNotice(`创新T4：研发项目「${proj.name}」已完工，奖励已发放！`);
-          } else {
-            playClick(580);
-            showNotice(`创新T4：「${proj.name}」研发推进 ${nextProg}/${proj.stepsNeeded}`);
-          }
-        }}
-        onSelectRuleMutation={(mutationId: RuleMutationId) => {
-          const mut = INNOVATION_RULE_MUTATIONS.find((m) => m.id === mutationId);
-          if (!mut) return;
-          playFogbellChime();
-          setExtendedBond((prev) => ({ ...prev, activeRuleMutation: mutationId }));
-          showNotice(`创新T5：已切换永久机制为「${mut.name}」`);
-        }}
-        onTradeOrderNpc={(npcId: string) => {
-          const npc = ORDER_SPECIAL_NPCS.find((n) => n.id === npcId);
-          if (!npc || coins < npc.tradeCostCoins) return;
-          playCoinChink();
-          setCoins((c) => c - npc.tradeCostCoins);
-          setExtendedBond((prev) => ({
-            ...prev,
-            factionPoints: {
-              ...prev.factionPoints,
-              order: prev.factionPoints.order + npc.tradeRewardPoints,
-            },
-          }));
-          showNotice(`秩序T2：与${npc.name}完成交易，获 +${npc.tradeRewardPoints} 秩序点数`);
-        }}
-        onToggleOrderNpcTask={(npcId: string) => {
-          const npc = ORDER_SPECIAL_NPCS.find((n) => n.id === npcId);
-          if (!npc || extendedBond.orderNpcCompletedTasks.includes(npcId)) return;
-          const accepted = extendedBond.orderNpcAcceptedTasks.includes(npcId);
-          if (!accepted) {
-            playClick(540);
-            setExtendedBond((prev) => ({
-              ...prev,
-              orderNpcAcceptedTasks: [...prev.orderNpcAcceptedTasks, npcId],
-            }));
-            showNotice(`秩序T2：已接取${npc.name}委托「${npc.taskTitle}」`);
-          } else {
-            playStampVerify('sub');
-            setExtendedBond((prev) => ({
-              ...prev,
-              orderNpcCompletedTasks: [...prev.orderNpcCompletedTasks, npcId],
-              factionPoints: {
-                ...prev.factionPoints,
-                order: prev.factionPoints.order + (npc.id === 'mayer' ? 2 : 3),
-              },
-            }));
-            if (npc.id === 'hall') {
-              setCoins((c) => c + 4);
-            } else {
-              const pool = CLUES.filter((c) => !collectedClues.has(c.id));
-              if (pool.length > 0) grantClues([pool[Math.floor(Math.random() * pool.length)].id]);
-            }
-            showNotice(`秩序T2：完成「${npc.taskTitle}」，奖励已发放`);
-          }
-        }}
-        onExchangeArchiveClue={(costPoints: number) => {
-          const pool = CLUES.filter((c) => !collectedClues.has(c.id));
-          if (extendedBond.factionPoints.order < costPoints || pool.length === 0) return;
-          const picked = pool[Math.floor(Math.random() * pool.length)];
-          playPaperRustle();
-          setExtendedBond((prev) => ({
-            ...prev,
-            factionPoints: { ...prev.factionPoints, order: prev.factionPoints.order - costPoints },
-          }));
-          grantClues([picked.id]);
-          showNotice(`秩序T3：从政府档案库换取未公开线索「${picked.name}」`);
-        }}
-        onDispatchOrderResource={(resourceId: string) => {
-          const res = ORDER_DISPATCH_RESOURCES.find((r) => r.id === resourceId);
-          if (!res || extendedBond.factionPoints.order < res.costPoints) return;
-          playClick(560);
-          setExtendedBond((prev) => ({
-            ...prev,
-            factionPoints: {
-              ...prev.factionPoints,
-              order: prev.factionPoints.order - res.costPoints + (res.id === 'police' ? 1 : 0),
-            },
-            medicalReviveUsed: res.id === 'medical' ? false : prev.medicalReviveUsed,
-            orderDispatchedLog: [`${res.name}（${res.locationNote}）`, ...prev.orderDispatchedLog.slice(0, 11)],
-          }));
-          if (res.id === 'vehicle') setCoins((c) => c + 2);
-          if (res.id === 'gear') setCoins((c) => c + 5);
-          if (res.id === 'intel') {
-            const pool = CLUES.filter((c) => !collectedClues.has(c.id));
-            if (pool.length > 0) grantClues([pool[Math.floor(Math.random() * pool.length)].id]);
-          }
-          showNotice(`秩序T4：已调度「${res.name}」（${res.locationNote}）`);
-        }}
-        onExecuteOrderDecree={(decreeId: string) => {
-          const dec = ORDER_DECREES.find((d) => d.id === decreeId);
-          if (!dec || extendedBond.executedDecreeIds.includes(decreeId)) return;
-          playStampVerify('core');
-          setExtendedBond((prev) => ({
-            ...prev,
-            executedDecreeIds: [...prev.executedDecreeIds, decreeId],
-            factionPoints: {
-              ...prev.factionPoints,
-              order: prev.factionPoints.order + (dec.id === 'lockdown' ? 3 : 0),
-            },
-            unbindCards: prev.unbindCards + (dec.id === 'evacuation' ? 1 : 0),
-          }));
-          const pool = CLUES.filter((c) => !collectedClues.has(c.id));
-          if (dec.id === 'secret_archive' && pool.length > 0) {
-            grantClues(pool.slice(0, 2).map((c) => c.id));
-          } else if (dec.id === 'search_warrant') {
-            setCoins((c) => c + 8);
-            if (pool.length > 0) grantClues([pool[0].id]);
-          }
-          appendChronicle({
-            kind: 'branch',
-            speaker: `秩序T5 · ${dec.name}`,
-            text: dec.effectText,
-          });
-          showNotice(`秩序T5：已签发行政令「${dec.name}」`);
-        }}
-        onRollDoubtBuff={() => {
-          const picked = DOUBT_RANDOM_BUFFS[Math.floor(Math.random() * DOUBT_RANDOM_BUFFS.length)];
-          playDiceRoll();
-          setExtendedBond((prev) => ({ ...prev, activeDoubtBuff: picked }));
-          if (picked.id === 'stray_windfall') setCoins((c) => c + 2);
-          showNotice(`质疑T1：获得节点增益「${picked.name}」— ${picked.effect}`);
-        }}
-        onSummonNameless={(agentId: string) => {
-          const ag = DOUBT_NAMELESS_AGENTS.find((a) => a.id === agentId);
-          if (!ag) return;
-          playFogbellChime();
-          setExtendedBond((prev) => ({ ...prev, namelessSummonCount: prev.namelessSummonCount + 1 }));
-          const pool = CLUES.filter((c) => !collectedClues.has(c.id));
-          if (ag.id === 'agent_lamp' && pool.length > 0) {
-            grantClues([pool[Math.floor(Math.random() * pool.length)].id]);
-          } else {
-            setCoins((c) => c + 2);
-          }
-          appendChronicle({
-            kind: 'narration',
-            speaker: ag.codename,
-            text: ag.resolutionText,
-          });
-          showNotice(`质疑T2：${ag.codename}已代行解决当前阻碍`);
-        }}
-        onBuyUnbindCard={(faction: FactionId, costPoints: number) => {
-          if (extendedBond.factionPoints[faction] < costPoints) return;
-          playCoinChink();
-          setExtendedBond((prev) => ({
-            ...prev,
-            factionPoints: {
-              ...prev.factionPoints,
-              [faction]: prev.factionPoints[faction] - costPoints,
-            },
-            unbindCards: prev.unbindCards + 1,
-          }));
-          showNotice('质疑T3：已购得 1 张「解绑卡」，可重选任意已核验真相结局');
-        }}
-        onUseUnbindOnTruth={(truthId: TruthId) => {
-          if (extendedBond.unbindCards <= 0) return;
-          handleReopenTruth(truthId);
-          setExtendedBond((prev) => ({ ...prev, unbindCards: Math.max(0, prev.unbindCards - 1) }));
-          showNotice(`质疑T3：已消耗 1 张解绑卡，重新开放「${TRUTH_MAP[truthId]?.title ?? truthId}」结局选择`);
-        }}
-        onAbandonQuestForPoints={(quest) => {
-          const gain = 2 + Math.floor(Math.random() * 3); // +2..4
-          playErrorTone();
-          setExtendedBond((prev) => ({
-            ...prev,
-            abandonedQuestKeys: [...prev.abandonedQuestKeys, quest.completeByKey],
-            factionPoints: {
-              ...prev.factionPoints,
-              doubt: prev.factionPoints.doubt + gain,
-            },
-          }));
-          showNotice(`质疑T4：已放弃任务「${quest.title}」，随机获 +${gain} 质疑点数`);
-        }}
-        onUnlockFourthMan={() => {
-          if (extendedBond.fourthManUnlocked) return;
-          playSealEnding();
-          setExtendedBond((prev) => ({
-            ...prev,
-            fourthManUnlocked: true,
-            unbindCards: prev.unbindCards + 1,
-            factionPoints: { ...prev.factionPoints, doubt: prev.factionPoints.doubt + 4 },
-          }));
-          appendChronicle({
-            kind: 'branch',
-            speaker: DOUBT_FOURTH_MAN_DOSSIER.title,
-            text: DOUBT_FOURTH_MAN_DOSSIER.monologue,
-          });
-          showNotice('质疑T5：隐藏的「第四人」档案已启封，获 +4 质疑点与 1 张解绑卡');
-        }}
       />
 
       {/* Interactive 1940s 500x500 Fogbell Metropolis Cartography Map */}
@@ -3587,9 +3355,9 @@ export default function App() {
             }
 
             const notes: string[] = [];
-            if (cashback > 0) notes.push('经济T1返现 +1 金币');
-            if (bonusClueName) notes.push(`经济T3免费获赠线索「${bonusClueName}」`);
-            if (orderPtsGain > 0) notes.push(`秩序T1随机获 +${orderPtsGain} 秩序点`);
+            if (cashback > 0) notes.push('熟客返现 +1 金币');
+            if (bonusClueName) notes.push(`线人抬头获赠线索「${bonusClueName}」`);
+            if (orderPtsGain > 0) notes.push(`秩序阵营随机获 +${orderPtsGain} 秩序点`);
             if (notes.length > 0) {
               showNotice(notes.join(' · '));
               pushAcquisitionAlert({
@@ -3646,7 +3414,7 @@ export default function App() {
               return changed ? next : prev;
             });
             showNotice(
-              `已典当线索「${def.name}」，获得 ${payout} 金币${bondSummary.hasEconomyT2 ? '（含经济T2 +1）' : ''}`
+              `已典当线索「${def.name}」，获得 ${payout} 金币${bondSummary.hasEconomyT2 ? '（含典当溢价 +1）' : ''}`
             );
           }}
           onBuyGear={(gearId, cost) => {
@@ -3686,9 +3454,9 @@ export default function App() {
               }));
             }
             const extras = [
-              cashback > 0 ? 'T1返现+1金' : '',
-              bonusClueName ? `T3免费赠「${bonusClueName}」` : '',
-              orderPtsGain > 0 ? `秩序T1 +${orderPtsGain}点` : '',
+              cashback > 0 ? '熟客返现+1金' : '',
+              bonusClueName ? `线人赠「${bonusClueName}」` : '',
+              orderPtsGain > 0 ? `秩序 +${orderPtsGain}点` : '',
             ].filter(Boolean);
             showNotice(
               `已购入并装备：《${item.name}》${extras.length ? `（${extras.join(' · ')}）` : ''}`
@@ -3736,10 +3504,6 @@ export default function App() {
           }}
           onSettleInvestmentCycle={() => settleInvestmentCycle('手动周期结算')}
           onOpenTruthWeb={() => setActiveWindow('canvas')}
-          onOpenSkillArchive={() => {
-            setSkillArchiveFocus({ kind: 'privilege', faction: 'economy', tier: 1 });
-            setActiveWindow('skill-archive');
-          }}
           onClose={() => setActiveWindow(null)}
         />
       )}

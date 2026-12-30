@@ -80,7 +80,6 @@ interface ChroniclePanelProps {
   onTriggerSabotage?: (spec: SabotagePropSpec) => void;
   onDismantleCommand?: (chain: EliteCommandChainDef, node: CommandNodeDef) => void;
   unlockedChaosSkills?: ChaosSkillId[];
-  onOpenChaosSkill?: (chaosId: ChaosSkillId) => void;
   onClose: () => void;
 }
 
@@ -140,7 +139,6 @@ export const ChroniclePanel: React.FC<ChroniclePanelProps> = ({
   onTriggerSabotage,
   onDismantleCommand,
   unlockedChaosSkills = [],
-  onOpenChaosSkill,
   onClose,
 }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);

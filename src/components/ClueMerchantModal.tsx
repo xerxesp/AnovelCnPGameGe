@@ -60,7 +60,6 @@ interface ClueMerchantModalProps {
   onInvest: (bizId: 'bar' | 'store') => void;
   onSettleInvestmentCycle: () => void;
   onOpenTruthWeb: () => void;
-  onOpenSkillArchive?: () => void;
   onClose: () => void;
 }
 
@@ -86,7 +85,6 @@ export const ClueMerchantModal: React.FC<ClueMerchantModalProps> = ({
   onInvest,
   onSettleInvestmentCycle,
   onOpenTruthWeb,
-  onOpenSkillArchive,
   onClose,
 }) => {
   const [tab, setTab] = useState<MerchantTab>('buy-clues');

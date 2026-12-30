@@ -19,7 +19,6 @@ import {
   Flame,
   ShieldOff,
   ScrollText,
-  Lock,
 } from 'lucide-react';
 import type { TruthId } from '../data/gameData';
 import type { CombatSkillId } from '../data/skillArchive';
@@ -58,8 +57,8 @@ interface TacticalCombatHudProps {
   collectedDossiers?: Set<string>;
   unlockedCombatSkills?: CombatSkillId[];
   hasPowerChaos?: boolean;
-  onLockedSkillNotify?: (skillName: string) => void;
   onSelectEnemy: (enemyId: string) => void;
+  onHoverEnemy?: (enemyId: string | null) => void;
   onSetActionMode: (mode: CombatActionMode) => void;
   onSelectSabotageKind: (kind: ChaosFloorKind) => void;
   onToggleBrewMenu: () => void;
@@ -93,8 +92,8 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
   collectedDossiers,
   unlockedCombatSkills = [],
   hasPowerChaos = false,
-  onLockedSkillNotify,
   onSelectEnemy,
+  onHoverEnemy,
   onSetActionMode,
   onSelectSabotageKind,
   onToggleBrewMenu,
@@ -113,8 +112,6 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
   const [sabotageMenuOpen, setSabotageMenuOpen] = useState(false);
   const [hoveredTip, setHoveredTip] = useState<ActionTooltipInfo | null>(null);
   const [activeCategory, setActiveCategory] = useState<ActionCategory>('all');
-  const [lockedBannerTip, setLockedBannerTip] = useState<string | null>(null);
-  const lockedTimerRef = useRef<number | null>(null);
   const logEndRef = useRef<HTMLDivElement | null>(null);
 
   const skillSet = useMemo(() => new Set<CombatSkillId>(unlockedCombatSkills), [unlockedCombatSkills]);
@@ -125,24 +122,34 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
   const hasTripwire = skillSet.has('tripwire');
   const hasSabotage = skillSet.has('sabotage');
 
-  const notifyLocked = React.useCallback(
-    (skillName: string) => {
-      if (lockedTimerRef.current !== null) window.clearTimeout(lockedTimerRef.current);
-      setLockedBannerTip(`「${skillName}」尚未解锁 — 战后请打开「技艺档案 [K]」消耗 1 技艺点永久解锁`);
-      lockedTimerRef.current = window.setTimeout(() => {
-        setLockedBannerTip(null);
-        lockedTimerRef.current = null;
-      }, 2600);
-      onLockedSkillNotify?.(skillName);
-    },
-    [onLockedSkillNotify]
-  );
+  const visibleSlots = useMemo(() => {
+    const slots: Array<'move' | 'strike' | 'brew_drink' | 'smoke' | 'tripwire' | 'sabotage' | 'distraction' | 'talk'> = [
+      'move',
+      'strike',
+    ];
+    if (hasBrew) slots.push('brew_drink');
+    if (hasSmoke) slots.push('smoke');
+    if (hasTripwire) slots.push('tripwire');
+    if (hasSabotage) slots.push('sabotage');
+    if (hasDistraction) slots.push('distraction');
+    if (hasTalk) slots.push('talk');
+    return slots;
+  }, [hasBrew, hasSmoke, hasTripwire, hasSabotage, hasDistraction, hasTalk]);
 
+  const slotHotkeys = useMemo(() => {
+    const map = new Map<string, string>();
+    visibleSlots.forEach((id, idx) => {
+      map.set(id, String(idx + 1));
+    });
+    return map;
+  }, [visibleSlots]);
+
+  const showCategoryTabs = visibleSlots.length >= 6;
   useEffect(() => {
-    return () => {
-      if (lockedTimerRef.current !== null) window.clearTimeout(lockedTimerRef.current);
-    };
-  }, []);
+    if (!showCategoryTabs && activeCategory !== 'all') {
+      setActiveCategory('all');
+    }
+  }, [showCategoryTabs, activeCategory]);
 
   const selectedUnit = useMemo(
     () => enemies.find((u) => u.id === selectedEnemyId) ?? enemies[0],
@@ -184,6 +191,44 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
   useEffect(() => {
     return () => {
       stopNpcSpeech();
+      onHoverEnemy?.(null);
+    };
+  }, [onHoverEnemy]);
+
+  // Brief 1940s extra-edition banner when turn phase switches (player <-> enemy)
+  const [turnBanner, setTurnBanner] = useState<{
+    id: string;
+    label: string;
+    sub: string;
+    tone: 'player' | 'enemy';
+  } | null>(null);
+  const lastPhaseKeyRef = useRef<string>('');
+  const turnBannerTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (phase !== 'player' && phase !== 'enemy') return;
+    const key = `${turnNumber}:${phase}`;
+    if (key === lastPhaseKeyRef.current) return;
+    lastPhaseKeyRef.current = key;
+    if (turnBannerTimerRef.current !== null) window.clearTimeout(turnBannerTimerRef.current);
+    setTurnBanner({
+      id: key,
+      label: phase === 'player' ? `第 ${turnNumber} 回合 · 我方行动` : `第 ${turnNumber} 回合 · 敌方行动`,
+      sub:
+        phase === 'player'
+          ? '红格为敌方近战危险区 · 虚线标示行动意图'
+          : '敌方正依据意图逼近或出手',
+      tone: phase,
+    });
+    turnBannerTimerRef.current = window.setTimeout(() => {
+      setTurnBanner(null);
+      turnBannerTimerRef.current = null;
+    }, 1150);
+  }, [turnNumber, phase]);
+
+  useEffect(() => {
+    return () => {
+      if (turnBannerTimerRef.current !== null) window.clearTimeout(turnBannerTimerRef.current);
     };
   }, []);
 
@@ -226,8 +271,13 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
   const dist = gridChebyshev({ x: player.gx, y: player.gy }, { x: enemy.gx, y: enemy.gy });
   const canOfferDrink = player.brewedDrink !== 'none' && dist <= OFFER_DRINK_RANGE;
   const canStrike = dist <= STRIKE_RANGE;
+  const targetVulnerable =
+    enemy.poisonedTurns > 0 ||
+    enemy.drowsyTurns > 0 ||
+    Boolean(enemy.distractedTarget) ||
+    enemy.stunnedTurns > 0;
 
-  // Keyboard hotkeys for crisp CRPG tactical play (1-8, Tab cycle target, G guard, X escape, E end turn)
+  // Keyboard hotkeys: contiguous 1-N matching visible unlocked slots, Tab cycle target, G guard, X escape, E end turn
   useEffect(() => {
     if (phase !== 'player') return;
     const onKey = (e: KeyboardEvent) => {
@@ -239,38 +289,37 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
           const idx = living.findIndex((u) => u.id === selectedEnemyId);
           onSelectEnemy(living[(idx + 1) % living.length].id);
         }
-      } else if (e.key === '1') {
-        setSabotageMenuOpen(false);
-        onSetActionMode('move');
-      } else if (e.key === '2') {
-        if (!hasBrew) return;
-        setSabotageMenuOpen(false);
-        if (player.brewedDrink !== 'none' && canOfferDrink) onOfferDrinkImmediate();
-        else if (player.brewedDrink !== 'none') onSetActionMode('offer_drink');
-        else onToggleBrewMenu();
-      } else if (e.key === '3') {
-        if (!hasDistraction) return;
-        setSabotageMenuOpen(false);
-        onSetActionMode('distraction');
-      } else if (e.key === '4') {
-        if (!hasSmoke) return;
-        setSabotageMenuOpen(false);
-        onDeploySmoke();
-      } else if (e.key === '5') {
-        if (!hasTalk) return;
-        setSabotageMenuOpen(false);
-        onToggleTalk();
-      } else if (e.key === '6') {
-        if (!hasTripwire) return;
-        setSabotageMenuOpen(false);
-        onSetActionMode('tripwire');
-      } else if (e.key === '7') {
-        if (!hasSabotage) return;
-        setSabotageMenuOpen((v) => !v);
-      } else if (e.key === '8') {
-        setSabotageMenuOpen(false);
-        if (canStrike) onStrikeImmediate();
-        else onSetActionMode('strike');
+      } else if (/^[1-9]$/.test(e.key)) {
+        const slotIndex = Number(e.key) - 1;
+        const slotId = visibleSlots[slotIndex];
+        if (!slotId) return;
+        if (slotId === 'move') {
+          setSabotageMenuOpen(false);
+          onSetActionMode('move');
+        } else if (slotId === 'strike') {
+          setSabotageMenuOpen(false);
+          if (canStrike) onStrikeImmediate();
+          else onSetActionMode('strike');
+        } else if (slotId === 'brew_drink') {
+          setSabotageMenuOpen(false);
+          if (player.brewedDrink !== 'none' && canOfferDrink) onOfferDrinkImmediate();
+          else if (player.brewedDrink !== 'none') onSetActionMode('offer_drink');
+          else onToggleBrewMenu();
+        } else if (slotId === 'distraction') {
+          setSabotageMenuOpen(false);
+          onSetActionMode('distraction');
+        } else if (slotId === 'smoke') {
+          setSabotageMenuOpen(false);
+          onDeploySmoke();
+        } else if (slotId === 'talk') {
+          setSabotageMenuOpen(false);
+          onToggleTalk();
+        } else if (slotId === 'tripwire') {
+          setSabotageMenuOpen(false);
+          onSetActionMode('tripwire');
+        } else if (slotId === 'sabotage') {
+          setSabotageMenuOpen((v) => !v);
+        }
       } else if (e.key === 'g' || e.key === 'G') {
         onGuard();
       } else if (e.key === 'x' || e.key === 'X') {
@@ -288,13 +337,7 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
     player.brewedDrink,
     canOfferDrink,
     canStrike,
-    hasBrew,
-    hasDistraction,
-    hasSmoke,
-    hasTalk,
-    hasTripwire,
-    hasSabotage,
-    notifyLocked,
+    visibleSlots,
     onSelectEnemy,
     onSetActionMode,
     onToggleBrewMenu,
@@ -344,7 +387,7 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
         ? `点击「${selectedUnit?.name ?? officer.name}」发动强光近击（异常状态伤害翻倍）`
         : `目标距离 ${dist} 格，需靠近至 ${STRIKE_RANGE} 格内`;
     }
-    return `点击蓝格走位 · 点击敌方切换目标（Tab） · 剩余 ${aliveCount}/${enemies.length} 人`;
+    return `点击蓝格走位 · 红格为危险区 · 虚线为意图 · Tab 切目标（余 ${aliveCount}/${enemies.length} 人）`;
   })();
 
   const calloutPalette = activeCallout
@@ -370,16 +413,41 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
     return activeCategory === 'all' || activeCategory === cat;
   };
 
-  const readoutText = lockedBannerTip
-    ? lockedBannerTip
-    : hoveredTip
+  const readoutText = hoveredTip
     ? `${hoveredTip.title} · ${hoveredTip.cost} · ${hoveredTip.range} — ${hoveredTip.summary}`
+    : canStrike && targetVulnerable && phase === 'player'
+    ? `目标处于异常状态 ·「强光近击」可触发 ×2 破绽重击`
     : combat.lastRollSummary
     ? combat.lastRollSummary
     : modeHint;
 
   return (
     <div className="pointer-events-none fixed inset-0 z-40 flex flex-col justify-between p-2.5 sm:p-3.5">
+      {/* Upper-Center 1940s Turn Transition Stamp */}
+      {!isEnded && turnBanner && !activeCallout && (
+        <div
+          key={turnBanner.id}
+          className={`pointer-events-none fixed left-1/2 top-24 z-50 -translate-x-1/2 overflow-hidden border-2 px-5 py-1.5 text-center shadow-2xl animate-wax-slam sm:top-4 ${
+            turnBanner.tone === 'player'
+              ? 'border-[#d8b464] bg-[#17281e]/95 text-[#f2ebd6]'
+              : 'border-[#c45648] bg-[#2c1513]/95 text-[#f8e2dc]'
+          }`}
+        >
+          <span
+            className="pointer-events-none absolute inset-0 overflow-hidden"
+            aria-hidden="true"
+          >
+            <span className="block w-1/2 h-full bg-gradient-to-r from-transparent via-[#fff5cf]/35 to-transparent animate-unlock-sheen" />
+          </span>
+          <div className="relative font-serif text-[14px] font-bold tracking-[0.14em] whitespace-nowrap">
+            {turnBanner.label}
+          </div>
+          <div className="relative mt-0.5 font-mono text-[9.5px] tracking-wider opacity-85 whitespace-nowrap">
+            {turnBanner.sub}
+          </div>
+        </div>
+      )}
+
       {/* Upper-Center 1940s Extra-Edition Skill Callout Stamp */}
       {!isEnded && activeCallout && (
         <div
@@ -432,17 +500,32 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
               if (unit.stunnedTurns > 0) statusLabels.push(`晕${unit.stunnedTurns}`);
               if (unit.distractedTarget) statusLabels.push('分心');
 
+              const isVulnerable =
+                !unit.defeated &&
+                (unit.poisonedTurns > 0 ||
+                  unit.drowsyTurns > 0 ||
+                  Boolean(unit.distractedTarget) ||
+                  unit.stunnedTurns > 0);
+
               return (
                 <button
                   key={unit.id}
                   type="button"
                   disabled={unit.defeated}
                   onClick={() => onSelectEnemy(unit.id)}
-                  className={`crpg-hud-plate relative flex min-w-[148px] max-w-[186px] flex-col justify-between px-2.5 py-1.5 text-left transition-transform duration-150 ${
+                  onMouseEnter={() => onHoverEnemy?.(unit.id)}
+                  onMouseLeave={() => onHoverEnemy?.(null)}
+                  onFocus={() => onHoverEnemy?.(unit.id)}
+                  onBlur={() => onHoverEnemy?.(null)}
+                  className={`crpg-hud-plate relative flex min-w-[148px] max-w-[186px] flex-col justify-between px-2.5 py-1.5 text-left transition-all duration-150 ${
                     unit.defeated
                       ? 'cursor-default opacity-45 grayscale'
                       : isSelected
-                      ? `border-[#e0b861] bg-[#241f18]/95 ${enemyRecentlyHit ? 'scale-[1.02]' : ''}`
+                      ? `border-[#e0b861] bg-[#241f18]/95 ${
+                          enemyRecentlyHit ? 'scale-[1.03] ring-1 ring-[#e08b72]/70' : ''
+                        }`
+                      : isVulnerable
+                      ? 'border-[#8eb866]/70 hover:border-[#c59b45]/85 hover:bg-[#231f1a]/90'
                       : 'border-[#7c6c54]/55 hover:border-[#c59b45]/85 hover:bg-[#231f1a]/90'
                   }`}
                 >
@@ -904,30 +987,38 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
           <div className="flex min-w-0 flex-col justify-between gap-2">
             {/* Header row: Category filter tabs + live Action Readout */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#f1e7d2]/12 pb-1.5">
-              <div className="flex items-center gap-0.5 bg-[#141210]/80 p-0.5 border border-[#4c4234]/70">
-                {(
-                  [
-                    ['all', '全部'],
-                    ['offense', '进攻'],
-                    ...(hasAnyTrick ? ([['trick', '诡计']] as Array<[ActionCategory, string]>) : []),
-                    ...(hasAnyControl ? ([['control', '交涉']] as Array<[ActionCategory, string]>) : []),
-                  ] as Array<[ActionCategory, string]>
-                ).map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setActiveCategory(key)}
-                    className={`px-2 py-0.5 text-[10px] transition-colors whitespace-nowrap shrink-0 ${
-                      activeCategory === key
-                        ? 'bg-[#3d301c] font-semibold text-[#f6e7c4]'
-                        : 'text-[#afa18a] hover:text-[#e6d9c0]'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <div className="min-w-0 flex-1 truncate text-right text-[11px] text-[#e0b861]">
+              {showCategoryTabs && (
+                <div className="flex items-center gap-0.5 bg-[#141210]/80 p-0.5 border border-[#4c4234]/70">
+                  {(
+                    [
+                      ['all', '全部'],
+                      ['offense', '进攻'],
+                      ...(hasAnyTrick ? ([['trick', '诡计']] as Array<[ActionCategory, string]>) : []),
+                      ...(hasAnyControl ? ([['control', '交涉']] as Array<[ActionCategory, string]>) : []),
+                    ] as Array<[ActionCategory, string]>
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setActiveCategory(key)}
+                      className={`px-2 py-0.5 text-[10px] transition-colors whitespace-nowrap shrink-0 ${
+                        activeCategory === key
+                          ? 'bg-[#3d301c] font-semibold text-[#f6e7c4]'
+                          : 'text-[#afa18a] hover:text-[#e6d9c0]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div
+                className={`min-w-0 flex-1 truncate text-[11px] ${
+                  canStrike && targetVulnerable && !hoveredTip
+                    ? 'font-semibold text-[#a7d678]'
+                    : 'text-[#e0b861]'
+                } ${showCategoryTabs ? 'text-right' : 'text-left'}`}
+              >
                 {readoutText}
               </div>
             </div>
@@ -943,7 +1034,7 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
                     <TacticalSlot
                       active={actionMode === 'move' && !talkOpen && !brewMenuOpen && !sabotageMenuOpen}
                       disabled={phase !== 'player' || player.ap <= 0}
-                      hotkey="1"
+                      hotkey={slotHotkeys.get('move')}
                       cost="1"
                       label="移动"
                       icon={<Footprints className="h-4 w-4" />}
@@ -964,11 +1055,12 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
                     <TacticalSlot
                       active={actionMode === 'strike'}
                       disabled={phase !== 'player' || player.ap <= 0}
-                      hotkey="8"
+                      hotkey={slotHotkeys.get('strike')}
                       cost="1"
                       label="强光近击"
                       accent="crimson"
                       highlight={canStrike}
+                      badge={canStrike && targetVulnerable ? '×2' : undefined}
                       icon={<Flashlight className="h-4 w-4 text-[#f0c078]" />}
                       onClick={() => {
                         setSabotageMenuOpen(false);
@@ -1004,7 +1096,7 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
                         <TacticalSlot
                           active={actionMode === 'offer_drink'}
                           disabled={phase !== 'player' || player.ap <= 0}
-                          hotkey="2"
+                          hotkey={slotHotkeys.get('brew_drink')}
                           cost="1"
                           label={`请喝${activeRecipe.shortLabel}`}
                           accent="poison"
@@ -1029,7 +1121,7 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
                         <TacticalSlot
                           active={brewMenuOpen}
                           disabled={phase !== 'player' || player.ap <= 0}
-                          hotkey="2"
+                          hotkey={slotHotkeys.get('brew_drink')}
                           cost="1"
                           label="调制特饮"
                           accent="poison"
@@ -1053,7 +1145,7 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
                       <TacticalSlot
                         active={false}
                         disabled={phase !== 'player' || player.ap <= 0}
-                        hotkey="4"
+                        hotkey={slotHotkeys.get('smoke')}
                         cost="1"
                         label="烟雾掩护"
                         icon={<CloudFog className="h-4 w-4 text-[#9ec4d6]" />}
@@ -1076,7 +1168,7 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
                       <TacticalSlot
                         active={actionMode === 'tripwire'}
                         disabled={phase !== 'player' || player.ap <= 0}
-                        hotkey="6"
+                        hotkey={slotHotkeys.get('tripwire')}
                         cost="1"
                         label="布置绊索"
                         icon={<Crosshair className="h-4 w-4 text-[#e09c5f]" />}
@@ -1099,7 +1191,7 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
                       <TacticalSlot
                         active={sabotageMenuOpen || actionMode === 'sabotage'}
                         disabled={phase !== 'player' || player.ap <= 0}
-                        hotkey="7"
+                        hotkey={slotHotkeys.get('sabotage')}
                         cost="1"
                         label="破坏地形"
                         highlight
@@ -1136,7 +1228,7 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
                       <TacticalSlot
                         active={actionMode === 'distraction'}
                         disabled={phase !== 'player' || player.ap <= 0}
-                        hotkey="3"
+                        hotkey={slotHotkeys.get('distraction')}
                         cost="1"
                         label="声东击西"
                         icon={<Coins className="h-4 w-4 text-[#e0c070]" />}
@@ -1159,7 +1251,7 @@ export const TacticalCombatHud: React.FC<TacticalCombatHudProps> = ({
                       <TacticalSlot
                         active={talkOpen}
                         disabled={phase !== 'player' || player.ap <= 0}
-                        hotkey="5"
+                        hotkey={slotHotkeys.get('talk')}
                         cost="1"
                         label="嘴炮说服"
                         accent="brass"
@@ -1278,11 +1370,11 @@ interface TacticalSlotProps {
   active: boolean;
   highlight?: boolean;
   disabled: boolean;
-  locked?: boolean;
   accent?: 'default' | 'crimson' | 'poison' | 'brass';
   hotkey?: string;
   cost: string;
   label: string;
+  badge?: string;
   icon: React.ReactNode;
   onClick: () => void;
   onHover: () => void;
@@ -1293,19 +1385,17 @@ const TacticalSlot: React.FC<TacticalSlotProps> = ({
   active,
   highlight,
   disabled,
-  locked = false,
   accent = 'default',
   hotkey,
   cost,
   label,
+  badge,
   icon,
   onClick,
   onHover,
   onLeave,
 }) => {
-  const borderClass = locked
-    ? 'border-[#4a4236]/75 bg-[#181512]/90 text-[#8a7f6c] hover:border-[#8c6b3b]/70 opacity-75'
-    : active
+  const borderClass = active
     ? 'border-[#e8c166] bg-[#48371c] text-[#fbf2dc]'
     : accent === 'crimson' && highlight
     ? 'border-[#c45b4e]/85 bg-[#2e1e1b] text-[#f6e2dc] hover:bg-[#3f2722]'
@@ -1318,37 +1408,29 @@ const TacticalSlot: React.FC<TacticalSlotProps> = ({
   return (
     <button
       type="button"
-      disabled={!locked && disabled}
-      aria-disabled={locked || disabled}
+      disabled={disabled}
       onClick={onClick}
       onMouseEnter={onHover}
       onMouseLeave={onLeave}
       onFocus={onHover}
       onBlur={onLeave}
-      className={`relative flex h-[54px] min-w-[68px] flex-col items-center justify-center border px-2 pt-2 pb-1.5 transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40 ${
-        locked ? 'cursor-pointer' : ''
-      } ${borderClass}`}
+      className={`relative flex h-[54px] min-w-[68px] flex-col items-center justify-center border px-2 pt-2 pb-1.5 transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40 ${borderClass}`}
     >
       {hotkey && (
         <span className="pointer-events-none absolute left-1 top-0.5 font-mono text-[9px] leading-none text-[#b5a58a]">
           {hotkey}
         </span>
       )}
-      {locked ? (
-        <span className="pointer-events-none absolute right-1 top-0.5 text-[#c99b52]" aria-label="未解锁">
-          <Lock className="h-2.5 w-2.5" />
-        </span>
-      ) : (
-        <span className="pointer-events-none absolute right-1 top-0.5 font-mono text-[8.5px] leading-none text-[#c9b07a]">
-          {cost}AP
+      <span className="pointer-events-none absolute right-1 top-0.5 font-mono text-[8.5px] leading-none text-[#c9b07a]">
+        {cost}AP
+      </span>
+      {badge && (
+        <span className="pointer-events-none absolute -right-1.5 -top-1.5 border border-[#f5e7c2] bg-[#8c2e26] px-1 py-[1px] font-mono text-[8.5px] font-bold leading-none text-[#fff5df] shadow-sm">
+          {badge}
         </span>
       )}
-      <span className={`mb-0.5 flex items-center justify-center ${locked ? 'grayscale opacity-50' : ''}`}>
-        {icon}
-      </span>
-      <span className={`text-[10.5px] font-medium leading-none whitespace-nowrap ${locked ? 'line-through decoration-[#8a7f6c]/60' : ''}`}>
-        {label}
-      </span>
+      <span className="mb-0.5 flex items-center justify-center">{icon}</span>
+      <span className="text-[10.5px] font-medium leading-none whitespace-nowrap">{label}</span>
     </button>
   );
 };
