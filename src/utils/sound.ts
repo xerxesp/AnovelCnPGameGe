@@ -259,6 +259,15 @@ let wavesSwellSource: AudioBufferSourceNode | null = null;
 let wavesFoamSource: AudioBufferSourceNode | null = null;
 // Periodic distant clocktower echo timer
 let clocktowerEchoTimer: number | null = null;
+// Spatial ambience state driven quietly from the world render loop
+let spatialHarborProx = 0.52;
+let spatialInCellar = false;
+let spatialTramProx = 0;
+let spatialTramSpeed = 0;
+let tramRumbleGain: GainNode | null = null;
+let tramRumbleFilter: BiquadFilterNode | null = null;
+let tramRumbleSource: AudioBufferSourceNode | null = null;
+let cellarDripTimer: number | null = null;
 
 // Music bus & procedural sequencer
 let musicMasterGain: GainNode | null = null;
@@ -658,9 +667,14 @@ function applyLiveAmbienceGain(timeConstant = 0.14): void {
   const now = audioCtx.currentTime;
   const rainFactor = settings.muted || !ambienceActive ? 0 : settings.ambientRain;
   const waveFactor = settings.muted || !ambienceActive ? 0 : settings.harborWaves;
-  const targetRain = rainFactor > 0 ? (0.022 + currentRainIntensity * 0.044) * rainFactor : 0;
-  const targetDrone = waveFactor > 0 ? 0.013 * waveFactor : 0;
-  const targetWaves = waveFactor > 0 ? 0.72 * waveFactor : 0;
+  const cellarRainMul = spatialInCellar ? 0.42 : 1.0;
+  const harborWaveMul = spatialInCellar
+    ? 0.08
+    : 0.16 + Math.max(0, Math.min(1, spatialHarborProx)) * 0.84;
+  const targetRain =
+    rainFactor > 0 ? (0.022 + currentRainIntensity * 0.044) * rainFactor * cellarRainMul : 0;
+  const targetDrone = waveFactor > 0 ? 0.013 * waveFactor * (0.35 + harborWaveMul * 0.65) : 0;
+  const targetWaves = waveFactor > 0 ? 0.72 * waveFactor * harborWaveMul : 0;
 
   if (rainGainNode) {
     rainGainNode.gain.setTargetAtTime(targetRain, now, timeConstant);
@@ -670,6 +684,21 @@ function applyLiveAmbienceGain(timeConstant = 0.14): void {
   }
   if (droneGainNode) {
     droneGainNode.gain.setTargetAtTime(targetDrone, now, timeConstant + 0.04);
+  }
+  if (tramRumbleGain) {
+    const tramFactor =
+      !settings.muted && ambienceActive && !spatialInCellar && settings.ambientRain > 0.01
+        ? Math.min(1, Math.max(0.25, settings.ambientRain))
+        : !settings.muted && ambienceActive && !spatialInCellar
+        ? 0.55
+        : 0;
+    const speedFactor = Math.min(1, Math.max(0, spatialTramSpeed / 3.0));
+    const rumbleLevel =
+      tramFactor * Math.max(0, Math.min(1, spatialTramProx)) * speedFactor * 0.068;
+    tramRumbleGain.gain.setTargetAtTime(rumbleLevel, now, 0.22);
+    if (tramRumbleFilter) {
+      tramRumbleFilter.frequency.setTargetAtTime(88 + speedFactor * 96, now, 0.22);
+    }
   }
 
   const musicActive = !settings.muted && settings.music > 0.001 && bgmSchedulerTimer !== null;
@@ -2830,6 +2859,17 @@ export function setAmbienceEnabled(enabled: boolean, rainIntensity = currentRain
       }, 62000);
     }
 
+    ensureTramRumbleBus(ctx);
+
+    if (cellarDripTimer === null && typeof window !== 'undefined') {
+      cellarDripTimer = window.setInterval(() => {
+        if (!ambienceActive || settings.muted || !spatialInCellar || settings.ambientRain <= 0.05) {
+          return;
+        }
+        if (Math.random() < 0.72) playCellarWaterDrip();
+      }, 3600);
+    }
+
     if (!settings.muted && settings.music > 0.001 && bgmSchedulerTimer === null) {
       startBgmSequencer(settings.bgmAutoSwitch ? desiredAutoTrack : settings.manualBgmTrack);
     }
@@ -2840,12 +2880,99 @@ export function setAmbienceEnabled(enabled: boolean, rainIntensity = currentRain
   }
 }
 
+function ensureTramRumbleBus(ctx: AudioContext): void {
+  if (tramRumbleSource || tramRumbleGain) return;
+  try {
+    const src = ctx.createBufferSource();
+    src.buffer = createStereoRainBuffer(ctx, 4.6, false);
+    src.loop = true;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 135;
+    filter.Q.value = 1.8;
+
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    src.start();
+
+    tramRumbleSource = src;
+    tramRumbleFilter = filter;
+    tramRumbleGain = gain;
+  } catch {
+    // ignore
+  }
+}
+
+function playCellarWaterDrip(): void {
+  if (settings.muted || settings.ambientRain <= 0.05) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const t0 = ctx.currentTime;
+    const baseFreq = 1120 + Math.random() * 520;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(baseFreq * 0.76, t0);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.48, t0 + 0.055);
+    const amp = 0.022 * settings.ambientRain;
+    g.gain.setValueAtTime(0.0003, t0);
+    g.gain.linearRampToValueAtTime(amp, t0 + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0003, t0 + 0.14);
+    osc.connect(g);
+    connectPanned(ctx, g, ctx.destination, (Math.random() - 0.5) * 1.1);
+    osc.start(t0);
+    osc.stop(t0 + 0.16);
+  } catch {
+    // ignore
+  }
+}
+
+export interface SpatialAmbienceInput {
+  rainIntensity: number;
+  harborProximity: number;
+  inCellar: boolean;
+  tramProximity: number;
+  tramSpeed: number;
+}
+
+export function updateSpatialAmbience(input: SpatialAmbienceInput): void {
+  currentRainIntensity = Math.max(0.05, Math.min(1, input.rainIntensity));
+  spatialHarborProx = Math.max(0, Math.min(1, input.harborProximity));
+  spatialInCellar = input.inCellar;
+  spatialTramProx = Math.max(0, Math.min(1, input.tramProximity));
+  spatialTramSpeed = Math.max(0, input.tramSpeed);
+
+  if (!audioCtx || settings.muted || !ambienceActive) return;
+  const now = audioCtx.currentTime;
+  if (rainFilterNode) {
+    const targetHz = spatialInCellar
+      ? 380 + currentRainIntensity * 170
+      : 850 + currentRainIntensity * 880;
+    rainFilterNode.frequency.setTargetAtTime(targetHz, now, 0.45);
+  }
+  if (musicRainSheetFilter) {
+    const profile = TRACK_RAIN_PROFILES[activeBgmTrack] ?? TRACK_RAIN_PROFILES.rainy_title;
+    const hz = spatialInCellar ? Math.min(540, profile.filterHz * 0.48) : profile.filterHz;
+    musicRainSheetFilter.frequency.setTargetAtTime(hz, now, 0.45);
+  }
+  applyLiveAmbienceGain(0.42);
+}
+
 export function updateAmbienceWeather(rainIntensity: number): void {
   currentRainIntensity = rainIntensity;
   if (!audioCtx || settings.muted || !ambienceActive) return;
   const now = audioCtx.currentTime;
   if (rainFilterNode) {
-    rainFilterNode.frequency.setTargetAtTime(850 + rainIntensity * 850, now, 0.45);
+    const targetHz = spatialInCellar
+      ? 380 + rainIntensity * 170
+      : 850 + rainIntensity * 850;
+    rainFilterNode.frequency.setTargetAtTime(targetHz, now, 0.45);
   }
   applyLiveAmbienceGain(0.45);
 }
@@ -3216,8 +3343,10 @@ export function playTramBellDing(proximity = 0.75): void {
   }
 }
 
-/** Damp cobblestone / wood-deck footstep with subtle gravel texture */
-export function playFootstep(surface: 'wood' | 'stone' = 'stone', bypassThrottle = false) {
+export type FootstepSurface = 'wood' | 'stone' | 'puddle' | 'grate' | 'mud' | 'carpet';
+
+/** Surface-aware 1940s wet street footsteps (cobblestone, pier timber, puddle splash, iron tram rail, mud, carpet). */
+export function playFootstep(surface: FootstepSurface = 'stone', bypassThrottle = false) {
   if (settings.muted || settings.footsteps <= 0.001) return;
   const nowMs = performance.now();
   if (!bypassThrottle && nowMs - lastFootstepAt < 290) return;
@@ -3231,19 +3360,62 @@ export function playFootstep(surface: 'wood' | 'stone' = 'stone', bypassThrottle
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
     osc.type = 'triangle';
-    const baseFreq = surface === 'wood' ? 118 : 165;
+    const baseFreq =
+      surface === 'wood'
+        ? 118
+        : surface === 'carpet'
+        ? 78
+        : surface === 'mud'
+        ? 92
+        : surface === 'grate'
+        ? 210
+        : surface === 'puddle'
+        ? 148
+        : 165;
     const jitter = (Math.random() - 0.5) * 26;
+    const peakGain =
+      surface === 'carpet'
+        ? 0.018
+        : surface === 'mud'
+        ? 0.026
+        : surface === 'puddle'
+        ? 0.028
+        : 0.032;
     osc.frequency.setValueAtTime(baseFreq + jitter, now);
-    osc.frequency.exponentialRampToValueAtTime(52, now + 0.06);
-    g.gain.setValueAtTime(0.032 * vol, now);
-    g.gain.exponentialRampToValueAtTime(0.0005, now + 0.068);
+    osc.frequency.exponentialRampToValueAtTime(surface === 'grate' ? 88 : 48, now + 0.062);
+    g.gain.setValueAtTime(peakGain * vol, now);
+    g.gain.exponentialRampToValueAtTime(0.0005, now + (surface === 'mud' ? 0.092 : 0.068));
     osc.connect(g);
     g.connect(ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.072);
+    osc.stop(now + (surface === 'mud' ? 0.1 : 0.075));
 
-    // Subtle grit / wet splash tail
-    playBrushTick(ctx, ctx.destination, now + 0.006, 0.016 * vol, surface === 'wood' ? 950 : 1950);
+    if (surface === 'puddle') {
+      // Crisp bright water splash burst + airy droplet hiss
+      playBrushTick(ctx, ctx.destination, now + 0.004, 0.036 * vol, 2600 + Math.random() * 520);
+      playBrushTick(ctx, ctx.destination, now + 0.032, 0.022 * vol, 3600 + Math.random() * 680);
+    } else if (surface === 'grate') {
+      // Subtle iron rail / cast-iron street grate metallic ping
+      const ring = ctx.createOscillator();
+      const rg = ctx.createGain();
+      ring.type = 'sine';
+      ring.frequency.setValueAtTime(760 + Math.random() * 140, now);
+      ring.frequency.exponentialRampToValueAtTime(690, now + 0.09);
+      rg.gain.setValueAtTime(0.014 * vol, now);
+      rg.gain.exponentialRampToValueAtTime(0.0003, now + 0.095);
+      ring.connect(rg);
+      rg.connect(ctx.destination);
+      ring.start(now);
+      ring.stop(now + 0.1);
+      playBrushTick(ctx, ctx.destination, now + 0.005, 0.018 * vol, 2850);
+    } else if (surface === 'mud') {
+      playBrushTick(ctx, ctx.destination, now + 0.012, 0.018 * vol, 620);
+    } else if (surface === 'carpet') {
+      playBrushTick(ctx, ctx.destination, now + 0.008, 0.008 * vol, 480);
+    } else {
+      // Subtle wet cobblestone grit / hollow timber creak tail
+      playBrushTick(ctx, ctx.destination, now + 0.006, 0.016 * vol, surface === 'wood' ? 950 : 1950);
+    }
   } catch {
     // ignore
   }

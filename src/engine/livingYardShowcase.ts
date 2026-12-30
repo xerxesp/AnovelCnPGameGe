@@ -94,6 +94,7 @@ export interface AmbientPedestrian {
   stridePhase: number;
   style: PedestrianStyle;
   alwaysUmbrella: boolean;
+  hasLantern?: boolean;
   coatColor: string;
   umbrellaColor: string;
 }
@@ -109,10 +110,19 @@ export interface LocalizedMistBank {
   strength: number;
 }
 
+export interface StreetSteamVent {
+  gx: number;
+  gy: number;
+  phase: number;
+  scale: number;
+  warm: boolean;
+}
+
 export interface LivingYardState {
   trams: LivingTram[];
   pedestrians: AmbientPedestrian[];
   mistBanks: LocalizedMistBank[];
+  steamVents: StreetSteamVent[];
 }
 
 export function getTramGridPos(tram: LivingTram): { gx: number; gy: number } {
@@ -607,9 +617,153 @@ export function createLivingYardState(): LivingYardState {
       coatColor: '#25262c',
       umbrellaColor: '#243133',
     },
+    // Clocktower Ave South (Grand Central Crossroads down past Park)
+    {
+      id: 'ped_cts_w1',
+      gx: 246.1,
+      gy: 274,
+      x0: 246.1,
+      y0: 256,
+      x1: 246.1,
+      y1: 318,
+      dir: 1,
+      speed: 0.94,
+      pauseTimer: 0,
+      stridePhase: 0.9,
+      style: 'trenchcoat',
+      alwaysUmbrella: true,
+      hasLantern: true,
+      coatColor: '#21262f',
+      umbrellaColor: '#242b35',
+    },
+    {
+      id: 'ped_cts_e1',
+      gx: 253.2,
+      gy: 332,
+      x0: 253.2,
+      y0: 288,
+      x1: 253.2,
+      y1: 370,
+      dir: -1,
+      speed: 0.89,
+      pauseTimer: 0.4,
+      stridePhase: 2.3,
+      style: 'umbrella_lady',
+      alwaysUmbrella: true,
+      coatColor: '#262127',
+      umbrellaColor: '#2d2224',
+    },
+    {
+      id: 'ped_cts_w2',
+      gx: 246.1,
+      gy: 382,
+      x0: 246.1,
+      y0: 342,
+      x1: 246.1,
+      y1: 416,
+      dir: 1,
+      speed: 0.85,
+      pauseTimer: 0.7,
+      stridePhase: 3.4,
+      style: 'bowler',
+      alwaysUmbrella: false,
+      coatColor: '#23272c',
+      umbrellaColor: '#1f2830',
+    },
+    // Harbor Ave E-W West & Central Sidewalks (y = 246.0 & y = 253.2, clear of rails at 247/251)
+    {
+      id: 'ped_hw_1',
+      gx: 132,
+      gy: 246.0,
+      x0: 92,
+      y0: 246.0,
+      x1: 176,
+      y1: 246.0,
+      dir: 1,
+      speed: 0.96,
+      pauseTimer: 0,
+      stridePhase: 1.2,
+      style: 'courier',
+      alwaysUmbrella: false,
+      coatColor: '#2a241e',
+      umbrellaColor: '#242930',
+    },
+    {
+      id: 'ped_hw_2',
+      gx: 192,
+      gy: 253.2,
+      x0: 158,
+      y0: 253.2,
+      x1: 238,
+      y1: 253.2,
+      dir: -1,
+      speed: 0.88,
+      pauseTimer: 0.5,
+      stridePhase: 2.7,
+      style: 'umbrella_lady',
+      alwaysUmbrella: true,
+      hasLantern: true,
+      coatColor: '#242129',
+      umbrellaColor: '#1f2d2e',
+    },
+    // Harbor Ave E-W East toward Deepwater Pier
+    {
+      id: 'ped_he_1',
+      gx: 286,
+      gy: 246.0,
+      x0: 258,
+      y0: 246.0,
+      x1: 326,
+      y1: 246.0,
+      dir: 1,
+      speed: 0.91,
+      pauseTimer: 0.2,
+      stridePhase: 0.6,
+      style: 'trenchcoat',
+      alwaysUmbrella: true,
+      hasLantern: true,
+      coatColor: '#1f252e',
+      umbrellaColor: '#272420',
+    },
+    {
+      id: 'ped_he_2',
+      gx: 344,
+      gy: 253.2,
+      x0: 312,
+      y0: 253.2,
+      x1: 368,
+      y1: 253.2,
+      dir: -1,
+      speed: 0.86,
+      pauseTimer: 0.8,
+      stridePhase: 3.8,
+      style: 'bowler',
+      alwaysUmbrella: false,
+      coatColor: '#22262b',
+      umbrellaColor: '#252c36',
+    },
+    // Harbor Waterfront & Park Promenade Passersby
+    {
+      id: 'ped_harbor_quay',
+      gx: 378,
+      gy: 274,
+      x0: 378,
+      y0: 262,
+      x1: 378,
+      y1: 294,
+      dir: 1,
+      speed: 0.78,
+      pauseTimer: 0.5,
+      stridePhase: 1.9,
+      style: 'trenchcoat',
+      alwaysUmbrella: true,
+      hasLantern: true,
+      coatColor: '#1d242d',
+      umbrellaColor: '#262d36',
+    },
   ];
 
-  // Localized low-lying mist ribbons hugging Old Yard alleyways, arches & avenue corners
+  // Localized low-lying mist ribbons hugging Old Yard, Crossroads, Park, Cellar & Harbor waterfront
   const mistBanks: LocalizedMistBank[] = [
     { gx: 206, gy: 132, rx: 165, ry: 68, phase: 0.2, driftAmp: 46, driftSpeed: 0.17, strength: 0.78 },
     { gx: 222, gy: 146, rx: 150, ry: 62, phase: 1.7, driftAmp: 54, driftSpeed: 0.14, strength: 0.85 },
@@ -619,9 +773,36 @@ export function createLivingYardState(): LivingYardState {
     { gx: 214, gy: 114, rx: 180, ry: 70, phase: 4.3, driftAmp: 48, driftSpeed: 0.13, strength: 0.72 },
     { gx: 214, gy: 176, rx: 175, ry: 66, phase: 5.1, driftAmp: 50, driftSpeed: 0.18, strength: 0.74 },
     { gx: 201, gy: 152, rx: 155, ry: 64, phase: 1.1, driftAmp: 44, driftSpeed: 0.15, strength: 0.8 },
+    // Grand Central Crossroads & Clocktower Ave South
+    { gx: 249, gy: 249, rx: 220, ry: 90, phase: 2.2, driftAmp: 64, driftSpeed: 0.13, strength: 0.82 },
+    { gx: 249, gy: 320, rx: 190, ry: 78, phase: 4.8, driftAmp: 52, driftSpeed: 0.15, strength: 0.72 },
+    // Harbor Ave West & Cellar Approach
+    { gx: 152, gy: 249, rx: 185, ry: 74, phase: 3.7, driftAmp: 50, driftSpeed: 0.14, strength: 0.76 },
+    { gx: 76, gy: 266, rx: 175, ry: 72, phase: 0.5, driftAmp: 44, driftSpeed: 0.12, strength: 0.84 },
+    // Park Gardens & Pondside Mist
+    { gx: 288, gy: 284, rx: 215, ry: 88, phase: 1.4, driftAmp: 58, driftSpeed: 0.13, strength: 0.88 },
+    { gx: 306, gy: 274, rx: 180, ry: 72, phase: 3.9, driftAmp: 48, driftSpeed: 0.15, strength: 0.78 },
+    // Deepwater Harbor Piers & Seafront Mist
+    { gx: 374, gy: 264, rx: 230, ry: 96, phase: 0.8, driftAmp: 74, driftSpeed: 0.18, strength: 0.96 },
+    { gx: 404, gy: 278, rx: 250, ry: 102, phase: 2.9, driftAmp: 82, driftSpeed: 0.16, strength: 1.0 },
+    { gx: 396, gy: 246, rx: 220, ry: 90, phase: 5.3, driftAmp: 68, driftSpeed: 0.14, strength: 0.92 },
   ];
 
-  return { trams, pedestrians, mistBanks };
+  // Subtle cold-night street-grate & boiler steam vents breathing across major corners
+  const steamVents: StreetSteamVent[] = [
+    { gx: 234, gy: 138, phase: 0.3, scale: 1.0, warm: true },
+    { gx: 245, gy: 141, phase: 2.1, scale: 0.92, warm: false },
+    { gx: 245, gy: 244, phase: 1.4, scale: 1.15, warm: true },
+    { gx: 254, gy: 254, phase: 3.6, scale: 1.05, warm: false },
+    { gx: 152, gy: 245, phase: 4.5, scale: 0.95, warm: false },
+    { gx: 245, gy: 372, phase: 2.8, scale: 1.0, warm: true },
+    { gx: 372, gy: 245, phase: 0.9, scale: 1.12, warm: false },
+    { gx: 386, gy: 268, phase: 5.1, scale: 1.22, warm: false },
+    { gx: 276, gy: 264, phase: 1.8, scale: 0.92, warm: true },
+    { gx: 212, gy: 154, phase: 3.2, scale: 0.88, warm: true },
+  ];
+
+  return { trams, pedestrians, mistBanks, steamVents };
 }
 
 /**
@@ -1175,6 +1356,23 @@ export function drawLivingTram(
         tram.sparkTimer = 2.6 + Math.random() * 3.8;
       }
     }
+
+    // Subtle brake-heat / rain-steam mist puffs rising off warm iron bogies when decelerating into a stop
+    if (isApproaching || (isBoarding && tram.dwellTimer > tram.dwellDuration - 1.1)) {
+      const puffStamp = getSoftMistStamp('cool');
+      if (puffStamp) {
+        for (let i = 0; i < 2; i++) {
+          const cycle = ((now * 0.00055 + i * 0.5 + tram.swayPhase * 0.1) % 1);
+          const px = p.x + (isEW ? 18 : -18) * (i === 0 ? 1 : -0.6) - railDirX * cycle * 24;
+          const py = p.y - 4 - cycle * 26;
+          const size = 26 + cycle * 42;
+          ctx.save();
+          ctx.globalAlpha = Math.sin(cycle * Math.PI) * 0.24;
+          ctx.drawImage(puffStamp, px - size * 0.5, py - size * 0.35, size, size * 0.65);
+          ctx.restore();
+        }
+      }
+    }
   } else {
     // Crisp dark-lacquer vintage streetcar loading fallback aligned to rail slope
     ctx.fillStyle = '#3c2d23';
@@ -1381,7 +1579,38 @@ export function drawAmbientPedestrian(
     ctx.beginPath();
     ctx.arc(0, 1, 12.2, Math.PI * 1.18, Math.PI * 1.62);
     ctx.stroke();
+
+    // Occasional falling rain droplets glistening off umbrella rim
+    if (rainIntensity > 0.35) {
+      const dropAlpha = Math.min(0.45, rainIntensity * 0.42);
+      ctx.fillStyle = `rgba(210, 228, 244, ${dropAlpha.toFixed(3)})`;
+      for (let d = 0; d < 2; d++) {
+        const dp = ((now * 0.0022 + ped.stridePhase * 0.4 + d * 0.53) % 1);
+        const side = d === 0 ? -10.5 : 10.2;
+        ctx.fillRect(side - 0.4, 1 + dp * 12, 0.85, 2.4);
+      }
+    }
     ctx.restore();
+  }
+
+  // Optional warm brass hand-lantern carried by dusk/night passersby
+  if (ped.hasLantern && lampGlow > 0.2) {
+    const swing = moving ? Math.sin(ped.stridePhase) * 2.2 : Math.sin(now * 0.0025 + ped.stridePhase) * 0.6;
+    const lx = 6.2 + swing * 0.5;
+    const ly = -15.5 - bob;
+    const lStamp = getSoftMistStamp('warm');
+    if (lStamp) {
+      const glowR = 26;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.48 * lampGlow;
+      ctx.drawImage(lStamp, lx - glowR, ly - glowR, glowR * 2, glowR * 2);
+      ctx.restore();
+    }
+    ctx.fillStyle = '#fae1a2';
+    ctx.beginPath();
+    ctx.arc(lx, ly, 1.5, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   ctx.restore();
@@ -1390,6 +1619,44 @@ export function drawAmbientPedestrian(
 /**
  * Draw localized low-lying 1940s woodcut mist ribbons pooled around Old Yard alleyways
  * and the surrounding Clocktower Ave storefronts.
+ */
+let cachedCoolMistStamp: HTMLCanvasElement | null = null;
+let cachedWarmSteamStamp: HTMLCanvasElement | null = null;
+
+function getSoftMistStamp(kind: 'cool' | 'warm'): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  if (kind === 'cool' && cachedCoolMistStamp) return cachedCoolMistStamp;
+  if (kind === 'warm' && cachedWarmSteamStamp) return cachedWarmSteamStamp;
+
+  const size = 96;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const c = canvas.getContext('2d');
+  if (!c) return null;
+
+  const half = size * 0.5;
+  const g = c.createRadialGradient(half, half, 4, half, half, half);
+  if (kind === 'warm') {
+    g.addColorStop(0, 'rgba(248, 206, 128, 0.9)');
+    g.addColorStop(0.45, 'rgba(232, 178, 96, 0.36)');
+    g.addColorStop(1, 'rgba(232, 178, 96, 0)');
+  } else {
+    g.addColorStop(0, 'rgba(182, 202, 220, 0.92)');
+    g.addColorStop(0.52, 'rgba(156, 178, 200, 0.44)');
+    g.addColorStop(1, 'rgba(156, 178, 200, 0)');
+  }
+  c.fillStyle = g;
+  c.fillRect(0, 0, size, size);
+
+  if (kind === 'warm') cachedWarmSteamStamp = canvas;
+  else cachedCoolMistStamp = canvas;
+  return canvas;
+}
+
+/**
+ * Draw localized low-lying 1940s woodcut mist ribbons pooled across Old Yard, Crossroads,
+ * Park gardens, Cellar entrance, and Harbor waterfront (using a cached offscreen stamp).
  */
 export function drawLocalizedYardMist(
   ctx: CanvasRenderingContext2D,
@@ -1403,6 +1670,8 @@ export function drawLocalizedYardMist(
   zoom: number
 ): void {
   if (fogIntensity <= 0.08) return;
+  const stamp = getSoftMistStamp('cool');
+  if (!stamp) return;
   ctx.save();
   const t = now * 0.001;
   for (const bank of mistBanks) {
@@ -1415,16 +1684,55 @@ export function drawLocalizedYardMist(
     const driftY = Math.cos(t * bank.driftSpeed * 0.72 + bank.phase) * (bank.driftAmp * 0.25);
     const cx = p.x + driftX;
     const cy = p.y + driftY;
-    const alpha = 0.072 * fogIntensity * bank.strength * (0.86 + Math.sin(t * 0.35 + bank.phase) * 0.14);
+    const alpha =
+      0.078 * fogIntensity * bank.strength * (0.86 + Math.sin(t * 0.35 + bank.phase) * 0.14);
 
-    const grad = ctx.createRadialGradient(cx, cy, 12, cx, cy, bank.rx);
-    grad.addColorStop(0, `rgba(176, 196, 214, ${alpha.toFixed(3)})`);
-    grad.addColorStop(0.55, `rgba(154, 176, 198, ${(alpha * 0.48).toFixed(3)})`);
-    grad.addColorStop(1, 'rgba(154, 176, 198, 0)');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, bank.rx, bank.ry, -0.18, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(stamp, cx - bank.rx, cy - bank.ry, bank.rx * 2, bank.ry * 2);
+  }
+  ctx.restore();
+}
+
+/**
+ * Draw gentle rising street-grate steam wisps curling up into the rainy night air.
+ * Skipped automatically at far zoom-out so wide-view frame rate stays blazing fast.
+ */
+export function drawStreetSteamWisps(
+  ctx: CanvasRenderingContext2D,
+  vents: StreetSteamVent[],
+  now: number,
+  lampGlow: number,
+  camCenterX: number,
+  camCenterY: number,
+  viewW: number,
+  viewH: number,
+  zoom: number
+): void {
+  if (zoom < 0.45) return;
+  const coolStamp = getSoftMistStamp('cool');
+  const warmStamp = getSoftMistStamp('warm');
+  if (!coolStamp || !warmStamp) return;
+
+  const t = now * 0.00026;
+  ctx.save();
+  for (const v of vents) {
+    const p = gridToIso(v.gx + 0.5, v.gy + 0.5);
+    const sx = (p.x - camCenterX) * zoom + viewW * 0.5;
+    const sy = (p.y - camCenterY) * zoom + viewH * 0.5;
+    if (sx < -120 || sx > viewW + 120 || sy < -160 || sy > viewH + 80) continue;
+
+    const useWarm = v.warm && lampGlow > 0.22;
+    const stamp = useWarm ? warmStamp : coolStamp;
+    for (let i = 0; i < 3; i++) {
+      const cycle = (t + v.phase + i * 0.333) % 1;
+      const sway = Math.sin((t * 3.4 + v.phase + i * 2.1)) * (6 + cycle * 16);
+      const cx = p.x + sway;
+      const cy = p.y - 4 - cycle * 66 * v.scale;
+      const rx = (16 + cycle * 30) * v.scale;
+      const ry = (10 + cycle * 19) * v.scale;
+      ctx.globalAlpha = Math.sin(cycle * Math.PI) * (useWarm ? 0.14 * lampGlow : 0.13);
+      ctx.drawImage(stamp, cx - rx, cy - ry, rx * 2, ry * 2);
+    }
   }
   ctx.restore();
 }

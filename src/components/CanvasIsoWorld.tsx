@@ -124,7 +124,12 @@ import {
   drawOutskirtLandmarks,
   tileHash,
 } from '../engine/infiniteGround';
-import { playFootstep, playTramBellDing } from '../utils/sound';
+import {
+  playFootstep,
+  playTramBellDing,
+  updateSpatialAmbience,
+  type FootstepSurface,
+} from '../utils/sound';
 import {
   computeMicroWeatherMod,
   createLivingYardState,
@@ -132,6 +137,7 @@ import {
   drawLivingTram,
   drawLocalizedYardMist,
   drawStorefrontWetReflection,
+  drawStreetSteamWisps,
   getTramGridPos,
   stepLivingYardState,
 } from '../engine/livingYardShowcase';
@@ -4992,6 +4998,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
 
   // Weather & atmospheric particle pools (dual-depth parallax rain, ground splashes, floating lantern motes)
   const livingYardRef = useRef(createLivingYardState());
+  const lastSpatialAudioAtRef = useRef(0);
   const weatherRef = useRef<{
     drops: RainDrop[];
     splashes: RainSplash[];
@@ -5531,8 +5538,36 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       if (stepIdx !== sim.lastStepIndex) {
         sim.lastStepIndex = stepIdx;
         if (sim.walkBlend > 0.26) {
-          const tile = wb.getTile(Math.round(sim.px), Math.round(sim.py));
-          playFootstep(tile === 'wood' ? 'wood' : 'stone');
+          const rPx = Math.round(sim.px);
+          const rPy = Math.round(sim.py);
+          const tile = wb.getTile(rPx, rPy);
+          let steppedInPuddle = false;
+          if (tile === 'cobble' || tile === 'stone' || tile === 'mud') {
+            const pIdx = wb.spatialIndex;
+            const pcx = Math.max(0, Math.min(pIdx.chunksPerRow - 1, Math.floor(rPx / pIdx.chunkSize)));
+            const pcy = Math.max(0, Math.min(pIdx.chunksPerRow - 1, Math.floor(rPy / pIdx.chunkSize)));
+            const bucket = pIdx.puddleChunks[pcy * pIdx.chunksPerRow + pcx];
+            for (const pud of bucket) {
+              const dx = sim.px - (pud.gx + 0.5);
+              const dy = sim.py - (pud.gy + 0.5);
+              if (dx * dx + dy * dy < 0.85) {
+                steppedInPuddle = true;
+                break;
+              }
+            }
+          }
+          const footSurface: FootstepSurface = steppedInPuddle
+            ? 'puddle'
+            : tile === 'wood'
+            ? 'wood'
+            : tile === 'grate'
+            ? 'grate'
+            : tile === 'mud'
+            ? 'mud'
+            : tile === 'carpet'
+            ? 'carpet'
+            : 'stone';
+          playFootstep(footSurface);
           if (!reducedMotion) {
             sim.stepRipples.push({ gx: sim.px, gy: sim.py, bornAt: now, isPlayer: true });
             if (sim.stepRipples.length > 24) sim.stepRipples.shift();
@@ -5895,6 +5930,38 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           },
           (proximity) => playTramBellDing(proximity)
         );
+      }
+
+      // Throttled (~6Hz) spatial ambience sync: cellar muffling, harbor wave proximity & moving tram rail rumble
+      if (now - lastSpatialAudioAtRef.current > 165) {
+        lastSpatialAudioAtRef.current = now;
+        const inCellarNow = isInsideCellarInterior(sim.px, sim.py);
+        // Smooth wave swell toward Fogbell River (x~354) and East Deepwater Harbor Bay (x>=388, y>=175)
+        const riverDist = Math.abs(sim.px - 356) + (sim.py > 224 ? 48 : 0);
+        const bayDist = Math.hypot(Math.max(0, 388 - sim.px), Math.max(0, 175 - sim.py));
+        const nearestWaterDist = Math.min(riverDist, bayDist);
+        const harborProximity = Math.max(0, Math.min(1, 1 - nearestWaterDist / 175));
+        let nearestTramProx = 0;
+        let nearestTramSpeed = 0;
+        for (const tram of livingYardRef.current.trams) {
+          if (tram.speed < 0.25) continue;
+          const pos = getTramGridPos(tram);
+          const d = Math.hypot(sim.px - (pos.gx + 0.5), sim.py - (pos.gy + 0.5));
+          if (d < 26) {
+            const p = Math.max(0, 1 - d / 26);
+            if (p > nearestTramProx) {
+              nearestTramProx = p;
+              nearestTramSpeed = tram.speed;
+            }
+          }
+        }
+        updateSpatialAmbience({
+          rainIntensity: atmo.rainIntensity,
+          harborProximity,
+          inCellar: inCellarNow,
+          tramProximity: nearestTramProx,
+          tramSpeed: nearestTramSpeed,
+        });
       }
 
       // 3. Draw main scene
@@ -8291,7 +8358,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         item.draw(ctx, now);
       }
 
-      // Localized ground-hugging mist banks pooling in Old Yard alleyways & Clocktower Ave corners
+      // Localized ground-hugging mist banks pooling across Old Yard, Crossroads, Park, Cellar & Harbor
       drawLocalizedYardMist(
         ctx,
         livingState.mistBanks,
@@ -8303,6 +8370,20 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         viewH,
         z
       );
+      // Cold-night rising street-grate steam wisps (skipped automatically below z < 0.45)
+      if (!reducedMotion) {
+        drawStreetSteamWisps(
+          ctx,
+          livingState.steamVents,
+          now,
+          atmo.lampIntensity,
+          camCenterX,
+          camCenterY,
+          viewW,
+          viewH,
+          z
+        );
+      }
 
       // Pass 3E-VFX: 1940s woodcut tactical combat skill animations (projectiles, slashes, smoke plumes, dice & whistles)
       if (liveCombat && liveCombat.skillAnims.length > 0) {
