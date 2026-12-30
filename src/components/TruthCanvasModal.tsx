@@ -1698,16 +1698,8 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                 {visibleRelationLinks.length > 0 && (
                   <>
                     <span aria-hidden="true">/</span>
-                    <span>
-                      丝线闭环 {consistentRelationCount}/{visibleRelationLinks.length}
-                    </span>
-                  </>
-                )}
-                {staleOrConflictRelationCount > 0 && (
-                  <>
-                    <span aria-hidden="true">/</span>
-                    <span className="text-[#ef8e85] font-bold">
-                      待勘 {staleOrConflictRelationCount}
+                    <span className="text-[#e2be70]">
+                      关系 {consistentRelationCount}/{visibleRelationLinks.length}
                     </span>
                   </>
                 )}
@@ -2292,10 +2284,10 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                 </div>
               </div>
 
-              {/* Interactive Top-Right Drafting Lens Bar & Contextual Overlay Strip */}
+              {/* Cross-truth relation lens bar removed */}
               <div
                 data-interactive="true"
-                className="absolute top-3.5 right-4 z-20 flex flex-col items-end gap-2 max-w-[min(620px,calc(100%-2rem))]"
+                className="hidden"
               >
                 <div className="relative">
                   <div
@@ -2545,17 +2537,8 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                   <span className="text-[#9e8e74]">/</span>
                   <span className="inline-flex items-center gap-1">
                     <span className="inline-block w-3.5 h-0.5 bg-[#2b5941]" />
-                    <span>稳固拉线</span>
+                    <span>关系连线（点击选类型）</span>
                   </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span className="inline-block w-3.5 border-t-2 border-dashed border-[#c59b45]" />
-                    <span>共证回响</span>
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span className="inline-block w-3.5 border-t-2 border-dashed border-[#b02b22]" />
-                    <span>抵牾警示</span>
-                  </span>
-                  <span className="hidden sm:inline text-[#9e8e74]">|</span>
                   <span className="hidden sm:inline text-[10px] font-mono-num text-[#5b4d3a]">
                     滚轮/双指缩放 · 拖空白/空格+拖/中键平移 · 双击放大
                   </span>
@@ -3043,150 +3026,11 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                       </g>
                     );
                   })}
-                  {/* 3. Shared Clue Echo Arcs (Shown in Echo lens OR live on clue card hover) */}
-                  {(graphLens === 'echo' || hoveredClueId !== null) &&
-                    graphAnalysis.sharedClueEchoes
-                      .filter((echo) => hoveredClueId === null || echo.clueId === hoveredClueId)
-                      .slice(0, hoveredClueId !== null ? 8 : 4)
-                      .map((echo, eIdx) => {
-                        const pairs: [TruthId, TruthId][] = [];
-                        for (let i = 0; i < echo.nodeIds.length; i += 1) {
-                          for (let j = i + 1; j < echo.nodeIds.length; j += 1) {
-                            pairs.push([echo.nodeIds[i], echo.nodeIds[j]]);
-                          }
-                        }
-                        return pairs.map(([a, b], pIdx) => {
-                          const arc = computeOverlayArc(
-                            a,
-                            b,
-                            nodePositions,
-                            cardHeights,
-                            80 + ((eIdx + pIdx) % 3) * 38
-                          );
-                          return (
-                            <g key={`echo-${echo.clueId}-${a}-${b}`}>
-                              <path
-                                d={arc.path}
-                                fill="none"
-                                stroke="#c59b45"
-                                strokeOpacity={hoveredClueId === echo.clueId ? 0.34 : 0.2}
-                                strokeWidth={hoveredClueId === echo.clueId ? 9 : 6}
-                                strokeLinecap="round"
-                              />
-                              <path
-                                d={arc.path}
-                                fill="none"
-                                stroke="#b88424"
-                                strokeWidth={hoveredClueId === echo.clueId ? 3.2 : 2.3}
-                                strokeDasharray="8 6"
-                                strokeLinecap="round"
-                                className="edge-flow-echo"
-                              />
-                              <circle cx={arc.startX} cy={arc.startY} r={4} fill="#e2be70" stroke="#4f3609" strokeWidth={1.3} />
-                              <circle cx={arc.endX} cy={arc.endY} r={4} fill="#e2be70" stroke="#4f3609" strokeWidth={1.3} />
-                            </g>
-                          );
-                        });
-                      })}
-
-                  {/* 4. Same-Suspect Resonance Arcs */}
-                  {(graphLens === 'echo' || activeSuspectEmblem !== null) &&
-                    graphAnalysis.suspectResonances
-                      .filter(
-                        (grp) =>
-                          activeSuspectEmblem === null || grp.emblem === activeSuspectEmblem
-                      )
-                      .map((grp, gIdx) => {
-                        const pairs: [TruthId, TruthId][] = [];
-                        for (let i = 0; i < grp.nodeIds.length - 1; i += 1) {
-                          pairs.push([grp.nodeIds[i], grp.nodeIds[i + 1]]);
-                        }
-                        return pairs.map(([a, b], pIdx) => {
-                          const arc = computeOverlayArc(
-                            a,
-                            b,
-                            nodePositions,
-                            cardHeights,
-                            115 + ((gIdx + pIdx) % 2) * 44
-                          );
-                          return (
-                            <g key={`res-${grp.emblem}-${a}-${b}`}>
-                              <path
-                                d={arc.path}
-                                fill="none"
-                                stroke="#8f6319"
-                                strokeOpacity={0.22}
-                                strokeWidth={10}
-                                strokeLinecap="round"
-                              />
-                              <path
-                                d={arc.path}
-                                fill="none"
-                                stroke="#6e4a10"
-                                strokeWidth={2.8}
-                                strokeDasharray="11 5 3 5"
-                                className="edge-flow-echo"
-                              />
-                            </g>
-                          );
-                        });
-                      })}
-
-                  {/* 5. Global Cross-Dossier Contradiction Warning Arcs */}
-                  {graphAnalysis.contradictions
-                    .filter(
-                      (c) =>
-                        graphLens === 'tension' ||
-                        activeContradictionId === c.id ||
-                        graphLens === 'all'
-                    )
-                    .map((c, cIdx) => {
-                      const selected = activeContradictionId === c.id;
-                      const arc = computeOverlayArc(
-                        c.nodeA,
-                        c.nodeB,
-                        nodePositions,
-                        cardHeights,
-                        92 + (cIdx % 3) * 34
-                      );
-                      return (
-                        <g
-                          key={`contradict-${c.id}`}
-                          style={{
-                            opacity:
-                              activeContradictionId && !selected
-                                ? 0.2
-                                : graphLens === 'tension' || selected
-                                ? 1
-                                : 0.72,
-                          }}
-                        >
-                          <path
-                            d={arc.path}
-                            fill="none"
-                            stroke="#8c2e26"
-                            strokeOpacity={selected ? 0.36 : 0.2}
-                            strokeWidth={selected ? 11 : 7}
-                            strokeLinecap="round"
-                          />
-                          <path
-                            d={arc.path}
-                            fill="none"
-                            stroke="#b32d22"
-                            strokeWidth={selected ? 3.8 : 2.6}
-                            strokeDasharray="8 5"
-                            strokeLinecap="round"
-                            className="edge-flow-contradict"
-                          />
-                          <circle cx={arc.startX} cy={arc.startY} r={5} fill="#b32d22" stroke="#faf3e3" strokeWidth={1.5} />
-                          <circle cx={arc.endX} cy={arc.endY} r={5} fill="#b32d22" stroke="#faf3e3" strokeWidth={1.5} />
-                        </g>
-                      );
-                    })}
+                  {/* Cross-truth relation, echo, resonance, and contradiction arcs removed */}
                 </svg>
 
-                {/* Upright Engraved Suspect Resonance Monogram Medallions */}
-                {(graphLens === 'echo' || activeSuspectEmblem !== null) &&
+                {/* Cross-truth suspect resonance medallions & contradiction tags removed */}
+                {false &&
                   graphAnalysis.suspectResonances
                     .filter(
                       (grp) =>
@@ -3235,14 +3079,15 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                       });
                     })}
 
-                {/* Upright Clickable Contradiction Warning Tags */}
-                {graphAnalysis.contradictions
-                  .filter(
-                    (c) =>
-                      graphLens === 'tension' ||
-                      activeContradictionId === c.id ||
-                      graphLens === 'all'
-                  )
+                {/* Upright Clickable Contradiction Warning Tags (disabled — truths are independent) */}
+                {false &&
+                  graphAnalysis.contradictions
+                    .filter(
+                      (c) =>
+                        graphLens === 'tension' ||
+                        activeContradictionId === c.id ||
+                        graphLens === 'all'
+                    )
                   .map((c, cIdx) => {
                     const selected = activeContradictionId === c.id;
                     const arc = computeOverlayArc(
@@ -3347,16 +3192,9 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                     focusSets.hasActiveFocus && !isInFocus && !isSelected && !isClueMatch;
 
                   const statusLabel =
-                    relState.status === 'consistent' && relState.relationType
-                      ? `${RELATION_TYPES[relState.relationType].short} · 稳固`
-                      : relState.status === 'stale'
-                      ? '关联过期'
-                      : relState.status === 'conflict'
-                      ? '逻辑冲突'
-                      : '未牵线';
-
-                  const bridgeName =
-                    relState.bridgeClueId !== null ? CLUE_MAP[relState.bridgeClueId]?.name : null;
+                    relState.relationType
+                      ? `${RELATION_TYPES[relState.relationType].short} · 已关联`
+                      : '点击选关系';
 
                   return (
                     <button
@@ -3410,7 +3248,6 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                       </div>
                       <div className="text-[11px] opacity-85 truncate mt-0.5 font-mono-num">
                         {statusLabel}
-                        {bridgeName ? ` · ${bridgeName}` : ''}
                       </div>
                     </button>
                   );
@@ -4000,21 +3837,12 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                 };
                 const fromDef = TRUTH_MAP[link.from];
                 const toDef = TRUTH_MAP[link.to];
-                const bridgeName =
-                  relState.bridgeClueId !== null ? CLUE_MAP[relState.bridgeClueId]?.name : null;
-
                 const statusLabel =
-                  relState.status === 'consistent' && relState.relationType
-                    ? `${RELATION_TYPES[relState.relationType].short} · 已稳固`
-                    : relState.status === 'stale'
-                    ? '关联过期 · 需重审'
-                    : relState.status === 'conflict'
-                    ? '逻辑冲突 · 待修正'
-                    : '尚未牵线';
+                  relState.relationType
+                    ? `${RELATION_TYPES[relState.relationType].short} · 已关联`
+                    : '点击选关系';
 
-                const summary = relState.feedback
-                  ? relState.feedback
-                  : `${link.subtitle}。点击丝线即可判定关系类型并挂接桥梁线索。`;
+                const summary = `${link.subtitle}。点击丝线即可点选关系类型。`;
 
                 const vw = viewportRef.current?.clientWidth ?? 900;
                 const clampedX = Math.round(Math.max(150, Math.min(vw - 150, hoveredRelation.x)));
@@ -4036,12 +3864,8 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                       </span>
                       <span
                         className={
-                          relState.status === 'consistent'
+                          relState.relationType
                             ? 'text-[#89cfa5] font-semibold'
-                            : relState.status === 'stale'
-                            ? 'text-[#e8c074] font-semibold'
-                            : relState.status === 'conflict'
-                            ? 'text-[#f09d97] font-semibold'
                             : 'text-[#d9d0bf]'
                         }
                       >
@@ -4052,9 +3876,6 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                       {link.title}
                       {relState.relationType ? ` · ${RELATION_TYPES[relState.relationType].label}` : ''}
                     </div>
-                    {bridgeName && (
-                      <div className="text-[11px] text-[#e0c796]">桥梁线索：{bridgeName}</div>
-                    )}
                     <p className="text-[11px] leading-relaxed text-[#dfd7c7]">{summary}</p>
                   </div>
                 );
@@ -4107,267 +3928,73 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                 </section>
               )}
 
-              {/* Active Relationship Liaison Sheet (Ruled Memo Pad + Brass Paperclip) */}
+              {/* Simplified Relation Type Selector (1-click, no bridge clue needed!) */}
               {activeRelationDef && activeRelationDraft && (
                 <section className="shrink-0 border-b-2 border-[#271d14] notebook-ruled pl-10 pr-3.5 py-3 space-y-2.5 relative shadow-[inset_0_-3px_8px_rgba(40,28,12,0.08)]">
                   <PaperclipSvg className="w-5 h-9 absolute -top-2 left-2.5 z-10" />
                   <div className="flex items-start justify-between gap-2">
-                    <div>
+                    <div className="min-w-0">
                       <div className="text-[11px] font-mono-num text-[#8c2e26] font-bold flex items-center gap-1">
-                        <GitBranch className="w-3.5 h-3.5" />
-                        <span>丝线照会笺 · 联动校勘</span>
+                        <Link2 className="w-3.5 h-3.5" />
+                        <span>真相间关系</span>
                       </div>
-                      <h3 className="text-sm font-display font-bold text-[#191714] mt-0.5">
+                      <h3 className="text-sm font-display font-bold text-[#191714] mt-0.5 truncate">
                         {activeRelationDef.title}
                       </h3>
-                      <p className="text-[11px] text-[#5c5345]">{activeRelationDef.subtitle}</p>
-                      {/* Belonging Conspiracy Chain Jump Chips */}
-                      {(() => {
-                        const memberChains = graphAnalysis.chains.filter((c) =>
-                          c.def.links.includes(activeRelationDef.id)
-                        );
-                        if (memberChains.length === 0) return null;
-                        return (
-                          <div className="flex flex-wrap items-center gap-1 mt-1">
-                            {memberChains.map((mc) => (
-                              <button
-                                key={mc.def.id}
-                                type="button"
-                                onClick={() => {
-                                  setGraphLens('chains');
-                                  focusChain(mc.def.id);
-                                }}
-                                className="px-1.5 py-0.5 text-[10px] font-bold border border-[#b59c72] bg-[#f6ecd2] text-[#543c14] hover:border-[#8c2e26] cursor-pointer whitespace-nowrap inline-flex items-center gap-1"
-                              >
-                                <span
-                                  className="w-1.5 h-1.5 rounded-full"
-                                  style={{ backgroundColor: mc.def.color }}
-                                />
-                                <span>{mc.def.shortTitle}链 {mc.consistentCount}/{mc.def.links.length}</span>
-                              </button>
-                            ))}
-                          </div>
-                        );
-                      })()}
+                      <p className="text-[11px] text-[#5c5345] truncate">
+                        {TRUTH_MAP[activeRelationDef.from].caseCode} ⇄ {TRUTH_MAP[activeRelationDef.to].caseCode} · 点选关系类型即可生效
+                      </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => setActiveRelationId(null)}
                       className="p-1 text-[#5c5345] hover:text-[#191714] cursor-pointer"
-                      aria-label="关闭关系检查器"
+                      aria-label="关闭关系面板"
                     >
                       <X className="w-4 h-4" />
                     </button>
                   </div>
-
-                  {/* Knotted Thread Endpoint Liaison Strip */}
-                  <div className="flex items-center gap-1.5 pt-0.5">
-                    {[activeRelationDef.from, activeRelationDef.to].map((tid, idx) => {
-                      const tDef = TRUTH_MAP[tid];
-                      const tDraft = truthDrafts[tid];
-                      const target = tDef.targets.find((x) => x.id === tDraft.verifiedTargetId);
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(Object.keys(RELATION_TYPES) as RelationTypeId[]).map((rt) => {
+                      const active = activeRelationDraft.relationType === rt;
                       return (
-                        <React.Fragment key={tid}>
-                          <button
-                            type="button"
-                            onClick={() => focusTruth(tid)}
-                            className="flex-1 min-w-0 text-left px-2 py-1.5 bg-[#fffdf5]/85 border border-[#b5a385] hover:border-[#191714] cursor-pointer transition-colors"
-                          >
-                            <div className="text-[11px] text-[#6d5f4a] font-mono-num">
-                              {tDef.caseCode}
-                            </div>
-                            <div className="text-xs font-bold text-[#191714] truncate">
-                              {tDef.title}
-                            </div>
-                            <div className="mt-0.5 text-[11px] truncate">
-                              {tDraft.status === 'verified' && target ? (
-                                <span className="text-[#2b5941] font-semibold">
-                                  定论：{target.label}
-                                </span>
-                              ) : (
-                                <span className="text-[#8c2e26]">尚未落章</span>
-                              )}
-                            </div>
-                          </button>
-                          {idx === 0 && (
-                            <svg
-                              viewBox="0 0 28 16"
-                              className="w-6 h-4 shrink-0 text-[#8c2e26]"
-                              aria-hidden="true"
-                            >
-                              <path
-                                d="M 1 8 Q 10 2, 14 8 T 27 8"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.8"
-                                strokeDasharray="3 2"
-                              />
-                              <circle cx="14" cy="8" r="2.5" fill="currentColor" />
-                            </svg>
-                          )}
-                        </React.Fragment>
+                        <button
+                          key={rt}
+                          type="button"
+                          onClick={() => {
+                            playPinSnap();
+                            onUpdateRelation(activeRelationDef.id, { relationType: rt });
+                          }}
+                          className={`px-2.5 py-2 text-left text-xs border transition-colors cursor-pointer flex items-center gap-1.5 ${
+                            active
+                              ? 'bg-[#2b5941] text-[#eefaf2] border-[#173626] font-bold shadow-[2px_2px_0_#173626]'
+                              : 'bg-[#fffdf6]/90 text-[#191714] border-[#9d8d72] hover:border-[#8c2e26] hover:bg-[#efe3c8]'
+                          }`}
+                          title={RELATION_TYPES[rt].desc}
+                        >
+                          {active && <Check className="w-3.5 h-3.5 shrink-0" />}
+                          <span>{RELATION_TYPES[rt].label}</span>
+                        </button>
                       );
                     })}
                   </div>
-
-                  {/* Relation Type Ink Stamp Selector */}
-                  <div>
-                    <div className="text-[11px] text-[#4c453a] mb-1 font-medium">
-                      1. 签注两案逻辑丝线
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {(Object.keys(RELATION_TYPES) as RelationTypeId[]).map((rt) => {
-                        const active = activeRelationDraft.relationType === rt;
-                        return (
-                          <button
-                            key={rt}
-                            type="button"
-                            onClick={() => {
-                              playClick(520);
-                              onUpdateRelation(activeRelationDef.id, { relationType: rt });
-                            }}
-                            className={`px-2.5 py-1 text-left text-xs border transition-colors cursor-pointer flex items-center gap-1 ${
-                              active
-                                ? 'bg-[#8c2e26] text-[#faf3e3] border-[#191714] font-bold shadow-[2px_2px_0_#191714]'
-                                : 'bg-[#fffdf6]/90 text-[#191714] border-[#9d8d72] hover:border-[#191714] hover:bg-[#efe3c8]'
-                            }`}
-                            title={RELATION_TYPES[rt].desc}
-                          >
-                            {active && <Check className="w-3 h-3 shrink-0" />}
-                            <span>{RELATION_TYPES[rt].label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Bridge Clue Signature Line */}
-                  <div>
-                    <div className="text-[11px] text-[#4c453a] mb-1 font-medium">
-                      2. 挂接桥梁物证（点选下方索引卡或拖入）
-                    </div>
-                    <div
-                      onDragOver={(e) => e.preventDefault()}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        const cid = Number(e.dataTransfer.getData('text/clue-id'));
-                        if (!Number.isNaN(cid) && collectedClues.has(cid)) {
-                          onUpdateRelation(activeRelationDef.id, { bridgeClueId: cid });
-                          setDraggingClueId(null);
-                          setArmedSlot(null);
-                        }
-                      }}
-                      className={`flex items-center justify-between gap-2 px-2 py-1.5 border-b-2 text-xs ${
-                        armedSlot?.kind === 'relation' && armedSlot.linkId === activeRelationDef.id
-                          ? 'bg-[#fae6e3] border-[#8c2e26]'
-                          : 'bg-[#fffdf6]/80 border-dashed border-[#7c6e59]'
-                      }`}
-                    >
+                  {activeRelationDraft.relationType && (
+                    <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px]">
+                      <span className="text-[#234d37] font-semibold">
+                        已选：{RELATION_TYPES[activeRelationDraft.relationType].label}
+                      </span>
                       <button
                         type="button"
                         onClick={() => {
-                          playClick(500);
-                          setArmedSlot(
-                            armedSlot?.kind === 'relation' &&
-                              armedSlot.linkId === activeRelationDef.id
-                              ? null
-                              : { kind: 'relation', linkId: activeRelationDef.id }
-                          );
+                          playClick(460);
+                          onUpdateRelation(activeRelationDef.id, { relationType: null });
                         }}
-                        className="flex-1 text-left cursor-pointer truncate"
+                        className="text-[#8c2e26] hover:underline cursor-pointer"
                       >
-                        {activeRelationDraft.bridgeClueId !== null ? (
-                          <span className="font-semibold text-[#191714]">
-                            桥梁物证：{CLUE_MAP[activeRelationDraft.bridgeClueId]?.name}
-                          </span>
-                        ) : armedSlot?.kind === 'relation' &&
-                          armedSlot.linkId === activeRelationDef.id ? (
-                          <span className="text-[#8c2e26] font-bold">
-                            ↓ 请点击下方任意物证卡挂接
-                          </span>
-                        ) : (
-                          <span className="text-[#5c5345]">点此从下方索引盒挑选桥梁物证…</span>
-                        )}
+                        清除关系
                       </button>
-                      {activeRelationDraft.bridgeClueId !== null && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onUpdateRelation(activeRelationDef.id, { bridgeClueId: null })
-                          }
-                          className="text-[#5c5345] hover:text-[#8c2e26] cursor-pointer"
-                          aria-label="清除桥梁线索"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      )}
                     </div>
-                    {/* Quick One-Click Collected Recommended Bridge Clue Chips */}
-                    {(() => {
-                      const recOwned = activeRelationDef.recommendedBridges.filter((cid) =>
-                        collectedClues.has(cid)
-                      );
-                      if (recOwned.length === 0) return null;
-                      return (
-                        <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                          <span className="text-[10px] text-[#6a5c46] shrink-0">快捷挂接：</span>
-                          {recOwned.slice(0, 6).map((cid) => {
-                            const clue = CLUE_MAP[cid];
-                            if (!clue) return null;
-                            const chosen = activeRelationDraft.bridgeClueId === cid;
-                            return (
-                              <button
-                                key={cid}
-                                type="button"
-                                onMouseEnter={() => setHoveredClueId(cid)}
-                                onMouseLeave={() => setHoveredClueId(null)}
-                                onClick={() => {
-                                  playClick(540);
-                                  onUpdateRelation(activeRelationDef.id, { bridgeClueId: cid });
-                                  setArmedSlot(null);
-                                }}
-                                className={`px-1.5 py-0.5 text-[10px] border cursor-pointer whitespace-nowrap transition-colors ${
-                                  chosen
-                                    ? 'bg-[#2b5941] text-[#ecfaf1] border-[#173626] font-bold'
-                                    : 'bg-[#fffdf6] text-[#2a2219] border-[#a69578] hover:border-[#8c2e26] hover:bg-[#f4e9cf]'
-                                }`}
-                              >
-                                {clue.name}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      );
-                    })()}
-                  </div>
-
-                  {activeRelationDraft.feedback && (
-                    <p
-                      className={`text-[11px] leading-relaxed px-2 py-1.5 border-b border-dashed ${
-                        activeRelationDraft.status === 'consistent'
-                          ? 'bg-[#e3efe7] border-[#78a88a] text-[#1b3d2b]'
-                          : 'bg-[#fae6e3] border-[#c5827b] text-[#8c2e26]'
-                      }`}
-                    >
-                      {activeRelationDraft.feedback}
-                    </p>
                   )}
-
-                  <div className="flex items-center justify-between gap-2 pt-0.5">
-                    <button
-                      type="button"
-                      onClick={() => onVerifyRelation(activeRelationDef.id)}
-                      className="flex-1 py-1.5 px-3 text-xs font-bold vermilion-ribbon hover:brightness-110 transition-all cursor-pointer"
-                    >
-                      打结并校准丝线
-                    </button>
-                    {activeRelationDraft.status === 'stale' && (
-                      <span className="text-[11px] text-[#8c2e26] flex items-center gap-1 shrink-0 font-semibold">
-                        <RotateCcw className="w-3 h-3" />
-                        案卷已改动
-                      </span>
-                    )}
-                  </div>
                 </section>
               )}
 
@@ -4505,15 +4132,15 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
             </aside>
           </div>
 
-          {/* Bottom Desk Blotter Global Linkage Strip */}
+          {/* Bottom Desk Blotter Independent Truth Summary Strip */}
           <footer
-            aria-label="全局联动与扩展状态面板"
-            className="shrink-0 walnut-frame text-[#e8dec9] border-t-2 border-[#8c2e26] px-4 py-2 flex flex-col lg:flex-row lg:items-center justify-between gap-2 text-xs"
+            aria-label="案卷独立核验状态"
+            className="shrink-0 walnut-frame text-[#e8dec9] border-t-2 border-[#8c2e26] px-4 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
           >
             <div className="flex items-center gap-3 shrink-0 flex-wrap">
               <div className="flex items-center gap-1.5 font-bold text-[#f1e7d2] whitespace-nowrap">
-                <GitBranch className="w-3.5 h-3.5 text-[#c59b45]" />
-                <span>丝线牵引总览</span>
+                <Stamp className="w-3.5 h-3.5 text-[#c59b45]" />
+                <span>独立案卷总览</span>
               </div>
               <div className="flex items-center gap-2 font-mono-num text-[#cbbda4] whitespace-nowrap">
                 <span>
@@ -4521,8 +4148,7 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                 </span>
                 <span aria-hidden="true">/</span>
                 <span>
-                  闭环 <strong className="text-[#8ad1a8]">{consistentLinks.length}</strong>/
-                  {visibleRelationLinks.length}
+                  已核验 <strong className="text-[#8ad1a8]">{verifiedCoreCount}</strong>/{CORE_TRUTH_NODES.length}
                 </span>
                 {unlockedSubNodes.length > 0 && (
                   <>
@@ -4540,74 +4166,18 @@ export const TruthCanvasModal: React.FC<TruthCanvasModalProps> = ({
                     </span>
                   </>
                 )}
-                {conflictLinks.length > 0 && (
-                  <span className="text-[#ef8e85] font-bold">/ 冲突 {conflictLinks.length}</span>
+                {visibleRelationLinks.length > 0 && (
+                  <>
+                    <span aria-hidden="true">/</span>
+                    <span>
+                      关系 <strong className="text-[#e2be70]">{consistentRelationCount}</strong>/{visibleRelationLinks.length}
+                    </span>
+                  </>
                 )}
-                <span aria-hidden="true">/</span>
-                <span className="text-[#e2be70]">共证 {totalEchoCount}</span>
-                {graphAnalysis.contradictions.length > 0 && (
-                  <span className="text-[#f09d97] font-bold">
-                    / 抵牾 {graphAnalysis.contradictions.length}
-                  </span>
-                )}
-                <span aria-hidden="true">/</span>
-                <span className="text-[#95d6af]">
-                  闭环链 {completedChainCount}/{CONSPIRACY_CHAINS.length}
-                </span>
               </div>
             </div>
-
-            <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center lg:justify-end gap-x-4 gap-y-1">
-              <div className="flex items-center gap-1.5 overflow-x-auto max-w-full pb-0.5 min-w-0">
-                <span className="text-[11px] font-bold text-[#95d6af] whitespace-nowrap shrink-0">
-                  已稳固：
-                </span>
-                {consistentLinks.length === 0 ? (
-                  <span className="text-[11px] text-[#9b8d77] whitespace-nowrap">尚无闭环红线</span>
-                ) : (
-                  consistentLinks.map((link) => {
-                    const relType = relationDrafts[link.id]?.relationType;
-                    return (
-                      <button
-                        key={link.id}
-                        type="button"
-                        onClick={() => focusRelation(link.id)}
-                        className="inline-flex items-center gap-1 pl-2 pr-2.5 py-0.5 text-[11px] bg-[#213b2d] border border-[#5ba37d] text-[#def4e6] hover:bg-[#2b4d3a] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                      >
-                        <Check className="w-3 h-3 shrink-0" />
-                        <span>
-                          {link.title}
-                          {relType ? `·${RELATION_TYPES[relType].short}` : ''}
-                        </span>
-                      </button>
-                    );
-                  })
-                )}
-              </div>
-
-              {staleLinks.length > 0 && (
-                <>
-                  <span className="hidden sm:inline text-[#6e5d48]" aria-hidden="true">
-                    /
-                  </span>
-                  <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                    <span className="text-[11px] font-bold text-[#e2be70] whitespace-nowrap shrink-0">
-                      待重审：
-                    </span>
-                    {staleLinks.map((link) => (
-                      <button
-                        key={link.id}
-                        type="button"
-                        onClick={() => focusRelation(link.id)}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] bg-[#3d2d16] border border-[#c59b45] text-[#f5dfb0] hover:bg-[#503b1d] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                      >
-                        <RotateCcw className="w-3 h-3 shrink-0" />
-                        <span>{link.title}</span>
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
+            <div className="text-[11px] text-[#b8aa92]">
+              点击两张真相之间的连线，选择关系类型即可标记关联。
             </div>
           </footer>
         </div>

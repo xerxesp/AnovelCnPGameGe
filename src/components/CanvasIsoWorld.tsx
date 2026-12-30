@@ -125,25 +125,32 @@ import {
   tileHash,
 } from '../engine/infiniteGround';
 import {
-  playDoorTransition,
   playFootstep,
   playTramBellDing,
   updateSpatialAmbience,
   type FootstepSurface,
 } from '../utils/sound';
 import {
-  INTERIOR_ROOMS,
-  WORLD_DOORWAYS,
-  drawInteriorRoomScene,
-  findNearestInteriorNote,
-  findNearestInteriorPortal,
-  findNearestWorldDoorway,
-  isInteriorPointBlocked,
-  screenToInteriorGrid,
-  type InteriorPortal,
-  type InteriorRoomId,
-  type WorldDoorway,
-} from '../engine/interiorSpaces';
+  CUTAWAY_BUILDINGS,
+  LAYER_DECKS,
+  LAYER_HEIGHT_PX,
+  STAIR_RAMPS,
+  drawBuildingInteriorFloor,
+  drawStairTrenchOpeningOn1F,
+  drawSubterraneanDeck,
+  drawUpperDeckLayer,
+  findBuildingAt,
+  findDeckById,
+  findMultiLayerNoteAt,
+  findStairAt,
+  getActiveDeckForLayer,
+  isExteriorEntityBlocked,
+  isLayerWalkBlocked,
+  resolveMultiLayerBadge,
+  sampleStairElevation,
+  type FloorLayer,
+  type WalkableDeck,
+} from '../engine/multiLayerWorld';
 import {
   computeMicroWeatherMod,
   createLivingYardState,
@@ -4767,42 +4774,22 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     title: null,
   });
   const floorStatusKeyRef = useRef('1F|');
-  const activeInteriorRef = useRef<InteriorRoomId | null>(null);
-  const pendingDoorwayRef = useRef<WorldDoorway | null>(null);
-  const transitionFadeRef = useRef<{
-    alpha: number;
-    dir: 'in' | 'out' | 'idle';
-    onMid?: () => void;
-  }>({ alpha: 0, dir: 'idle' });
-  const fadeOverlayElRef = useRef<HTMLDivElement | null>(null);
-  const interiorSimRef = useRef<{
-    gx: number;
-    gy: number;
-    targetX: number | null;
-    targetY: number | null;
-    facingDir: 1 | -1;
-    facingBlend: number;
-    isBackView: boolean;
-    stridePhase: number;
-    walkBlend: number;
-    lastStepIndex: number;
-    hoverTile: GridPoint | null;
+  const multiLayerRef = useRef<{
+    b1Reveal: number;
+    roofAlpha: Record<string, number>;
+    deckAlpha: Record<string, number>;
+    deckWalkTarget: GridPoint | null;
     activeNote: string | null;
     noteUntil: number;
+    lastLayer: FloorLayer;
   }>({
-    gx: 4.5,
-    gy: 6.2,
-    targetX: null,
-    targetY: null,
-    facingDir: 1,
-    facingBlend: 1,
-    isBackView: true,
-    stridePhase: 0,
-    walkBlend: 0,
-    lastStepIndex: 0,
-    hoverTile: null,
+    b1Reveal: 0,
+    roofAlpha: Object.fromEntries(CUTAWAY_BUILDINGS.map((b) => [b.id, 1])),
+    deckAlpha: Object.fromEntries(LAYER_DECKS.map((d) => [d.id, 0])),
+    deckWalkTarget: null,
     activeNote: null,
     noteUntil: 0,
+    lastLayer: 0,
   });
 
   useEffect(() => {
@@ -4994,6 +4981,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     activeQuarterId: 'core_yard',
     prevBackdropZone: mapId as MapId,
     backdropFade: 1,
+    layer: 0 as FloorLayer,
+    elevationZ: 0,
   });
 
   // Reusable per-frame scratch buffers to eliminate GC churn inside the 60fps RAF loop
@@ -5341,133 +5330,6 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     setFloorStatus({ badge, title });
   }, []);
 
-  const beginFadeTransition = useCallback((onMid: () => void) => {
-    const tr = transitionFadeRef.current;
-    tr.dir = 'in';
-    tr.onMid = onMid;
-    if (tr.alpha <= 0.01) tr.alpha = 0.02;
-  }, []);
-
-  const triggerWorldDoorway = useCallback(
-    (door: WorldDoorway) => {
-      const sim = simRef.current;
-      sim.path = [];
-      sim.pendingInteract = null;
-      sim.keysDown.clear();
-      pendingDoorwayRef.current = null;
-
-      if (door.targetKind === 'world' && door.worldTarget) {
-        playDoorTransition('cellar');
-        const target = door.worldTarget;
-        const isGoingDown = door.targetFloorLevel === 'basement';
-        beginFadeTransition(() => {
-          activeInteriorRef.current = null;
-          sim.px = target.x;
-          sim.py = target.y;
-          sim.velX = 0;
-          sim.velY = 0;
-          const iso = gridToIso(target.x + 0.5, target.y + 0.5);
-          sim.camX = iso.x;
-          sim.camY = iso.y;
-          sim.prevCamX = iso.x;
-          sim.prevCamY = iso.y;
-          sim.camPanOffsetX = 0;
-          sim.camPanOffsetY = 0;
-          const nextCore = resolveCoreDistrictAt(target.x, target.y);
-          if (nextCore && nextCore !== sim.activeZone) {
-            if (sim.activeZone) sim.prevBackdropZone = sim.activeZone;
-            sim.activeZone = nextCore;
-            sim.backdropFade = 0;
-            latestRef.current.onDistrictZoneChange(nextCore);
-          }
-          latestRef.current.onSyncPlayerPos({
-            x: Math.round(target.x * 10) / 10,
-            y: Math.round(target.y * 10) / 10,
-          });
-          syncFloorStatus(isGoingDown ? 'B1' : '1F', isGoingDown ? '无名者地库' : null);
-          setHoveredTarget(null);
-          setNearbyPrompt(null);
-        });
-        return;
-      }
-
-      if (door.targetKind === 'room' && door.targetRoomId) {
-        const room = INTERIOR_ROOMS[door.targetRoomId];
-        if (!room) return;
-        playDoorTransition('door');
-        beginFadeTransition(() => {
-          activeInteriorRef.current = room.id;
-          const iSim = interiorSimRef.current;
-          iSim.gx = room.spawn.x;
-          iSim.gy = room.spawn.y;
-          iSim.targetX = null;
-          iSim.targetY = null;
-          iSim.walkBlend = 0;
-          iSim.isBackView = true;
-          iSim.activeNote = null;
-          iSim.noteUntil = 0;
-          iSim.hoverTile = null;
-          syncFloorStatus(room.floorBadge, room.title);
-          setHoveredTarget(null);
-          setNearbyPrompt(null);
-        });
-      }
-    },
-    [beginFadeTransition, syncFloorStatus]
-  );
-
-  const triggerInteriorPortal = useCallback(
-    (portal: InteriorPortal) => {
-      const sim = simRef.current;
-      sim.keysDown.clear();
-      const iSim = interiorSimRef.current;
-      iSim.targetX = null;
-      iSim.targetY = null;
-      if (portal.targetKind === 'room' && portal.targetRoomId) {
-        const nextRoom = INTERIOR_ROOMS[portal.targetRoomId];
-        if (!nextRoom) return;
-        playDoorTransition('stairs');
-        beginFadeTransition(() => {
-          activeInteriorRef.current = nextRoom.id;
-          iSim.gx = portal.targetSpawn?.x ?? nextRoom.spawn.x;
-          iSim.gy = portal.targetSpawn?.y ?? nextRoom.spawn.y;
-          iSim.walkBlend = 0;
-          iSim.activeNote = null;
-          iSim.noteUntil = 0;
-          iSim.hoverTile = null;
-          syncFloorStatus(nextRoom.floorBadge, nextRoom.title);
-        });
-        return;
-      }
-      if (portal.targetKind === 'world' && portal.worldTarget) {
-        const out = portal.worldTarget;
-        playDoorTransition('door');
-        beginFadeTransition(() => {
-          activeInteriorRef.current = null;
-          sim.px = out.x;
-          sim.py = out.y;
-          sim.velX = 0;
-          sim.velY = 0;
-          const iso = gridToIso(out.x + 0.5, out.y + 0.5);
-          sim.camX = iso.x;
-          sim.camY = iso.y;
-          sim.prevCamX = iso.x;
-          sim.prevCamY = iso.y;
-          sim.camPanOffsetX = 0;
-          sim.camPanOffsetY = 0;
-          latestRef.current.onSyncPlayerPos({
-            x: Math.round(out.x * 10) / 10,
-            y: Math.round(out.y * 10) / 10,
-          });
-          syncFloorStatus(isInsideCellarInterior(out.x, out.y) ? 'B1' : '1F', null);
-          setHoveredTarget(null);
-          setNearbyPrompt(null);
-        });
-      }
-    },
-    [beginFadeTransition, syncFloorStatus]
-  );
-
   // Keyboard controls: WASD / Arrows walking, Space Inspect Highlight, E Interact nearest
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -5476,24 +5338,6 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
       const k = e.key.toLowerCase();
-      if (k === 'm') {
-        e.preventDefault();
-        latestRef.current.onOpenWorldMap?.();
-        return;
-      }
-      if (k === 'escape') {
-        const activeId = activeInteriorRef.current;
-        if (activeId) {
-          e.preventDefault();
-          const room = INTERIOR_ROOMS[activeId];
-          const preferred =
-            room.portals.find((p) => p.targetKind === 'world') ??
-            room.portals.find((p) => p.floorHint === 'ground') ??
-            room.portals[0];
-          if (preferred) triggerInteriorPortal(preferred);
-          return;
-        }
-      }
       if (k === ' ') {
         e.preventDefault();
         setInspectHighlight((v) => !v);
@@ -5501,23 +5345,16 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       }
       if (k === 'e') {
         e.preventDefault();
-        const activeRoomId = activeInteriorRef.current;
-        if (activeRoomId) {
-          const room = INTERIOR_ROOMS[activeRoomId];
-          const iSim = interiorSimRef.current;
-          const portal = findNearestInteriorPortal(room, iSim.gx, iSim.gy, 1.85);
-          if (portal) {
-            triggerInteriorPortal(portal);
-            return;
-          }
-          const noteItem = findNearestInteriorNote(room, iSim.gx, iSim.gy, 2.35);
-          if (noteItem?.inspectNote) {
-            iSim.activeNote = noteItem.inspectNote;
-            iSim.noteUntil = performance.now() + 5200;
-          }
+        const sim = simRef.current;
+        const ml = multiLayerRef.current;
+        const activeDeck = getActiveDeckForLayer(sim.px + 0.5, sim.py + 0.5, sim.layer);
+        const noteItem = findMultiLayerNoteAt(sim.px + 0.5, sim.py + 0.5, sim.layer, activeDeck, 2.2);
+        if (noteItem?.inspectNote) {
+          ml.activeNote = noteItem.inspectNote;
+          ml.noteUntil = performance.now() + 5200;
           return;
         }
-        const sim = simRef.current;
+        if (sim.layer !== 0) return;
         const {
           resolvedEntities: ents,
           worldBlueprint: wb,
@@ -5563,30 +5400,17 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             bestTarget = { type: 'tram', station: ts };
           }
         }
-        const nearDoor = findNearestWorldDoorway(sim.px, sim.py, 1.05);
-        if (nearDoor) {
-          const doorDist = Math.hypot(sim.px - nearDoor.gx, sim.py - nearDoor.gy);
-          if (!bestTarget || doorDist < bestDist + 0.35) {
-            triggerWorldDoorway(nearDoor);
-            return;
-          }
-        }
         if (bestTarget) commandInteract(bestTarget);
         return;
       }
 
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
         simRef.current.keysDown.add(k);
-        if (activeInteriorRef.current) {
-          interiorSimRef.current.targetX = null;
-          interiorSimRef.current.targetY = null;
-        } else {
-          simRef.current.path = [];
-          simRef.current.pendingInteract = null;
-          pendingDoorwayRef.current = null;
-          simRef.current.camPanOffsetX = 0;
-          simRef.current.camPanOffsetY = 0;
-        }
+        simRef.current.path = [];
+        simRef.current.pendingInteract = null;
+        multiLayerRef.current.deckWalkTarget = null;
+        simRef.current.camPanOffsetX = 0;
+        simRef.current.camPanOffsetY = 0;
       }
     };
 
@@ -5606,7 +5430,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [commandInteract, triggerInteriorPortal, triggerWorldDoorway]);
+  }, [commandInteract]);
 
   // Main 60fps Canvas Render & Simulation Loop
   useEffect(() => {
@@ -5669,156 +5493,10 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       prevCombatActiveRef.current = Boolean(liveCombat);
 
       const sim = simRef.current;
-
-      // Smooth fade transition between floors/rooms/cellar
-      const tr = transitionFadeRef.current;
-      if (tr.dir === 'in') {
-        tr.alpha = Math.min(1, tr.alpha + dt * 5.2);
-        if (tr.alpha >= 1) {
-          const mid = tr.onMid;
-          tr.onMid = undefined;
-          tr.dir = 'out';
-          mid?.();
-        }
-      } else if (tr.dir === 'out') {
-        tr.alpha = Math.max(0, tr.alpha - dt * 4.1);
-        if (tr.alpha <= 0) tr.dir = 'idle';
+      const ml = multiLayerRef.current;
+      if (ml.activeNote && now > ml.noteUntil) {
+        ml.activeNote = null;
       }
-      if (fadeOverlayElRef.current) {
-        fadeOverlayElRef.current.style.opacity = tr.alpha > 0.005 ? tr.alpha.toFixed(3) : '0';
-      }
-
-      // Dedicated cutaway room loop when player is inside an enterable 1F/2F interior
-      const activeRoomId = activeInteriorRef.current;
-      if (activeRoomId) {
-        const room = INTERIOR_ROOMS[activeRoomId];
-        const iSim = interiorSimRef.current;
-        pixiAtmoRef.current?.setVisible(false);
-
-        let movedDist = 0;
-        let dx = 0;
-        let dy = 0;
-        if (!disabled && tr.dir === 'idle') {
-          let kx = 0;
-          let ky = 0;
-          if (sim.keysDown.has('w') || sim.keysDown.has('arrowup')) { kx -= 1; ky -= 1; }
-          if (sim.keysDown.has('s') || sim.keysDown.has('arrowdown')) { kx += 1; ky += 1; }
-          if (sim.keysDown.has('a') || sim.keysDown.has('arrowleft')) { kx -= 1; ky += 1; }
-          if (sim.keysDown.has('d') || sim.keysDown.has('arrowright')) { kx += 1; ky -= 1; }
-          const speed = 3.45;
-          if (kx !== 0 || ky !== 0) {
-            const len = Math.hypot(kx, ky);
-            dx = (kx / len) * speed * dt;
-            dy = (ky / len) * speed * dt;
-            iSim.targetX = null;
-            iSim.targetY = null;
-          } else if (iSim.targetX !== null && iSim.targetY !== null) {
-            const tx = iSim.targetX - iSim.gx;
-            const ty = iSim.targetY - iSim.gy;
-            const d = Math.hypot(tx, ty);
-            if (d <= 0.14) {
-              iSim.targetX = null;
-              iSim.targetY = null;
-            } else {
-              const step = Math.min(d, speed * dt);
-              dx = (tx / d) * step;
-              dy = (ty / d) * step;
-            }
-          }
-          if (dx !== 0 || dy !== 0) {
-            const tryX = iSim.gx + dx;
-            const tryY = iSim.gy + dy;
-            if (!isInteriorPointBlocked(room, tryX, iSim.gy)) {
-              movedDist += Math.abs(dx);
-              iSim.gx = tryX;
-            }
-            if (!isInteriorPointBlocked(room, iSim.gx, tryY)) {
-              movedDist += Math.abs(dy);
-              iSim.gy = tryY;
-            }
-            const isoV = gridToIso(dx, dy);
-            if (Math.abs(isoV.x) > 0.008) iSim.facingDir = isoV.x >= 0 ? 1 : -1;
-            if (isoV.y < -0.015) iSim.isBackView = true;
-            else if (isoV.y > 0.012) iSim.isBackView = false;
-          }
-        }
-        const instSpeed = dt > 0.0001 ? movedDist / dt : 0;
-        iSim.facingBlend += (iSim.facingDir - iSim.facingBlend) * (1 - Math.exp(-15 * dt));
-        iSim.stridePhase += movedDist * 4.4;
-        const targetBlend = Math.min(1, instSpeed / 1.5);
-        iSim.walkBlend += (targetBlend - iSim.walkBlend) * (1 - Math.exp(-13 * dt));
-        if (iSim.walkBlend < 0.005) iSim.walkBlend = 0;
-
-        const stepIdx = Math.floor((iSim.stridePhase + Math.PI * 0.5) / Math.PI);
-        if (stepIdx !== iSim.lastStepIndex) {
-          iSim.lastStepIndex = stepIdx;
-          if (iSim.walkBlend > 0.28) {
-            let floorType: FootstepSurface = room.defaultFloor;
-            for (const rug of room.rugs) {
-              if (iSim.gx >= rug.x0 && iSim.gx <= rug.x1 && iSim.gy >= rug.y0 && iSim.gy <= rug.y1) {
-                floorType = rug.tile;
-              }
-            }
-            playFootstep(floorType);
-          }
-        }
-
-        if (iSim.activeNote && now > iSim.noteUntil) {
-          iSim.activeNote = null;
-        }
-
-        if (now - lastPromptCheck > 200) {
-          lastPromptCheck = now;
-          const pNear = findNearestInteriorPortal(room, iSim.gx, iSim.gy, 1.7);
-          if (pNear) {
-            setNearbyPrompt((prev) => (prev === pNear.label ? prev : pNear.label));
-          } else {
-            const noteNear = findNearestInteriorNote(room, iSim.gx, iSim.gy, 2.2);
-            const promptText = noteNear ? '查看细节' : null;
-            setNearbyPrompt((prev) => (prev === promptText ? prev : promptText));
-          }
-        }
-
-        if (now - lastSpatialAudioAtRef.current > 220) {
-          lastSpatialAudioAtRef.current = now;
-          updateSpatialAmbience({
-            rainIntensity: atmoRef.current.rainIntensity * 0.65,
-            harborProximity: activeRoomId.startsWith('harbor_') ? 0.72 : 0.1,
-            inCellar: true,
-            tramProximity: 0,
-            tramSpeed: 0,
-          });
-        }
-
-        const ctxInt = canvas.getContext('2d');
-        if (ctxInt) {
-          const dpr = Math.min(window.devicePixelRatio || 1, 2);
-          const viewW = canvas.width / dpr;
-          const viewH = canvas.height / dpr;
-          ctxInt.save();
-          ctxInt.scale(dpr, dpr);
-          drawInteriorRoomScene(
-            ctxInt,
-            room,
-            viewW,
-            viewH,
-            iSim.gx,
-            iSim.gy,
-            iSim.facingBlend,
-            iSim.isBackView,
-            iSim.stridePhase,
-            iSim.walkBlend,
-            iSim.hoverTile,
-            now,
-            atmoRef.current.rainIntensity,
-            iSim.activeNote
-          );
-          ctxInt.restore();
-        }
-        rafId = requestAnimationFrame(frame);
-        return;
-      }
-
       let isWalking = false;
 
       // 1. Update player movement with smooth accel/decel, A* cornering, distance-locked stride & 2.5D turning
@@ -5907,6 +5585,17 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             targetVx = (dx / dist) * moveSpeed * arriveScale;
             targetVy = (dy / dist) * moveSpeed * arriveScale;
           }
+        } else if (ml.deckWalkTarget) {
+          const dx = ml.deckWalkTarget.x - (sim.px + 0.5);
+          const dy = ml.deckWalkTarget.y - (sim.py + 0.5);
+          const dist = Math.hypot(dx, dy);
+          if (dist <= 0.14) {
+            ml.deckWalkTarget = null;
+          } else {
+            const arriveScale = Math.max(0.35, Math.min(1, dist / 0.45));
+            targetVx = (dx / dist) * moveSpeed * arriveScale;
+            targetVy = (dy / dist) * moveSpeed * arriveScale;
+          }
         }
       }
 
@@ -5932,7 +5621,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         unlockedTruths: uTruths,
       };
 
-      if (!liveCombat && !disabled) {
+      const activeDeckPre = getActiveDeckForLayer(sim.px + 0.5, sim.py + 0.5, sim.layer);
+      if (!liveCombat && !disabled && sim.layer === 0) {
         const depen = resolveCirclePosition(sim.px + 0.5, sim.py + 0.5, BODY_R, colCtx, 4);
         if (depen.collided) {
           sim.px = depen.x - 0.5;
@@ -5951,27 +5641,105 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       if (!liveCombat && (Math.abs(sim.velX) > 0.001 || Math.abs(sim.velY) > 0.001)) {
         const nextX = sim.px + sim.velX * dt;
         const nextY = sim.py + sim.velY * dt;
-        const movedRes = moveCircleWithCollision(
-          sim.px + 0.5,
-          sim.py + 0.5,
-          nextX + 0.5,
-          nextY + 0.5,
-          BODY_R,
-          colCtx
-        );
-        const rx = movedRes.x - 0.5;
-        const ry = movedRes.y - 0.5;
-        if (movedRes.collided) {
-          // Damp blocked velocity component so corner sliding stays crisp and responsive
-          if (Math.abs(rx - nextX) > 0.002 && Math.abs(rx - sim.px) < Math.abs(sim.velX * dt) * 0.25) {
+        if (sim.layer === 0) {
+          const movedRes = moveCircleWithCollision(
+            sim.px + 0.5,
+            sim.py + 0.5,
+            nextX + 0.5,
+            nextY + 0.5,
+            BODY_R,
+            colCtx
+          );
+          let rx = movedRes.x - 0.5;
+          let ry = movedRes.y - 0.5;
+          // Apply thin walk-in building interior wall & furnishing collision (doorways stay wide open!)
+          if (isLayerWalkBlocked(rx + 0.5, sim.py + 0.5, 0, null, BODY_R)) {
+            rx = sim.px;
             sim.velX = 0;
           }
-          if (Math.abs(ry - nextY) > 0.002 && Math.abs(ry - sim.py) < Math.abs(sim.velY * dt) * 0.25) {
+          if (isLayerWalkBlocked(rx + 0.5, ry + 0.5, 0, null, BODY_R)) {
+            ry = sim.py;
             sim.velY = 0;
           }
+          if (movedRes.collided) {
+            if (Math.abs(rx - nextX) > 0.002 && Math.abs(rx - sim.px) < Math.abs(sim.velX * dt) * 0.25) {
+              sim.velX = 0;
+            }
+            if (Math.abs(ry - nextY) > 0.002 && Math.abs(ry - sim.py) < Math.abs(sim.velY * dt) * 0.25) {
+              sim.velY = 0;
+            }
+          }
+          sim.px = rx;
+          sim.py = ry;
+        } else {
+          // On B1 underground cellar OR 2F upper deck: collide purely against the active deck walls & railings!
+          let rx = sim.px;
+          let ry = sim.py;
+          if (!isLayerWalkBlocked(nextX + 0.5, sim.py + 0.5, sim.layer, activeDeckPre, BODY_R)) {
+            rx = nextX;
+          } else {
+            sim.velX = 0;
+          }
+          if (!isLayerWalkBlocked(rx + 0.5, nextY + 0.5, sim.layer, activeDeckPre, BODY_R)) {
+            ry = nextY;
+          } else {
+            sim.velY = 0;
+          }
+          sim.px = rx;
+          sim.py = ry;
         }
-        sim.px = rx;
-        sim.py = ry;
+      }
+
+      // TRUE CONTINUOUS STAIR ELEVATION: walking tread-by-tread seamlessly transitions B1 <-> 1F <-> 2F!
+      const footX = sim.px + 0.5;
+      const footY = sim.py + 0.5;
+      const stairNow = findStairAt(footX, footY, 0.06);
+      let targetElev = sim.layer as number;
+      if (stairNow) {
+        const stairLinksCurrent =
+          stairNow.fromLayer === sim.layer || stairNow.toLayer === sim.layer;
+        if (stairLinksCurrent) {
+          targetElev = sampleStairElevation(stairNow, footX, footY);
+          const nextLayer: FloorLayer =
+            targetElev < -0.5 ? -1 : targetElev > 0.5 ? 1 : 0;
+          if (nextLayer !== sim.layer) {
+            sim.layer = nextLayer;
+          }
+        }
+      } else {
+        // Safety clamp if player walked cleanly off the stair edge onto a deck or back to 1F
+        const onDeck = getActiveDeckForLayer(footX, footY, sim.layer);
+        if (sim.layer !== 0 && !onDeck) {
+          sim.layer = 0;
+          targetElev = 0;
+        }
+      }
+      sim.elevationZ += (targetElev - sim.elevationZ) * (1 - Math.exp(-16 * dt));
+      if (Math.abs(sim.elevationZ - targetElev) < 0.004) sim.elevationZ = targetElev;
+
+      // Smooth dynamic roof cutaway & B1/2F deck reveal alphas (zero black-screen fade!)
+      const activeDeckNow: WalkableDeck | null = getActiveDeckForLayer(footX, footY, sim.layer);
+      const onB1Stair = stairNow?.id === 'stair_yard_b1';
+      const targetB1 = sim.layer === -1 || (onB1Stair && sim.elevationZ < -0.1) ? 1 : 0;
+      ml.b1Reveal += (targetB1 - ml.b1Reveal) * (1 - Math.exp(-7.5 * dt));
+      if (ml.b1Reveal < 0.004) ml.b1Reveal = 0;
+
+      const curBldg = sim.layer === 0 ? findBuildingAt(footX, footY, 0.15) : null;
+      for (const b of CUTAWAY_BUILDINGS) {
+        const insideOrAbove =
+          curBldg?.id === b.id ||
+          (activeDeckNow?.buildingId === b.id) ||
+          (stairNow?.buildingId === b.id && sim.elevationZ > 0.05);
+        const goalRoof = insideOrAbove ? 0 : 1;
+        ml.roofAlpha[b.id] = (ml.roofAlpha[b.id] ?? 1) + (goalRoof - (ml.roofAlpha[b.id] ?? 1)) * (1 - Math.exp(-8 * dt));
+      }
+      for (const d of LAYER_DECKS) {
+        if (d.layer !== 1) continue;
+        const onThis =
+          activeDeckNow?.id === d.id ||
+          (stairNow?.deckId === d.id && sim.elevationZ > 0.1);
+        const goalDeck = onThis ? 1 : 0;
+        ml.deckAlpha[d.id] = (ml.deckAlpha[d.id] ?? 0) + (goalDeck - (ml.deckAlpha[d.id] ?? 0)) * (1 - Math.exp(-8 * dt));
       }
 
       const actualDx = sim.px - prevPx;
@@ -6057,12 +5825,6 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       }
 
       if (!disabled) {
-        // Trigger pending clicked doorway once player walks near threshold
-        const pDoor = pendingDoorwayRef.current;
-        if (pDoor && Math.hypot(sim.px - pDoor.gx, sim.py - pDoor.gy) <= pDoor.triggerRadius * 0.95) {
-          triggerWorldDoorway(pDoor);
-        }
-
         // Only trigger core district transitions when actually inside a historic core area
         // (outer-city roaming updates activeQuarterLabel silently without deducting time or unlocking truths)
         const nextCoreZone = resolveCoreDistrictAt(sim.px, sim.py);
@@ -6075,7 +5837,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         if (isInsideCellarInterior(sim.px, sim.py)) {
           syncFloorStatus('B1', '无名者地库');
         } else {
-          syncFloorStatus('1F', null);
+          const fs = resolveMultiLayerBadge(sim.px + 0.5, sim.py + 0.5, sim.layer, activeDeckNow);
+          syncFloorStatus(fs.badge, fs.title);
         }
 
         // Throttled position sync to App state for localStorage persistence
@@ -6146,8 +5909,19 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             0.24,
             colCtx
           );
-          const nx = npcRes.x - 0.5;
-          const ny = npcRes.y - 0.5;
+          let nx = npcRes.x - 0.5;
+          let ny = npcRes.y - 0.5;
+          // Prevent street NPCs from walking into walk-in buildings or the open B1 stair trench
+          if (isExteriorEntityBlocked(nx + 0.5, ny + 0.5, 0.24)) {
+            if (!isExteriorEntityBlocked(nx + 0.5, m.gy + 0.5, 0.24)) {
+              ny = m.gy;
+            } else if (!isExteriorEntityBlocked(m.gx + 0.5, ny + 0.5, 0.24)) {
+              nx = m.gx;
+            } else {
+              nx = m.gx;
+              ny = m.gy;
+            }
+          }
           npcMovedDist = Math.hypot(nx - m.gx, ny - m.gy);
           m.gx = nx;
           m.gy = ny;
@@ -6237,13 +6011,9 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             closestName = `${ts.name}（乘车）`;
           }
         }
-        const nearDoor = findNearestWorldDoorway(sim.px, sim.py, 1.0);
-        if (nearDoor) {
-          const dDoor = Math.hypot(sim.px - nearDoor.gx, sim.py - nearDoor.gy);
-          if (dDoor < bestD + 0.45) {
-            bestD = dDoor;
-            closestName = `${nearDoor.floorBadge} ${nearDoor.label}`;
-          }
+        const noteHint = findMultiLayerNoteAt(sim.px + 0.5, sim.py + 0.5, sim.layer, activeDeckNow, 2.0);
+        if (noteHint && !closestName) {
+          closestName = '查看室内细节';
         }
         setNearbyPrompt((prev) => (prev === closestName ? prev : closestName));
 
@@ -6321,12 +6091,24 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
                 0.24,
                 colCtx
               );
-              const nx = copRes.x - 0.5;
-              const ny = copRes.y - 0.5;
+              let nx = copRes.x - 0.5;
+              let ny = copRes.y - 0.5;
+              let hitShell = false;
+              if (isExteriorEntityBlocked(nx + 0.5, ny + 0.5, 0.24)) {
+                hitShell = true;
+                if (!isExteriorEntityBlocked(nx + 0.5, pm.gy + 0.5, 0.24)) {
+                  ny = pm.gy;
+                } else if (!isExteriorEntityBlocked(pm.gx + 0.5, ny + 0.5, 0.24)) {
+                  nx = pm.gx;
+                } else {
+                  nx = pm.gx;
+                  ny = pm.gy;
+                }
+              }
               moved = Math.hypot(nx - pm.gx, ny - pm.gy);
               pm.gx = nx;
               pm.gy = ny;
-              if (copRes.collided && moved < step * 0.2) {
+              if ((copRes.collided || hitShell) && moved < step * 0.2) {
                 // Step smoothly to next waypoint instead of pressing against an obstacle corner
                 pm.wpIdx = (pm.wpIdx + 1) % wps.length;
                 pm.pauseTimer = 0.5;
@@ -6336,8 +6118,13 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
               if (Math.abs(isoD.x) > 0.08) pm.dir = isoD.x >= 0 ? 1 : -1;
             }
           }
-          // Check contact / detection cone encounter (must be genuinely reachable — never aggro through locked gates/walls)
-          if (now > encounterCooldownRef.current && latestRef.current.onEncounterPolice) {
+          // Check contact / detection cone encounter:
+          // Never trigger when player is safely inside a walk-in building (1F interior), B1 cellar, or 2F deck!
+          const playerIndoors =
+            sim.layer !== 0 ||
+            Math.abs(sim.elevationZ) > 0.06 ||
+            Boolean(findBuildingAt(sim.px + 0.5, sim.py + 0.5, 0.06));
+          if (!playerIndoors && now > encounterCooldownRef.current && latestRef.current.onEncounterPolice) {
             const distToPlayer = Math.hypot(sim.px - pm.gx, sim.py - pm.gy);
             if (distToPlayer <= off.detectRadius) {
               const pTile = findNearestWalkable(walkable, { x: sim.px, y: sim.py }, { x: sim.px, y: sim.py }, 2);
@@ -6379,8 +6166,9 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
 
       // 2. Smooth spring-damped camera tracking & day/night atmosphere interpolation
       const playerIso = gridToIso(sim.px + 0.5, sim.py + 0.5);
+      const playerElevLiftY = -sim.elevationZ * LAYER_HEIGHT_PX;
       let camGoalX = playerIso.x;
-      let camGoalY = playerIso.y;
+      let camGoalY = playerIso.y + playerElevLiftY;
       if (liveCombat) {
         const enemyIso = gridToIso(liveCombat.enemy.gx + 0.5, liveCombat.enemy.gy + 0.5);
         camGoalX = (playerIso.x + enemyIso.x) * 0.5;
@@ -6426,7 +6214,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           {
             getTile: (gx, gy) => wb.getTile(gx, gy),
             isTileBlocked: (gx, gy) => !wb.isBaseWalkable(gx, gy),
-            isCircleBlocked: (gx, gy, r) => !isCircleClear(gx, gy, r, colCtx),
+            isCircleBlocked: (gx, gy, r) =>
+              !isCircleClear(gx, gy, r, colCtx) || isExteriorEntityBlocked(gx, gy, r),
           },
           (proximity) => playTramBellDing(proximity)
         );
@@ -6435,7 +6224,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       // Throttled (~6Hz) spatial ambience sync: cellar muffling, harbor wave proximity & moving tram rail rumble
       if (now - lastSpatialAudioAtRef.current > 165) {
         lastSpatialAudioAtRef.current = now;
-        const inCellarNow = isInsideCellarInterior(sim.px, sim.py);
+        const inCellarNow = isInsideCellarInterior(sim.px, sim.py) || sim.layer === -1;
         // Smooth wave swell toward Fogbell River (x~354) and East Deepwater Harbor Bay (x>=388, y>=175)
         const riverDist = Math.abs(sim.px - 356) + (sim.py > 224 ? 48 : 0);
         const bayDist = Math.hypot(Math.max(0, 388 - sim.px), Math.max(0, 175 - sim.py));
@@ -6490,7 +6279,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       const pixiAtmo = pixiAtmoRef.current;
       const usePixiAtmo = Boolean(pixiAtmo && pixiAtmo.isReady);
       pixiAtmo?.setVisible(true);
-      const inCellarFrame = isInsideCellarInterior(sim.px, sim.py);
+      const inCellarFrame = isInsideCellarInterior(sim.px, sim.py) || sim.layer === -1;
 
       ctx.save();
       ctx.scale(dpr, dpr);
@@ -8239,13 +8028,27 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             visibleProps.push(prop);
             const depth = prop.gx + w * 0.5 + prop.gy + d * 0.5;
             const occ = getPropOcclusionBounds(prop);
+            const roofA = CUTAWAY_BUILDINGS.find((b) => b.roofPropIds.includes(prop.id));
+            const alphaScale = roofA ? (ml.roofAlpha[roofA.id] ?? 1) : 1;
+            const b1Dim = ml.b1Reveal > 0.02 ? Math.max(0.14, 1 - ml.b1Reveal * 0.86) : 1;
+            const propDrawAlpha = alphaScale * b1Dim;
+            if (propDrawAlpha <= 0.02) continue;
             renderQueue.push({
               depth,
               x0: occ.x0,
               y0: occ.y0,
               x1: occ.x1,
               y1: occ.y1,
-              draw: (c, t) => drawProp(c, prop, t, atmo.lampIntensity, atmo.rainIntensity),
+              draw: (c, t) => {
+                if (propDrawAlpha < 0.995) {
+                  c.save();
+                  c.globalAlpha *= propDrawAlpha;
+                  drawProp(c, prop, t, atmo.lampIntensity, atmo.rainIntensity);
+                  c.restore();
+                } else {
+                  drawProp(c, prop, t, atmo.lampIntensity, atmo.rainIntensity);
+                }
+              },
             });
           }
         }
@@ -8362,13 +8165,17 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         });
       }
 
-      renderQueue.push({
-        depth: sim.px + sim.py + 0.88,
-        x0: sim.px + 0.22,
-        y0: sim.py + 0.22,
-        x1: sim.px + 0.78,
-        y1: sim.py + 0.78,
-        draw: (c, t) => {
+      const playerOnOtherLayer =
+        (ml.b1Reveal > 0.05 && sim.elevationZ < -0.05) ||
+        sim.elevationZ > 0.05;
+      if (!playerOnOtherLayer) {
+        renderQueue.push({
+          depth: sim.px + sim.py + 0.88,
+          x0: sim.px + 0.22,
+          y0: sim.py + 0.22,
+          x1: sim.px + 0.78,
+          y1: sim.py + 0.78,
+          draw: (c, t) => {
           const pHit = liveCombat ? computeHitFlash(liveCombat.skillAnims, 'player', t) : null;
           c.save();
           if (pHit && (pHit.recoilX !== 0 || pHit.recoilY !== 0 || pHit.tiltRad !== 0)) {
@@ -8426,6 +8233,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           }
         },
       });
+      }
 
       // Patrolling police officers Y-sorted upright & shadow pass
       const visiblePolice: Array<{
@@ -8805,19 +8613,21 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           drawProjectedRigShadow(ctx, escortRig, ep.x, ep.y + 3, walkParams, sv.dx, sv.dy, sv.alpha);
         }
       }
-      drawPlayerShadow(
-        ctx,
-        sim.px,
-        sim.py,
-        sim.facingBlend,
-        sim.isBackView,
-        sim.stridePhase,
-        sim.walkBlend,
-        now,
-        curLampGlow,
-        curSkyShadow,
-        shadowLights
-      );
+      if (sim.layer === 0 && Math.abs(sim.elevationZ) <= 0.05) {
+        drawPlayerShadow(
+          ctx,
+          sim.px,
+          sim.py,
+          sim.facingBlend,
+          sim.isBackView,
+          sim.stridePhase,
+          sim.walkBlend,
+          now,
+          curLampGlow,
+          curSkyShadow,
+          shadowLights
+        );
+      }
       perfShadowsMs = performance.now() - perfShadowsStart;
 
       // Enqueue Old Yard & Clocktower Ave living-city showcase (opposing vintage trams & ambient pedestrians)
@@ -8854,10 +8664,68 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         });
       }
 
+      // Pass 3E-LAYERS-UNDER: Real open B1 stair trench on 1F + walk-in 1F cutaway room floors
+      if (!liveCombat) {
+        drawStairTrenchOpeningOn1F(ctx, now);
+        for (const b of CUTAWAY_BUILDINGS) {
+          const interiorAlpha = 1 - (ml.roofAlpha[b.id] ?? 1);
+          if (interiorAlpha > 0.02) {
+            const b1Fade = ml.b1Reveal > 0.02 ? Math.max(0.14, 1 - ml.b1Reveal * 0.86) : 1;
+            drawBuildingInteriorFloor(ctx, b, interiorAlpha * b1Fade, now);
+          }
+        }
+      }
+
       // Pass 3E-OBJECTS: Footprint-aware Y-sorted upright sprites, rigs, and architecture stand cleanly above shadows
       sortRenderQueueIso(renderQueue, scratch.isoSort);
       for (const item of renderQueue) {
         item.draw(ctx, now);
+      }
+
+      // Pass 3E-SUBTERRANEAN (B1): Real vaulted cellar directly underneath Old Yard!
+      const b1Deck = findDeckById('deck_yard_b1');
+      if (b1Deck && ml.b1Reveal > 0.01) {
+        // Dim the 1F street plane around the excavated B1 earth cutaway so depth reads immediately
+        ctx.save();
+        ctx.fillStyle = `rgba(8, 7, 6, ${(ml.b1Reveal * 0.7).toFixed(3)})`;
+        ctx.fillRect(
+          camCenterX - viewW / z - 200,
+          camCenterY - viewH / z - 200,
+          (viewW * 2) / z + 400,
+          (viewH * 2) / z + 400
+        );
+        ctx.restore();
+        const drawPlayerInB1 =
+          sim.elevationZ < -0.05
+            ? (c: CanvasRenderingContext2D) => {
+                const liftPx = -sim.elevationZ * LAYER_HEIGHT_PX;
+                c.save();
+                c.translate(0, liftPx);
+                drawPlayerInvestigator(c, sim.px, sim.py, sim.facingBlend, sim.isBackView, sim.stridePhase, sim.walkBlend, now);
+                c.restore();
+              }
+            : undefined;
+        drawSubterraneanDeck(ctx, b1Deck, ml.b1Reveal, now, drawPlayerInB1, sim.px + sim.py + 0.88);
+      }
+
+      // Pass 3E-UPPER (2F): Real floating 2nd-story timber decks + live street overlook below!
+      for (const deck of LAYER_DECKS) {
+        if (deck.layer !== 1) continue;
+        const alpha = ml.deckAlpha[deck.id] ?? 0;
+        if (alpha <= 0.01) continue;
+        const isHere =
+          sim.elevationZ > 0.05 &&
+          (activeDeckNow?.id === deck.id || stairNow?.deckId === deck.id);
+        const drawPlayerIn2F = isHere
+          ? (c: CanvasRenderingContext2D) => {
+              const liftPx = -sim.elevationZ * LAYER_HEIGHT_PX;
+              c.save();
+              c.translate(0, liftPx);
+              drawPlayerInvestigator(c, sim.px, sim.py, sim.facingBlend, sim.isBackView, sim.stridePhase, sim.walkBlend, now);
+              c.restore();
+            }
+          : undefined;
+        drawUpperDeckLayer(ctx, deck, alpha, now, drawPlayerIn2F, sim.px + sim.py + 0.88);
       }
 
       // Localized ground-hugging mist banks pooling across Old Yard, Crossroads, Park, Cellar & Harbor
@@ -8887,34 +8755,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         );
       }
 
-      // Glowing brass doorway threshold markers (enterable 1F/2F buildings & Yard ↔ B1 Cellar bulkhead)
-      if (!liveCombat) {
-        for (const door of WORLD_DOORWAYS) {
-          const dp = gridToIso(door.gx + 0.5, door.gy + 0.5);
-          const sx = (dp.x - camCenterX) * z + viewW * 0.5;
-          const sy = (dp.y - camCenterY) * z + viewH * 0.5;
-          if (sx < -90 || sx > viewW + 90 || sy < -90 || sy > viewH + 90) continue;
-          const pulse = 0.72 + Math.sin(now * 0.004 + door.gx) * 0.28;
-          const isBasementLink = door.targetKind === 'world';
-          ctx.save();
-          ctx.strokeStyle = isBasementLink
-            ? `rgba(244, 182, 92, ${(0.72 * pulse).toFixed(2)})`
-            : `rgba(238, 206, 126, ${(0.64 * pulse).toFixed(2)})`;
-          ctx.fillStyle = isBasementLink
-            ? `rgba(238, 162, 68, ${(0.2 * pulse).toFixed(2)})`
-            : `rgba(236, 196, 108, ${(0.16 * pulse).toFixed(2)})`;
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.moveTo(dp.x, dp.y - 13);
-          ctx.lineTo(dp.x + 26, dp.y);
-          ctx.lineTo(dp.x, dp.y + 13);
-          ctx.lineTo(dp.x - 26, dp.y);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-          ctx.restore();
-        }
-      }
+      // (Portal diamonds removed — all 4 buildings & B1 cellar are now real walk-in spaces!)
 
       // Pass 3E-VFX: 1940s woodcut tactical combat skill animations (projectiles, slashes, smoke plumes, dice & whistles)
       if (liveCombat && liveCombat.skillAnims.length > 0) {
@@ -9016,7 +8857,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           camVelY,
           zoom: z,
           playerScreenX: (playerIso.x - camCenterX) * z + viewW * 0.5,
-          playerScreenY: (playerIso.y - camCenterY) * z + viewH * 0.5 - 32 * z,
+          playerScreenY: (playerIso.y + playerElevLiftY - camCenterY) * z + viewH * 0.5 - 32 * z,
           fogIntensity: inCellarFrame ? atmo.fogIntensity * 0.45 : atmo.fogIntensity,
           rainIntensity: inCellarFrame ? 0 : atmo.rainIntensity,
           lampIntensity: atmo.lampIntensity,
@@ -9442,22 +9283,62 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         }
       }
 
-      // World-space floating tags for enterable buildings & Yard ↔ B1 Cellar stone stairwell
+      // Subtle world-space labels for open walk-in buildings & continuous B1/2F stairs (zero portals!)
       if (!liveCombat) {
-        for (const door of WORLD_DOORWAYS) {
-          const dd = Math.hypot(sim.px - door.gx, sim.py - door.gy);
-          if (showAllLabels || dd < 8.5) {
+        for (const b of CUTAWAY_BUILDINGS) {
+          const dd = Math.hypot(sim.px + 0.5 - b.doorwayX, sim.py + 0.5 - b.doorwayY);
+          if ((ml.roofAlpha[b.id] ?? 1) > 0.35 && (showAllLabels || dd < 8.5)) {
             drawTag(
-              door.gx,
-              door.gy,
-              door.targetKind === 'world' ? 68 : 74,
-              `${door.floorBadge} · ${door.label}`,
-              door.subtitle,
-              door.targetKind === 'world' ? '#e8a84a' : '#d8ba72',
-              dd < door.triggerRadius * 1.15
+              b.doorwayX - 0.5,
+              b.doorwayY - 0.5,
+              64,
+              b.upperDeckId ? `1F / 2F · ${b.name}` : `1F · ${b.name}`,
+              '直接推门步入 · 无传送切换',
+              '#d8ba72',
+              dd < 3.0
             );
           }
         }
+        for (const s of STAIR_RAMPS) {
+          const cx = (s.x0 + s.x1) * 0.5;
+          const cy = (s.y0 + s.y1) * 0.5;
+          const dd = Math.hypot(sim.px + 0.5 - cx, sim.py + 0.5 - cy);
+          const show =
+            s.id === 'stair_yard_b1'
+              ? showAllLabels || dd < 8.5
+              : (sim.layer === 1 || (s.buildingId && (ml.roofAlpha[s.buildingId] ?? 1) < 0.5)) && dd < 6.5;
+          if (show) {
+            drawTag(
+              cx - 0.5,
+              cy - 0.5,
+              s.id === 'stair_yard_b1' ? 52 - sim.elevationZ * LAYER_HEIGHT_PX * 0.5 : 54,
+              s.label,
+              s.id === 'stair_yard_b1' ? '沿石阶直接走入地下层' : '沿木梯逐级上下楼层',
+              s.material === 'stone' ? '#e8a84a' : '#d8ba72',
+              dd < 2.6
+            );
+          }
+        }
+      }
+
+      // Ephemeral diegetic furnishing inspection caption
+      if (ml.activeNote) {
+        ctx.save();
+        ctx.font = '13px "Noto Serif SC", serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const padX = 20;
+        const w = Math.min(viewW - 48, ctx.measureText(ml.activeNote).width + padX * 2);
+        const x = viewW * 0.5 - w * 0.5;
+        const y = viewH - 122;
+        ctx.fillStyle = 'rgba(18, 14, 10, 0.9)';
+        ctx.strokeStyle = 'rgba(218, 180, 106, 0.65)';
+        ctx.lineWidth = 1.2;
+        ctx.fillRect(x, y, w, 34);
+        ctx.strokeRect(x, y, w, 34);
+        ctx.fillStyle = '#f4e4c4';
+        ctx.fillText(ml.activeNote, viewW * 0.5, y + 17);
+        ctx.restore();
       }
 
       // Patrolling police world-space labels OR combat mini HP/Resolve bars & floating numbers
@@ -9713,41 +9594,39 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
 
     if (e.button !== 0) return;
 
-    // Cutaway interior room click handling (portal transition / inspect clue / floor walk)
-    const activeRoomId = activeInteriorRef.current;
-    if (activeRoomId) {
-      const room = INTERIOR_ROOMS[activeRoomId];
-      const rect = e.currentTarget.getBoundingClientRect();
-      const gp = screenToInteriorGrid(
-        room,
-        e.clientX - rect.left,
-        e.clientY - rect.top,
-        rect.width,
-        rect.height
-      );
-      const portal = findNearestInteriorPortal(room, gp.x, gp.y, 1.35);
-      if (portal) {
-        triggerInteriorPortal(portal);
-        return;
-      }
-      const furn = findNearestInteriorNote(room, gp.x, gp.y, 1.35);
+    const pt = pointerToWorld(e.clientX, e.clientY);
+    if (!pt) return;
+
+    const ml = multiLayerRef.current;
+    // If standing on B1 underground or 2F upper deck, adjust pick coordinate by vertical elevation
+    if (sim.layer !== 0) {
+      const activeDeck = getActiveDeckForLayer(sim.px + 0.5, sim.py + 0.5, sim.layer);
+      const liftY = -sim.layer * LAYER_HEIGHT_PX;
+      const gAdj = isoToGrid(pt.wx, pt.wy - liftY);
+      const furn = findMultiLayerNoteAt(gAdj.x, gAdj.y, sim.layer, activeDeck, 1.35);
       if (furn?.inspectNote) {
-        const iSim = interiorSimRef.current;
-        iSim.activeNote = furn.inspectNote;
-        iSim.noteUntil = performance.now() + 5200;
+        ml.activeNote = furn.inspectNote;
+        ml.noteUntil = performance.now() + 5200;
         return;
       }
-      const clampedX = Math.max(0.75, Math.min(room.width - 0.75, gp.x));
-      const clampedY = Math.max(1.0, Math.min(room.height - 0.6, gp.y));
-      if (!isInteriorPointBlocked(room, clampedX, clampedY)) {
-        interiorSimRef.current.targetX = clampedX;
-        interiorSimRef.current.targetY = clampedY;
+      if (!isLayerWalkBlocked(gAdj.x, gAdj.y, sim.layer, activeDeck, 0.22)) {
+        ml.deckWalkTarget = { x: gAdj.x, y: gAdj.y };
+        sim.path = [];
+        sim.pendingInteract = null;
       }
       return;
     }
 
-    const pt = pointerToWorld(e.clientX, e.clientY);
-    if (!pt) return;
+    // Clicking an inspectable furnishing inside a 1F cutaway building
+    const clickNote = findMultiLayerNoteAt(pt.gx + 0.5, pt.gy + 0.5, 0, null, 1.2);
+    if (clickNote?.inspectNote) {
+      const bldg = findBuildingAt(pt.gx + 0.5, pt.gy + 0.5, 0.5);
+      if (bldg && (ml.roofAlpha[bldg.id] ?? 1) < 0.5) {
+        ml.activeNote = clickNote.inspectNote;
+        ml.noteUntil = performance.now() + 5200;
+        return;
+      }
+    }
 
     // 0. Check clicking directly on a patrolling police officer to engage combat intentionally
     if (latestRef.current.onEncounterPolice) {
@@ -9768,11 +9647,9 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             sim.pendingInteract = null;
             latestRef.current.onEncounterPolice(off, pTile, oTile);
           } else if (reachPath.length > 0) {
-            // Too far away: walk toward the officer so proximity aggro engages cleanly once close
             sim.pendingInteract = null;
             sim.path = reachPath;
           }
-          // If locked gate blocks the path, ignore click rather than fighting through a closed iron gate
           return;
         }
       }
@@ -9781,34 +9658,12 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     // 1. Check interactive entity, rest bench, or locked corridor gate hit
     const hit = hitTestInteractive(pt.wx, pt.wy);
     if (hit) {
-      pendingDoorwayRef.current = null;
       commandInteract(hit);
       return;
     }
 
-    // 1B. Check clicking an enterable doorway or Yard ↔ B1 Cellar stone stairwell
-    for (const door of WORLD_DOORWAYS) {
-      const dp = gridToIso(door.gx + 0.5, door.gy + 0.5);
-      if (Math.hypot(pt.wx - dp.x, pt.wy - (dp.y - 12)) <= 46) {
-        if (Math.hypot(sim.px - door.gx, sim.py - door.gy) <= door.triggerRadius * 1.1) {
-          triggerWorldDoorway(door);
-        } else {
-          const walkableD = latestRef.current.walkable;
-          const goalD = findNearestWalkable(walkableD, { x: door.gx, y: door.gy }, { x: sim.px, y: sim.py }, 4);
-          if (goalD) {
-            sim.path = findAStarPath(walkableD, { x: sim.px, y: sim.py }, goalD);
-            sim.pendingInteract = null;
-            pendingDoorwayRef.current = door;
-            sim.camPanOffsetX = 0;
-            sim.camPanOffsetY = 0;
-          }
-        }
-        return;
-      }
-    }
-
-    // 2. Otherwise compute A* path to clicked floor tile across the unified 50x50 map
-    pendingDoorwayRef.current = null;
+    // 2. Otherwise compute A* path to clicked floor tile across the unified 500x500 map
+    ml.deckWalkTarget = null;
     const walkable = latestRef.current.walkable;
     const goal = findNearestWalkable(walkable, { x: pt.gx, y: pt.gy }, { x: sim.px, y: sim.py }, 4);
     if (!goal) return;
@@ -9830,41 +9685,6 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       sim.dragStartX = e.clientX;
       sim.dragStartY = e.clientY;
       sim.dragMoved = true;
-      return;
-    }
-
-    // Interior hover tile & portal/furniture hint
-    const activeRoomId = activeInteriorRef.current;
-    if (activeRoomId) {
-      const room = INTERIOR_ROOMS[activeRoomId];
-      const rect = e.currentTarget.getBoundingClientRect();
-      const gp = screenToInteriorGrid(
-        room,
-        e.clientX - rect.left,
-        e.clientY - rect.top,
-        rect.width,
-        rect.height
-      );
-      interiorSimRef.current.hoverTile = gp;
-      const portal = findNearestInteriorPortal(room, gp.x, gp.y, 1.35);
-      if (portal) {
-        setHoveredTarget((prev) =>
-          prev?.id === portal.id
-            ? prev
-            : { id: portal.id, name: portal.label, subtitle: '点击或按 E 切换楼层', isDoorway: true }
-        );
-      } else {
-        const furn = findNearestInteriorNote(room, gp.x, gp.y, 1.35);
-        if (furn) {
-          setHoveredTarget((prev) =>
-            prev?.id === furn.id
-              ? prev
-              : { id: furn.id, name: furn.label ?? '室内物件', subtitle: '点击查看细节', isDoorway: false }
-          );
-        } else {
-          setHoveredTarget((prev) => (prev === null ? prev : null));
-        }
-      }
       return;
     }
 
@@ -9959,24 +9779,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       sim.hoverGateId = null;
       sim.hoverSignpostId = null;
       sim.hoverTramId = null;
-      const hoveredDoor = WORLD_DOORWAYS.find((door) => {
-        const dp = gridToIso(door.gx + 0.5, door.gy + 0.5);
-        return Math.hypot(pt.wx - dp.x, pt.wy - (dp.y - 12)) <= 46;
-      });
-      if (hoveredDoor) {
-        setHoveredTarget((prev) =>
-          prev?.id === hoveredDoor.id
-            ? prev
-            : {
-                id: hoveredDoor.id,
-                name: `${hoveredDoor.floorBadge} · ${hoveredDoor.label}`,
-                subtitle: hoveredDoor.subtitle,
-                isDoorway: true,
-              }
-        );
-      } else {
-        setHoveredTarget((prev) => (prev === null ? prev : null));
-      }
+      setHoveredTarget((prev) => (prev === null ? prev : null));
     }
   };
 
@@ -10023,12 +9826,6 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         }
         className="w-full h-full block"
         aria-label={`2.5D 等距夜色探索地图：${mapDef.name}`}
-      />
-      <div
-        ref={fadeOverlayElRef}
-        aria-hidden="true"
-        style={{ opacity: 0 }}
-        className="pointer-events-none absolute inset-0 z-30 bg-[#070605]"
       />
 
       {/* Compact Top-Left Nautical Brass Compass & Time Strip (hidden during tactical combat) */}

@@ -5,6 +5,7 @@ import {
   ChevronRight,
   FileJson,
   LogOut,
+  Map as MapIcon,
   Save,
   Scale,
   Volume2,
@@ -488,16 +489,16 @@ export const CrpgCaseTracker: React.FC<CrpgCaseTrackerProps> = ({
             </div>
           )}
 
-          {/* Optional Pending Dossier Hint */}
+          {/* Optional Pending Document Hint -> opens Character Inventory */}
           {pendingDossierPassages > 0 && (
             <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#c59b45]/14 text-[10.5px]">
-              <span className="text-[#d9c79e]">{pendingDossierPassages} 处纸质档案待划证</span>
+              <span className="text-[#d9c79e]">{pendingDossierPassages} 处纸质文档待划证</span>
               <button
                 type="button"
                 onClick={onOpenDossiers}
                 className="text-[#e6c985] hover:text-[#fff3d6] inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer"
               >
-                <span>检视</span>
+                <span>物品栏</span>
                 <ChevronRight className="w-3 h-3" />
               </button>
             </div>
@@ -558,6 +559,7 @@ interface CrpgHudDockProps {
   audioMuted: boolean;
   customConfigActive: boolean;
   onOpenCanvas: () => void;
+  onOpenWorldMap: () => void;
   onOpenDossiers: () => void;
   onOpenCharacter: () => void;
   onOpenSkillArchive: () => void;
@@ -589,6 +591,7 @@ export const CrpgHudDock: React.FC<CrpgHudDockProps> = ({
   audioMuted,
   customConfigActive,
   onOpenCanvas,
+  onOpenWorldMap,
   onOpenDossiers,
   onOpenCharacter,
   onOpenSkillArchive,
@@ -653,7 +656,7 @@ export const CrpgHudDock: React.FC<CrpgHudDockProps> = ({
               <button
                 type="button"
                 onClick={onOpenDossiers}
-                title="纸质档案 · 打开检视"
+                title="已收入角色物品栏的纸质文档"
                 className={`inline-flex items-center gap-0.5 transition-colors whitespace-nowrap cursor-pointer ${
                   pendingDossierPassages > 0
                     ? 'text-[#f2d694] font-semibold hover:text-[#fff3d6]'
@@ -676,26 +679,26 @@ export const CrpgHudDock: React.FC<CrpgHudDockProps> = ({
         <nav aria-label="主行动栏" className="flex items-center gap-1 shrink-0">
           <DockKey
             label="图谱"
-            hotkey="M"
+            hotkey="T"
             dotCount={unverifiedCanvasCount}
             primary
-            title="真相图谱 [M]"
+            title="真相图谱 [T]"
             onClick={onOpenCanvas}
             icon={<CrpgTruthWebIcon className="w-[17px] h-[17px]" />}
           />
           <DockKey
-            label="档案"
-            hotkey="D"
-            dotCount={pendingDossierPassages}
-            highlight={pendingDossierPassages > 0}
-            title="资料检视 [D]"
-            onClick={onOpenDossiers}
-            icon={<CrpgDossierIcon className="w-[17px] h-[17px] text-[#d5b166]" />}
+            label="地图"
+            hotkey="M"
+            title="雾钟镇地图 [M]"
+            onClick={onOpenWorldMap}
+            icon={<MapIcon className="w-[17px] h-[17px] text-[#d5b166]" />}
           />
           <DockKey
             label="角色"
             hotkey="C"
-            title="角色与装备 [C]"
+            dotCount={pendingDossierPassages}
+            highlight={pendingDossierPassages > 0}
+            title="角色装备与物品栏（含纸质文档）[C]"
             onClick={onOpenCharacter}
             icon={<CrpgCharacterIcon className="w-[17px] h-[17px] text-[#dcd0b6]" />}
           />

@@ -44,6 +44,7 @@ import {
   BRANCH_QUESTS,
   CRPG_MAPS,
   DOSSIERS,
+  type DossierDef,
   type MapId,
 } from '../data/crpgWorld';
 import {
@@ -1112,7 +1113,13 @@ interface CharacterModalProps {
   items: string[];
   ownedGearIds: string[];
   equippedGear: EquippedGearMap;
+  collectedDossiers: Set<string>;
+  extractedPassages: Set<string>;
+  initialDossierId?: string | null;
+  onExtractPassage: (dossierId: string, passageId: string, clueId: number) => void;
   onEquipGear: (slot: GearSlotId, gearId: string | null) => void;
+  onOpenDossier?: (dossierId: string) => void;
+  onOpenCanvas?: () => void;
   onClose: () => void;
 }
 
@@ -1149,6 +1156,7 @@ const getStoryItemMeta = (name: string): { desc: string; isKey: boolean } => {
 type SelectedInventoryRef =
   | { source: 'slot'; slotId: GearSlotId }
   | { source: 'bag_gear'; gearId: string }
+  | { source: 'bag_doc'; dossierId: string }
   | { source: 'bag_item'; itemName: string };
 
 export const CharacterModal: React.FC<CharacterModalProps> = ({
@@ -1156,14 +1164,24 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
   items,
   ownedGearIds,
   equippedGear,
+  collectedDossiers,
+  extractedPassages,
+  initialDossierId,
+  onExtractPassage,
   onEquipGear,
+  onOpenDossier,
+  onOpenCanvas,
   onClose,
 }) => {
-  const [bagFilter, setBagFilter] = useState<'all' | 'gear' | 'keepsake'>('all');
-  const [selectedRef, setSelectedRef] = useState<SelectedInventoryRef>({
-    source: 'slot',
-    slotId: 'coat',
-  });
+  const [bagFilter, setBagFilter] = useState<'all' | 'gear' | 'document' | 'keepsake'>(
+    initialDossierId && collectedDossiers.has(initialDossierId) ? 'document' : 'all'
+  );
+  const [selectedRef, setSelectedRef] = useState<SelectedInventoryRef>(
+    initialDossierId && collectedDossiers.has(initialDossierId)
+      ? { source: 'bag_doc', dossierId: initialDossierId }
+      : { source: 'slot', slotId: 'coat' }
+  );
+  const [expandedNotes, setExpandedNotes] = useState<Set<string>>(() => new Set());
 
   const activeTags = computeActiveGearTags(equippedGear);
   const slotIds = Object.keys(GEAR_SLOTS) as GearSlotId[];
@@ -1177,17 +1195,27 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
     .map((id) => GEAR_MAP[id])
     .filter((g): g is NonNullable<typeof g> => Boolean(g));
 
+  const ownedDocs: DossierDef[] = DOSSIERS.filter((d) => collectedDossiers.has(d.id));
+
   type BagCellEntry =
     | { kind: 'gear'; id: string; gear: NonNullable<(typeof GEAR_MAP)[string]> }
+    | { kind: 'document'; id: string; doc: DossierDef; pendingCount: number }
     | { kind: 'keepsake'; id: string; name: string };
 
   const allBagEntries: BagCellEntry[] = [
     ...bagGearItems.map((gear) => ({ kind: 'gear' as const, id: `gear:${gear.id}`, gear })),
+    ...ownedDocs.map((doc) => ({
+      kind: 'document' as const,
+      id: `doc:${doc.id}`,
+      doc,
+      pendingCount: doc.passages.filter((p) => !extractedPassages.has(p.id)).length,
+    })),
     ...items.map((name, idx) => ({ kind: 'keepsake' as const, id: `item:${idx}:${name}`, name })),
   ];
 
   const visibleBagEntries = allBagEntries.filter((entry) => {
     if (bagFilter === 'gear') return entry.kind === 'gear';
+    if (bagFilter === 'document') return entry.kind === 'document';
     if (bagFilter === 'keepsake') return entry.kind === 'keepsake';
     return true;
   });
@@ -1203,6 +1231,10 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
       : null;
   const inspectedBagGear =
     selectedRef.source === 'bag_gear' ? GEAR_MAP[selectedRef.gearId] ?? null : null;
+  const inspectedDoc: DossierDef | null =
+    selectedRef.source === 'bag_doc'
+      ? ownedDocs.find((d) => d.id === selectedRef.dossierId) ?? null
+      : null;
   const inspectedStoryItem =
     selectedRef.source === 'bag_item' ? selectedRef.itemName : null;
 
@@ -1391,10 +1423,11 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
             </div>
 
             {/* Category Underline Filter */}
-            <nav aria-label="背包分类" className="flex items-center gap-6 border-b border-[#191612]/16">
+            <nav aria-label="背包分类" className="flex items-center gap-5 border-b border-[#191612]/16 overflow-x-auto">
               {(
                 [
                   { id: 'all', label: '全部', count: allBagEntries.length },
+                  { id: 'document', label: '纸质文档', count: ownedDocs.length },
                   { id: 'gear', label: '备用装备', count: bagGearItems.length },
                   { id: 'keepsake', label: '随身信物', count: items.length },
                 ] as const
@@ -1463,6 +1496,46 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
                         </div>
                         <div className="text-xs font-bold leading-snug line-clamp-2">
                           {entry.gear.name}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                }
+
+                if (entry.kind === 'document') {
+                  const selected =
+                    selectedRef.source === 'bag_doc' && selectedRef.dossierId === entry.doc.id;
+                  return (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      onClick={() => {
+                        playClick(500);
+                        setSelectedRef({ source: 'bag_doc', dossierId: entry.doc.id });
+                      }}
+                      className={`relative min-h-[82px] text-left p-2.5 border flex items-center gap-2.5 transition-colors cursor-pointer ${
+                        selected
+                          ? 'bg-[#3b2e19] border-[#8c2e26] text-[#fff3d6]'
+                          : 'bg-[#f6edd6] border-[#c59b45]/55 text-[#191612] hover:border-[#8c2e26]/80'
+                      }`}
+                    >
+                      {entry.pendingCount > 0 && (
+                        <span
+                          aria-label={`${entry.pendingCount} 处待取证`}
+                          className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#8c2e26]"
+                        />
+                      )}
+                      <WoodcutItemArt
+                        itemKey="item_dossier_wax"
+                        className="w-10 h-10"
+                        fallback={<CrpgDossierIcon className="w-4 h-4 text-[#8c2e26]" />}
+                      />
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className={`text-[10px] font-mono-num ${selected ? 'text-[#f3d48a]' : 'text-[#8c2e26]'}`}>
+                          文档 · {entry.pendingCount > 0 ? `待划${entry.pendingCount}` : '已核证'}
+                        </div>
+                        <div className="text-xs font-bold leading-snug line-clamp-2">
+                          {entry.doc.title}
                         </div>
                       </div>
                     </button>
@@ -1622,6 +1695,112 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
                   </button>
                 </div>
               </>
+            ) : inspectedDoc ? (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-dashed border-[#c5b9a2]">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-2 text-[11px] font-mono-num font-bold text-[#8c2e26]">
+                      <CrpgDossierIcon className="w-3.5 h-3.5" />
+                      <span>{inspectedDoc.code} · {inspectedDoc.locationLabel}</span>
+                    </div>
+                    <h4 className="font-display text-lg font-bold text-[#191612]">
+                      {inspectedDoc.title}
+                    </h4>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {onOpenDossier && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenDossier(inspectedDoc.id)}
+                        className="px-2.5 py-1 text-[11px] font-bold bg-[#8c2e26] text-[#faf3e3] hover:bg-[#a6372e] transition-colors inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <CrpgDossierIcon className="w-3 h-3" />
+                        <span>展阅全文</span>
+                      </button>
+                    )}
+                    {onOpenCanvas && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenCanvas();
+                        }}
+                        className="px-2.5 py-1 text-[11px] font-bold bg-[#191612] text-[#faf3e3] hover:bg-[#8c2e26] transition-colors inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <CrpgTruthWebIcon className="w-3 h-3" />
+                        <span>图谱 [T]</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <p className="text-[13px] text-[#3a332a] leading-[1.75]">
+                  {inspectedDoc.summary}
+                </p>
+                <div className="divide-y divide-dashed divide-[#bfb198] border-t border-[#191612]/16 pt-2">
+                  {inspectedDoc.passages.map((p, idx) => {
+                    const extracted = extractedPassages.has(p.id);
+                    const clue = CLUE_MAP[p.extractClueId];
+                    const noteOpen = expandedNotes.has(p.id);
+                    return (
+                      <section key={p.id} className="py-3 space-y-2">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div className="flex items-baseline gap-2 text-xs">
+                            <span className="font-mono-num font-bold text-[#8c2e26]">0{idx + 1}</span>
+                            <span className="font-semibold text-[#2a241d]">{p.label}</span>
+                          </div>
+                          {extracted ? (
+                            <div className="flex items-center gap-2 text-[11px]">
+                              <span className="font-semibold text-[#234d37] inline-flex items-center gap-1">
+                                <Check className="w-3 h-3" />
+                                <span>{clue?.name}</span>
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  playClick(480);
+                                  setExpandedNotes((prev) => {
+                                    const next = new Set(prev);
+                                    if (next.has(p.id)) next.delete(p.id);
+                                    else next.add(p.id);
+                                    return next;
+                                  });
+                                }}
+                                className="text-[#6d6354] hover:text-[#191714] inline-flex items-center gap-0.5 cursor-pointer"
+                              >
+                                <span>{noteOpen ? '收起' : '批注'}</span>
+                                {noteOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => onExtractPassage(inspectedDoc.id, p.id, p.extractClueId)}
+                              className="px-2.5 py-1 text-[11px] font-bold bg-[#8c2e26] text-[#faf3e3] hover:bg-[#a6372e] transition-colors inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                            >
+                              <CrpgClueIcon className="w-3 h-3 text-[#f3d48a]" />
+                              <span>划线取证</span>
+                            </button>
+                          )}
+                        </div>
+                        <blockquote
+                          className={`font-display text-[13.5px] leading-relaxed ${
+                            extracted
+                              ? 'text-[#191714] underline decoration-[#234d37]/55 decoration-1 underline-offset-[5px]'
+                              : 'text-[#241f1a] underline decoration-[#8c2e26]/55 decoration-dashed underline-offset-[5px]'
+                          }`}
+                        >
+                          「{p.quote}」
+                        </blockquote>
+                        {extracted && noteOpen && p.analysis && (
+                          <p className="text-xs text-[#595043] bg-[#efe5d0] border-l-2 border-[#8c2e26] px-3 py-1.5 leading-relaxed">
+                            {p.analysis}
+                          </p>
+                        )}
+                      </section>
+                    );
+                  })}
+                </div>
+              </div>
             ) : inspectedStoryItem ? (
               <>
                 <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-dashed border-[#c5b9a2]">
@@ -2176,9 +2355,7 @@ export const EndingScreen: React.FC<EndingScreenProps> = ({
             <div className="text-[11px] font-mono-num text-[#b8ae99] pt-1 flex flex-wrap justify-center sm:justify-start gap-x-3 gap-y-1">
               <span>线索 {collectedCluesCount}/{CLUES.length}</span>
               <span aria-hidden="true">/</span>
-              <span>档案 {collectedDossiersCount}/{DOSSIERS.length}</span>
-              <span aria-hidden="true">/</span>
-              <span>稳固联动 {ending.verifiedLinksCount}/{RELATION_LINKS.length}</span>
+              <span>纸质文档 {collectedDossiersCount}/{DOSSIERS.length}</span>
               <span aria-hidden="true">/</span>
               <span className="text-[#e2be70]">子真相 {ending.verifiedSubCount}/3</span>
               <span aria-hidden="true">/</span>

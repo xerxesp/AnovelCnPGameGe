@@ -5,6 +5,7 @@ import {
   CONSPIRACY_CHAINS,
   CORE_TRUTH_NODES,
   RELATION_LINKS,
+  RELATION_TYPES,
   TRUTH_MAP,
   TRUTH_NODES,
   evaluateRelationLink,
@@ -914,9 +915,8 @@ export default function App() {
 
   const unverifiedCanvasCount = useMemo(
     () =>
-      [...unlockedTruths].filter((tid) => TRUTH_MAP[tid] && truthDrafts[tid]?.status !== 'verified').length +
-      Object.values(relationDrafts).filter((r) => r.status === 'stale' || r.status === 'conflict').length,
-    [unlockedTruths, truthDrafts, relationDrafts, contentVersion]
+      [...unlockedTruths].filter((tid) => TRUTH_MAP[tid] && truthDrafts[tid]?.status !== 'verified').length,
+    [unlockedTruths, truthDrafts, contentVersion]
   );
 
   const unlockTruth = useCallback(
@@ -1531,16 +1531,8 @@ export default function App() {
         const dos = DOSSIER_MAP[entity.dossierId];
         if (!dos) return;
         playPaperRustle();
-        const alreadyOwned = collectedDossiers.has(dos.id);
-        if (!alreadyOwned) {
-          setCollectedDossiers((prev) => new Set(prev).add(dos.id));
-          showNotice(`拾取档案资料：《${dos.title}》`);
-          appendChronicle({
-            kind: 'reward',
-            text: `收集资料：《${dos.title}》（${dos.code}）`,
-            detail: '已打开资料检视台——点击高亮段落即可从中提取关键线索。',
-          });
-        }
+        // Always open the original Dossier Collection Interface first (NOT Character menu).
+        // Player clicks "收入背包" inside to store it as an independent document item in the backpack!
         setInspectDossierId(dos.id);
         setActiveWindow('dossiers');
         return;
@@ -1929,6 +1921,22 @@ export default function App() {
     ]
   );
 
+  const handleCollectDossier = useCallback(
+    (dossierId: string) => {
+      const dos = DOSSIER_MAP[dossierId];
+      if (!dos || collectedDossiers.has(dos.id)) return;
+      playPaperRustle();
+      setCollectedDossiers((prev) => new Set(prev).add(dos.id));
+      showNotice(`已收入背包：《${dos.title}》`);
+      appendChronicle({
+        kind: 'reward',
+        text: `收集文档入包：《${dos.title}》（${dos.code}）`,
+        detail: '已作为独立文档收入角色背包 [C]，可随时点击再次展阅或划线取证。',
+      });
+    },
+    [collectedDossiers, showNotice, appendChronicle]
+  );
+
   const handleSelectTarget = (truthId: TruthId, targetId: string | null) => {
     const prevDraft = truthDrafts[truthId];
     if (prevDraft.status === 'verified') return;
@@ -2044,6 +2052,8 @@ export default function App() {
     linkId: string,
     patch: Partial<Pick<RelationDraftState, 'relationType' | 'bridgeClueId'>>
   ) => {
+    const linkDef = RELATION_LINKS.find((l) => l.id === linkId);
+    const chosenType = patch.relationType !== undefined ? patch.relationType : null;
     setRelationDrafts((prev) => {
       const existing: RelationDraftState = prev[linkId] ?? {
         relationType: null,
@@ -2051,15 +2061,23 @@ export default function App() {
         status: 'unlinked',
         feedback: '',
       };
+      const nextType = patch.relationType !== undefined ? patch.relationType : existing.relationType;
       return {
         ...prev,
         [linkId]: {
           ...existing,
           ...patch,
-          status: existing.status === 'consistent' ? 'stale' : 'unlinked',
+          relationType: nextType,
+          status: nextType ? 'consistent' : 'unlinked',
+          feedback: nextType
+            ? `已标记为【${RELATION_TYPES[nextType].label}】关系。`
+            : '',
         },
       };
     });
+    if (linkDef && chosenType) {
+      showNotice(`已关联「${linkDef.title}」：【${RELATION_TYPES[chosenType].label}】`);
+    }
   };
 
   const handleVerifyRelation = (linkId: string) => {
@@ -2245,8 +2263,8 @@ export default function App() {
 
       const key = e.key.toLowerCase();
       const windowShortcuts: Record<string, ActiveWindow> = {
-        m: 'canvas',
-        d: 'dossiers',
+        m: 'world-map',
+        t: 'canvas',
         c: 'character',
         k: 'skill-archive',
         j: 'tasks',
@@ -2327,7 +2345,7 @@ export default function App() {
   useEffect(() => {
     if (activeWindow === 'canvas' && !tutorialState.openedCanvas) {
       updateTutorialState((prev) => (prev.openedCanvas ? prev : { ...prev, openedCanvas: true }));
-    } else if (activeWindow === 'dossiers' && !tutorialState.openedDossier) {
+    } else if (activeWindow === 'character' && !tutorialState.openedDossier) {
       updateTutorialState((prev) => (prev.openedDossier ? prev : { ...prev, openedDossier: true }));
     }
   }, [activeWindow, tutorialState.openedCanvas, tutorialState.openedDossier, updateTutorialState]);
@@ -2390,7 +2408,7 @@ export default function App() {
     }
     if (combatState && !tutorialState.seenContexts.combat) return 'combat';
     if (activeWindow === 'canvas' && !tutorialState.seenContexts.truth) return 'truth';
-    if (activeWindow === 'dossiers' && !tutorialState.seenContexts.dossier) return 'dossier';
+    if (activeWindow === 'character' && collectedDossiers.size > 0 && !tutorialState.seenContexts.dossier) return 'dossier';
     return null;
   }, [
     started,
@@ -2406,7 +2424,7 @@ export default function App() {
     (stepId: Act1TutorialStepDef['id']) => {
       if (stepId === 'collect_clues') {
         playClick(520);
-        setActiveWindow('dossiers');
+        setActiveWindow('character');
       } else if (stepId === 'open_canvas') {
         playClick(620);
         setActiveWindow('canvas');
@@ -2907,7 +2925,7 @@ export default function App() {
           }}
           onOpenDossiers={() => {
             playClick(520);
-            setActiveWindow('dossiers');
+            setActiveWindow('character');
           }}
         />
 
@@ -2957,9 +2975,13 @@ export default function App() {
               playClick(620);
               setActiveWindow('canvas');
             }}
+            onOpenWorldMap={() => {
+              playClick(520);
+              setActiveWindow('world-map');
+            }}
             onOpenDossiers={() => {
               playClick(520);
-              setActiveWindow('dossiers');
+              setActiveWindow('character');
             }}
             onOpenCharacter={() => {
               playClick(520);
@@ -3242,13 +3264,17 @@ export default function App() {
         onClose={() => setActiveWindow(null)}
       />
 
-      {/* Interactive Dossier Reader Modal (Collect Dossiers -> Inspect -> Extract Clues) */}
+      {/* Original Dossier Collection & Reader Interface */}
       <DossierInspectorModal
         open={activeWindow === 'dossiers'}
-        onClose={() => setActiveWindow(null)}
+        onClose={() => {
+          setInspectDossierId(null);
+          setActiveWindow(null);
+        }}
         collectedDossiers={collectedDossiers}
         extractedPassages={extractedPassages}
         initialDossierId={inspectDossierId}
+        onCollectDossier={handleCollectDossier}
         onExtractPassage={handleExtractPassage}
         onOpenCanvas={() => setActiveWindow('canvas')}
       />
@@ -3290,6 +3316,16 @@ export default function App() {
           items={items}
           ownedGearIds={ownedGearIds}
           equippedGear={equippedGear}
+          collectedDossiers={collectedDossiers}
+          extractedPassages={extractedPassages}
+          initialDossierId={inspectDossierId}
+          onExtractPassage={handleExtractPassage}
+          onOpenDossier={(dossierId) => {
+            playPaperRustle();
+            setInspectDossierId(dossierId);
+            setActiveWindow('dossiers');
+          }}
+          onOpenCanvas={() => setActiveWindow('canvas')}
           onEquipGear={(slot: GearSlotId, gearId: string | null) => {
             playClick(560);
             setEquippedGear((prev) => ({ ...prev, [slot]: gearId }));
@@ -3299,7 +3335,10 @@ export default function App() {
               showNotice('已卸下该槽位装备');
             }
           }}
-          onClose={() => setActiveWindow(null)}
+          onClose={() => {
+            setInspectDossierId(null);
+            setActiveWindow(null);
+          }}
         />
       )}
 

@@ -13,6 +13,7 @@ interface DossierInspectorModalProps {
   collectedDossiers: Set<string>;
   extractedPassages: Set<string>;
   initialDossierId?: string | null;
+  onCollectDossier?: (dossierId: string) => void;
   onExtractPassage: (dossierId: string, passageId: string, clueId: number) => void;
   onOpenCanvas: () => void;
 }
@@ -23,27 +24,33 @@ export const DossierInspectorModal: React.FC<DossierInspectorModalProps> = ({
   collectedDossiers,
   extractedPassages,
   initialDossierId,
+  onCollectDossier,
   onExtractPassage,
   onOpenCanvas,
 }) => {
   const ownedList = DOSSIERS.filter((d) => collectedDossiers.has(d.id));
+  const previewUncollected =
+    initialDossierId && !collectedDossiers.has(initialDossierId)
+      ? DOSSIERS.find((d) => d.id === initialDossierId) ?? null
+      : null;
+  const displayList = previewUncollected ? [previewUncollected, ...ownedList] : ownedList;
+
   const [selectedId, setSelectedId] = useState<string | null>(
-    initialDossierId && collectedDossiers.has(initialDossierId)
-      ? initialDossierId
-      : ownedList[0]?.id ?? null
+    initialDossierId ?? ownedList[0]?.id ?? null
   );
   const [expandedNotes, setExpandedNotes] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
-    if (open && initialDossierId && collectedDossiers.has(initialDossierId)) {
+    if (open && initialDossierId) {
       setSelectedId(initialDossierId);
     }
-  }, [open, initialDossierId, collectedDossiers]);
+  }, [open, initialDossierId]);
 
   if (!open) return null;
 
   const activeDossier: DossierDef | null =
-    ownedList.find((d) => d.id === selectedId) ?? ownedList[0] ?? null;
+    displayList.find((d) => d.id === selectedId) ?? displayList[0] ?? null;
+  const activeIsCollected = Boolean(activeDossier && collectedDossiers.has(activeDossier.id));
 
   const activeExtractedCount = activeDossier
     ? activeDossier.passages.filter((p) => extractedPassages.has(p.id)).length
@@ -91,6 +98,16 @@ export const DossierInspectorModal: React.FC<DossierInspectorModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {activeDossier && !activeIsCollected && onCollectDossier && (
+              <button
+                type="button"
+                onClick={() => onCollectDossier(activeDossier.id)}
+                className="px-3.5 py-1.5 text-xs font-bold bg-[#234d37] border border-[#8fd1ab]/70 text-[#eefaf2] hover:bg-[#2c6246] transition-all inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer shadow-[0_2px_8px_rgba(35,77,55,0.4)]"
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>收入背包</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -100,7 +117,7 @@ export const DossierInspectorModal: React.FC<DossierInspectorModalProps> = ({
               className="px-3 py-1.5 text-xs font-bold vermilion-ribbon hover:brightness-110 transition-all inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <CrpgTruthWebIcon className="w-3.5 h-3.5" />
-              <span>真相图谱</span>
+              <span>真相图谱 [T]</span>
             </button>
             <button
               type="button"
@@ -124,13 +141,14 @@ export const DossierInspectorModal: React.FC<DossierInspectorModalProps> = ({
                 </span>
               </div>
 
-              {ownedList.length === 0 ? (
+              {displayList.length === 0 ? (
                 <p className="text-xs text-[#b8ae99] px-2 py-4 leading-[1.85] tracking-[0.035em]">
                   尚未拾取任何纸质案卷。
                 </p>
               ) : (
                 <nav aria-label="已收录卷宗" className="divide-y divide-[#c59b45]/12">
-                  {ownedList.map((dos) => {
+                  {displayList.map((dos) => {
+                    const isOwned = collectedDossiers.has(dos.id);
                     const extractedCount = dos.passages.filter((p) =>
                       extractedPassages.has(p.id)
                     ).length;
@@ -158,7 +176,11 @@ export const DossierInspectorModal: React.FC<DossierInspectorModalProps> = ({
                           </span>
                           <span
                             className={
-                              isComplete
+                              !isOwned
+                                ? isSelected
+                                  ? 'text-[#8c2e26] font-bold'
+                                  : 'text-[#f3d48a]'
+                                : isComplete
                                 ? isSelected
                                   ? 'text-[#234d37] font-bold'
                                   : 'text-[#8fd1ab]'
@@ -167,7 +189,7 @@ export const DossierInspectorModal: React.FC<DossierInspectorModalProps> = ({
                                 : 'text-[#9e9482]'
                             }
                           >
-                            {isComplete ? '已全采' : `${extractedCount}/${totalCount}`}
+                            {!isOwned ? '待收集' : isComplete ? '已全采' : `${extractedCount}/${totalCount}`}
                           </span>
                         </div>
                         <div className="text-xs font-semibold leading-[1.48] tracking-[0.04em] truncate">
@@ -224,17 +246,37 @@ export const DossierInspectorModal: React.FC<DossierInspectorModalProps> = ({
                     </p>
                   </div>
 
-                  <div className="pt-4 border-t border-dashed border-[#b0a289] flex items-center justify-between gap-2 text-[11px] font-mono-num tracking-[0.05em]">
-                    <span className="text-[#5c5345] tabular-nums">
-                      已划证 {activeExtractedCount}/{activeDossier.passages.length}
-                    </span>
-                    <span
-                      className={`font-bold ${
-                        activeFullyExtracted ? 'text-[#234d37]' : 'text-[#8c2e26]'
-                      }`}
-                    >
-                      {activeFullyExtracted ? '全卷核证完毕' : '待续采证'}
-                    </span>
+                  <div className="pt-4 border-t border-dashed border-[#b0a289] flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono-num tracking-[0.05em]">
+                    {activeIsCollected ? (
+                      <>
+                        <span className="text-[#5c5345] tabular-nums">
+                          已收进背包 · 已划证 {activeExtractedCount}/{activeDossier.passages.length}
+                        </span>
+                        <span
+                          className={`font-bold ${
+                            activeFullyExtracted ? 'text-[#234d37]' : 'text-[#8c2e26]'
+                          }`}
+                        >
+                          {activeFullyExtracted ? '全卷核证完毕' : '待续采证'}
+                        </span>
+                      </>
+                    ) : (
+                      <div className="w-full space-y-2">
+                        <p className="text-[11px] text-[#6d4515]">
+                          这份文档尚未收入背包。点击收集后将作为独立物品存入背包 [C]，并可随时重阅取证。
+                        </p>
+                        {onCollectDossier && (
+                          <button
+                            type="button"
+                            onClick={() => onCollectDossier(activeDossier.id)}
+                            className="w-full py-2 px-3 text-xs font-bold bg-[#234d37] text-[#eefaf2] border border-[#173626] hover:bg-[#2c6246] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>收集并收入背包</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -292,18 +334,22 @@ export const DossierInspectorModal: React.FC<DossierInspectorModalProps> = ({
                                   )}
                                 </button>
                               </div>
-                            ) : (
+                            ) : activeIsCollected ? (
                               <button
                                 type="button"
                                 data-cursor="inspect"
                                 onClick={() =>
                                   onExtractPassage(activeDossier.id, p.id, p.extractClueId)
                                 }
-                                className="px-2.5 py-1 text-[11px] font-bold bg-[#8c2e26] text-[#faf3e3] hover:bg-[#a6372e] transition-colors inline-flex items-center gap-1 whitespace-nowrap"
+                                className="px-2.5 py-1 text-[11px] font-bold bg-[#8c2e26] text-[#faf3e3] hover:bg-[#a6372e] transition-colors inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
                               >
                                 <CrpgClueIcon className="w-3 h-3 text-[#f3d48a]" />
                                 <span>划线取证</span>
                               </button>
+                            ) : (
+                              <span className="text-[10.5px] font-mono-num text-[#8c6b32]">
+                                收入背包后可取证
+                              </span>
                             )}
                           </div>
 

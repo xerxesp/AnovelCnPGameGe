@@ -83,7 +83,7 @@ export function getTruthCompletionHandoff(truthId: TruthId): {
       return {
         nextLabel: '全部四卷齐备 · 封缄终局',
         detail:
-          '四份核心真相已全部核验！请打开「真相图谱」补全跨卷关联连线，然后加盖终局火漆印记，揭晓雾钟档案最终结局。',
+          '四份核心真相已全部独立核验！请打开「真相图谱 [T]」加盖终局火漆印记，揭晓雾钟档案最终结局。',
       };
     default:
       return null;
@@ -104,7 +104,7 @@ export function computeTruthGuidance(
   let activeTruthId: TruthId | null = null;
   let badge = '终局封缄';
   let headline = '四卷已齐 · 加盖最终火漆';
-  let detail = '所有核心真相均已核验。打开「真相图谱」核对跨卷关联并完成终局裁决。';
+  let detail = '所有核心真相均已独立核验。打开「真相图谱 [T]」完成终局裁决。';
   let handoffHint = '01 → 02 → 03 → 04 全部归档';
   let targetMap: MapId = 'harbor';
   let primaryAction: 'map' | 'canvas' = 'canvas';

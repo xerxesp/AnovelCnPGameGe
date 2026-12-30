@@ -9,6 +9,7 @@
 import type { CitySignpost, CityTramStation, CorridorGate, IsoProp, TileType } from './districtMaps';
 import type { CitySpatialIndex } from './cityGenerator';
 import type { WalkabilityGrid } from './pathfinding';
+import { isWalkInShellProp } from './multiLayerWorld';
 
 export interface Vec2 {
   x: number;
@@ -126,6 +127,10 @@ const propShapeCache = new WeakMap<IsoProp, ReadonlyArray<CollisionShape>>();
 export function getPropColliders(prop: IsoProp): ReadonlyArray<CollisionShape> {
   const cached = propShapeCache.get(prop);
   if (cached) return cached;
+  if (isWalkInShellProp(prop.id)) {
+    propShapeCache.set(prop, []);
+    return [];
+  }
 
   const w = prop.w ?? 1;
   const d = prop.d ?? 1;

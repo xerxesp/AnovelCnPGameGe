@@ -10,6 +10,7 @@
 
 import type { MapId } from '../data/crpgWorld';
 import type { GridPoint, WalkabilityGrid } from './pathfinding';
+import { isWalkInShellProp } from './multiLayerWorld';
 import {
   CITY_CORE_ORIGINS,
   CITY_CORE_SIZES,
@@ -239,7 +240,7 @@ function deriveWalkable(
   );
 
   for (const p of props) {
-    if (p.kind === 'puddle') continue;
+    if (p.kind === 'puddle' || isWalkInShellProp(p.id)) continue;
     const pw = p.w ?? 1;
     const pd = p.d ?? 1;
     const sx = Math.floor(p.gx);
@@ -297,9 +298,9 @@ function buildYardDistrict(): DistrictGridBlueprint {
   paintRect(tiles, W, H, 15, 0, 21, 3, 'cobble');
   paintRect(tiles, W, H, 10, 32, 28, 35, 'cobble');
 
-  // Inner courtyard townhouse & warehouse footprint blocks
+  // Inner courtyard townhouse footprint (y_shop_tavern interior carved open to wood planks for true walk-in!)
   paintRect(tiles, W, H, 3, 22, 7, 30, 'wall');
-  paintRect(tiles, W, H, 28, 29, 32, 32, 'wall');
+  paintRect(tiles, W, H, 28, 29, 32, 32, 'wood');
 
   const props: IsoProp[] = [
     // North row: classic neighbor townhouse + newly generated artisan storefronts
@@ -352,15 +353,15 @@ function buildYardDistrict(): DistrictGridBlueprint {
     { id: 'y_poster_kiosk', kind: 'poster_kiosk', gx: 11, gy: 26, h: 66 },
     { id: 'y_street_clock', kind: 'street_clock', gx: 19, gy: 17, h: 74 },
     { id: 'y_bench', kind: 'bench', gx: 15, gy: 17, h: 14, label: '旧院石凳（静候）' },
-    { id: 'y_bench_2', kind: 'bench', gx: 24, gy: 24, h: 14, label: '酒馆街角长凳' },
+    { id: 'y_bench_2', kind: 'bench', gx: 21, gy: 24, h: 14, label: '酒馆街角长凳' },
 
     // Street clutter & cargo
     { id: 'y_crate_2', kind: 'barrel_cluster', gx: 25, gy: 8, h: 24 },
     { id: 'y_crate_nw', kind: 'crate', gx: 5, gy: 5, h: 22 },
     { id: 'y_barrel_nw', kind: 'barrel_cluster', gx: 7, gy: 5, h: 24 },
-    { id: 'y_crate_se', kind: 'crate', gx: 27, gy: 28, h: 24 },
+    { id: 'y_crate_se', kind: 'crate', gx: 26, gy: 29, h: 24 },
     { id: 'y_barrel_e', kind: 'barrel_cluster', gx: 31, gy: 9, h: 24 },
-    { id: 'y_cask_tavern', kind: 'cask_rack', gx: 27, gy: 30, h: 42 },
+    { id: 'y_cask_tavern', kind: 'cask_rack', gx: 26, gy: 32, h: 42 },
     { id: 'y_handcart', kind: 'handcart', gx: 29, gy: 22, h: 32 },
     { id: 'y_planter_1', kind: 'planter_box', gx: 8, gy: 7, h: 22 },
     { id: 'y_planter_2', kind: 'planter_box', gx: 19, gy: 6, h: 22 },
@@ -372,11 +373,11 @@ function buildYardDistrict(): DistrictGridBlueprint {
     { id: 'y_market_stall', kind: 'market_stall', gx: 12, gy: 11, w: 2, d: 1, h: 58, label: '雨棚杂货摊' },
     { id: 'y_stone_well', kind: 'stone_well', gx: 8, gy: 11, h: 56 },
     { id: 'y_alley_arch', kind: 'alley_arch_gate', gx: 27, gy: 23, w: 3, d: 1, h: 64 },
-    // NEW: Cellar bulkhead descent into B1 basement + rich street/courtyard storytelling props
-    { id: 'y_cellar_bulkhead', kind: 'cellar_bulkhead', gx: 26, gy: 27, w: 2, d: 1, h: 72, label: '地库石阶 · 下至 B1' },
+    // Cellar bulkhead framing the north head of the real walk-down B1 stone stair trench (x:23..25.2, y:25..28.8)
+    { id: 'y_cellar_bulkhead', kind: 'cellar_bulkhead', gx: 23, gy: 24, w: 2, d: 1, h: 72, label: '地库石阶 · 走入 B1' },
     { id: 'y_boiler_tank', kind: 'boiler_tank', gx: 22, gy: 5, w: 2, d: 1, h: 58 },
     { id: 'y_street_sign_clock', kind: 'street_sign_clock', gx: 21, gy: 14, h: 68 },
-    { id: 'y_conservatory_1', kind: 'conservatory_bench', gx: 14, gy: 7, h: 46 },
+    { id: 'y_conservatory_1', kind: 'conservatory_bench', gx: 12, gy: 7, h: 46 },
     { id: 'y_detective_desk_yard', kind: 'detective_desk', gx: 7, gy: 12, h: 46, label: '旧院值班写字台' },
 
     // Puddles reflecting lamplight
@@ -699,7 +700,7 @@ function buildParkDistrict(): DistrictGridBlueprint {
     { id: 'p_sign_clock_1', kind: 'street_sign_clock', gx: 15, gy: 12, h: 68 },
     { id: 'p_sign_clock_2', kind: 'street_sign_clock', gx: 30, gy: 29, h: 68 },
     { id: 'p_buoy_pond', kind: 'buoy_lantern', gx: 12, gy: 34, h: 40 },
-    { id: 'p_desk_park', kind: 'detective_desk', gx: 33, gy: 29, h: 44 },
+    { id: 'p_desk_park', kind: 'detective_desk', gx: 31, gy: 29, h: 44 },
 
     // Rain puddles
     { id: 'p_puddle_1', kind: 'puddle', gx: 20, gy: 23 },
@@ -811,7 +812,7 @@ function buildHarborDistrict(): DistrictGridBlueprint {
 
     // Pier & quay cargo stacks
     { id: 'h_barrel_quay1', kind: 'barrel_cluster', gx: 10, gy: 15, h: 24 },
-    { id: 'h_crate_quay1', kind: 'crate', gx: 7, gy: 17, h: 24 },
+    { id: 'h_crate_quay1', kind: 'crate', gx: 8, gy: 18, h: 24 },
     { id: 'h_barrel_quay2', kind: 'barrel_cluster', gx: 7, gy: 28, h: 26 },
     { id: 'h_cask_quay', kind: 'cask_rack', gx: 7, gy: 33, h: 42 },
     { id: 'h_crate_spur_n', kind: 'crate', gx: 19, gy: 9, h: 24 },
@@ -1181,7 +1182,7 @@ function buildUnifiedWorldBlueprint(): UnifiedWorldBlueprint {
   }
 
   for (const p of props) {
-    if (p.kind === 'puddle') continue;
+    if (p.kind === 'puddle' || isWalkInShellProp(p.id)) continue;
     const w = p.w ?? 1;
     const d = p.d ?? 1;
     const sx = Math.floor(p.gx);

@@ -91,14 +91,14 @@ export const ACT1_TUTORIAL_STEPS: Act1TutorialStepDef[] = [
   {
     id: 'collect_clues',
     title: '收集至少 2 条院落线索',
-    tip: '询问邻居、接听电话亭，并拾取院落档案袋；按 D 打开「资料检视」提取隐藏段落线索。',
+    tip: '询问邻居、接听电话亭，并拾取院落纸质文档；按 C 打开「角色物品栏」展阅文档并提取线索。',
     guideTab: 'dossier',
-    actionLabel: '打开资料',
+    actionLabel: '打开物品栏',
   },
   {
     id: 'open_canvas',
     title: '打开「真相图谱」',
-    tip: '按 M 或点击底栏「真相图谱」，进入软木板推理面板查看已收录的案卷与右侧物证索引盒。',
+    tip: '按 T 或点击底栏「图谱」，进入推理面板查看已收录的独立案卷与右侧物证索引盒。',
     guideTab: 'truth',
     actionLabel: '打开图谱',
   },
@@ -129,23 +129,23 @@ export interface ContextBannerDef {
 export const CONTEXT_BANNERS: Record<TutorialContextKey, ContextBannerDef> = {
   dossier: {
     key: 'dossier',
-    badge: '档案检视指南',
-    title: '如何从纸质档案提取线索',
+    badge: '纸质文档指南',
+    title: '如何收集并翻阅纸质文档',
     bullets: [
-      '左侧选择已拾取的档案袋，右侧展阅完整案卷正文。',
-      '点击正文中带高亮底纹的疑点段落，即可将其提取为可用物证。',
-      '提取后的线索会自动归入「真相图谱」右侧物证索引盒。',
+      '点击场景中的档案会打开档案收集界面，点击「收入背包」后独立存入物品栏 [C]。',
+      '之后可随时在背包「纸质文档」分类再次点开查看，或点击「展阅全文」回到完整档案界面。',
+      '在已收入背包的文档中点击「划线取证」，即可提取可用物证归入「真相图谱 [T]」。',
     ],
     guideTab: 'dossier',
   },
   truth: {
     key: 'truth',
     badge: '真相图谱速览',
-    title: '3 步完成案卷核验与扩展',
+    title: '核验案卷并标记真相间关系',
     bullets: [
       '拖动空白软木板平移、滚轮缩放；拖住案卷顶栏可自由调整布局。',
-      '① 选定「核心结论对象」→ ② 拖入/点选 2 条关联物证 → 填满自动核验盖章。',
-      '核验后填入「补充交叉线索」可派生附卷/延申真相；双案核验后点连线指派「桥梁线索」。',
+      '① 选定「核心结论对象」→ ② 拖入/点选 2 条佐证 → 填满自动核验盖章。',
+      '点击两张真相之间的连线，选择关系类型即可标记关联。',
     ],
     guideTab: 'truth',
   },
@@ -173,9 +173,10 @@ export const EXPLORE_HOTKEYS: HotkeyItem[] = [
   { keys: '滚轮', label: '放大 / 缩小等距街景镜头' },
   { keys: 'Space', label: '开启或关闭可交互物探查高亮' },
   { keys: 'E', label: '交互身边最近的物件或人物 / 战斗中结束回合' },
-  { keys: 'M', label: '打开或收起「真相图谱」' },
-  { keys: 'D', label: '打开或收起「资料检视」' },
-  { keys: 'C / J / B / N', label: '角色声望 / 分歧任务 / 装备情报 / 人物日程' },
+  { keys: 'M', label: '打开或收起「雾钟镇地图」' },
+  { keys: 'T', label: '打开或收起「真相图谱」' },
+  { keys: 'C', label: '角色装备与物品栏（含全部纸质文档）' },
+  { keys: 'K / J / N', label: '技艺档案 / 分歧任务 / 人物日程' },
   { keys: 'Esc', label: '关闭当前弹窗或对话框' },
 ];
 
