@@ -878,6 +878,9 @@ function drawHarmonizedSprite(
   ctx.restore();
 }
 
+// Shared empty list passed to shadow projection at far zoom-out (skips O(props * lights) lamp lookups).
+const EMPTY_SHADOW_LIGHTS: ReadonlyArray<LightSource> = [];
+
 /**
  * Cast-shadow helper for a single scene prop / building / landmark rendered strictly on the ground plane.
  * Mirrors the exact anchor, flipX, targetW/targetH, and tree wind sway of `drawProp`.
@@ -5899,10 +5902,14 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       let perfVisibleTiles = 0;
       let perfWaterTiles = 0;
       let perfVisiblePuddles = 0;
+      let perfOutskirtsMs = 0;
       let perfTerrainMs = 0;
+      let perfMacroClutterMs = 0;
       let perfPuddlesMs = 0;
+      let perfShadowsMs = 0;
       let perfEntitiesMs = 0;
       let perfPixiMs = 0;
+      let perfLabelsMs = 0;
 
       const ctx = canvas.getContext('2d');
       if (!ctx) {
@@ -5981,6 +5988,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         Math.round(atmo.skyBottomRgb[1]),
         Math.round(atmo.skyBottomRgb[2]),
       ];
+      const perfOutskirtsStart = performance.now();
       drawInfiniteOutskirtsTerrain(
         ctx,
         camCenterX,
@@ -5993,6 +6001,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         horizonFogRgb,
         atmo.fogIntensity
       );
+      perfOutskirtsMs = performance.now() - perfOutskirtsStart;
 
       // Compute visible isometric grid bounds from viewport corners so 500x500 renders at steady 60fps
       const halfWWorld = (viewW * 0.5) / z;
@@ -6747,6 +6756,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       }
       perfTerrainMs = performance.now() - perfTerrainStart;
 
+      const perfMacroClutterStart = performance.now();
       // 3A-1. Multi-tile organic weathering washes (damp sheen, mossy ground, soot wear)
       drawMacroGroundPatches(ctx, camCenterX, camCenterY, viewW, viewH, z, wb);
 
@@ -6766,6 +6776,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         horizonFogRgb,
         atmo.lampIntensity
       );
+      perfMacroClutterMs = performance.now() - perfMacroClutterStart;
 
       // 3A-2. District Environmental Accent Framing (Harbor Mooring Ropes & Park Police Tape at World Offsets)
       {
@@ -8105,26 +8116,42 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
 
       // Pass 3E-SHADOW: Project ALL cast shadows & contact AO strictly on the ground plane
       // before any standing building, tree, prop, NPC, or player sprite is painted.
+      const perfShadowsStart = performance.now();
       const curSkyShadow = atmo.skyShadow;
       const curLampGlow = atmo.lampIntensity;
-      const activePlayerLight: MovingPointLight = {
-        x: playerIso.x,
-        y: playerIso.y,
-        radius: 175,
-        intensity: 0.92,
-        color: '#f2ba62',
-      };
+      const farShadowLod = z < 0.52;
+      const skipTinyPropShadows = z < 0.36;
+      const shadowLights: ReadonlyArray<LightSource> = farShadowLod
+        ? EMPTY_SHADOW_LIGHTS
+        : visibleLights;
+      const activePlayerLight: MovingPointLight | null = farShadowLod
+        ? null
+        : {
+            x: playerIso.x,
+            y: playerIso.y,
+            radius: 175,
+            intensity: 0.92,
+            color: '#f2ba62',
+          };
       for (const prop of visibleProps) {
-        drawPropShadow(ctx, prop, now, curLampGlow, curSkyShadow, visibleLights, activePlayerLight);
+        if (
+          skipTinyPropShadows &&
+          (prop.w ?? 1) <= 2 &&
+          (prop.d ?? 1) <= 2 &&
+          (prop.h ?? 40) < 70
+        ) {
+          continue;
+        }
+        drawPropShadow(ctx, prop, now, curLampGlow, curSkyShadow, shadowLights, activePlayerLight);
       }
       for (const ts of visibleTrams) {
-        drawCityTramStationShadow(ctx, ts, curLampGlow, curSkyShadow, visibleLights, activePlayerLight);
+        drawCityTramStationShadow(ctx, ts, curLampGlow, curSkyShadow, shadowLights, activePlayerLight);
       }
       for (const { gate, isOpen } of visibleGates) {
-        drawCorridorGateShadow(ctx, gate, isOpen, curLampGlow, curSkyShadow, visibleLights);
+        drawCorridorGateShadow(ctx, gate, isOpen, curLampGlow, curSkyShadow, shadowLights);
       }
       for (const { ent, motion } of visibleEntities) {
-        drawWorldEntityShadow(ctx, ent, motion, now, curLampGlow, curSkyShadow, visibleLights);
+        drawWorldEntityShadow(ctx, ent, motion, now, curLampGlow, curSkyShadow, shadowLights);
       }
       for (const { off, pm } of visiblePolice) {
         const isElite = off.tier === 'elite';
@@ -8147,11 +8174,11 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             pp.y + 2,
             targetH,
             curSkyShadow,
-            visibleLights,
+            shadowLights,
             gridToIso,
             curLampGlow,
             {
-              reactToLamps: true,
+              reactToLamps: !farShadowLod,
               lenScale: off.district === 'cellar' ? 0.72 : 1.0,
               alphaScale: 1.0,
             }
@@ -8190,10 +8217,10 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             ep.y + 2,
             62,
             curSkyShadow,
-            visibleLights,
+            shadowLights,
             gridToIso,
             curLampGlow,
-            { reactToLamps: true, lenScale: liveCombat.officer.district === 'cellar' ? 0.72 : 1.0, alphaScale: 1.0 }
+            { reactToLamps: !farShadowLod, lenScale: liveCombat.officer.district === 'cellar' ? 0.72 : 1.0, alphaScale: 1.0 }
           );
           const walkParams = {
             targetH: 62,
@@ -8220,8 +8247,9 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         now,
         curLampGlow,
         curSkyShadow,
-        visibleLights
+        shadowLights
       );
+      perfShadowsMs = performance.now() - perfShadowsStart;
 
       // Enqueue Old Yard & Clocktower Ave living-city showcase (opposing vintage trams & ambient pedestrians)
       const livingTramSprite = getIsoSprite('prop_tram_car');
@@ -8591,6 +8619,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         ctx.fillRect(0, 0, viewW, viewH);
       }
       perfPixiMs = performance.now() - perfPixiStart;
+      const perfLabelsStart = performance.now();
 
       // 6. Crisp Screen-Space Floating Labels (Hovered, Active, Branch Beacons, or Inspect Highlight)
       const drawTag = (
@@ -8986,11 +9015,16 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         }
       }
 
+      perfLabelsMs = performance.now() - perfLabelsStart;
       recordRenderFrameSample({
+        outskirtsMs: perfOutskirtsMs,
         terrainMs: perfTerrainMs,
+        macroClutterMs: perfMacroClutterMs,
         puddlesMs: perfPuddlesMs,
+        shadowsMs: perfShadowsMs,
         entitiesMs: perfEntitiesMs,
         pixiMs: perfPixiMs,
+        labelsMs: perfLabelsMs,
         totalMs: performance.now() - perfFrameStart,
         visibleLights: visibleLights.length,
         visiblePuddles: perfVisiblePuddles,

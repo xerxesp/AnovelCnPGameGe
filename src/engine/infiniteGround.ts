@@ -167,6 +167,11 @@ export function drawInfiniteOutskirtsTerrain(
   const hh = ISO_TILE_H * 0.5 + 1.0;
   const maxVisibleDist = 26;
 
+  // Skip entire outskirt pass when viewport sits fully inside playable bounds
+  if (minGx >= 0 && maxGx < wbSize && minGy >= 0 && maxGy < wbSize) {
+    return;
+  }
+
   for (let gy = minGy; gy <= maxGy; gy++) {
     for (let gx = minGx; gx <= maxGx; gx++) {
       // Skip playable core (drawn in pass 3A)
@@ -259,6 +264,46 @@ export function drawInfiniteOutskirtsTerrain(
  * Draw multi-tile organic weathering washes (damp patches, moss shadows, soot wear)
  * across the playable district ground so wide plazas read like a hand-painted CRPG map.
  */
+type MacroPatchKind = 'water' | 'moss' | 'mudDark' | 'damp' | 'soot' | 'votive';
+const macroStampCache: Partial<Record<MacroPatchKind, HTMLCanvasElement>> = {};
+
+function getMacroPatchStamp(kind: MacroPatchKind): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  const cached = macroStampCache[kind];
+  if (cached) return cached;
+  const size = kind === 'votive' ? 32 : 128;
+  const half = size * 0.5;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  const grad = g.createRadialGradient(half, half, kind === 'votive' ? 1 : half * 0.08, half, half, half);
+  if (kind === 'water') {
+    grad.addColorStop(0, 'rgba(6, 16, 26, 0.24)');
+    grad.addColorStop(1, 'rgba(6, 16, 26, 0)');
+  } else if (kind === 'moss') {
+    grad.addColorStop(0, 'rgba(42, 54, 38, 0.24)');
+    grad.addColorStop(1, 'rgba(20, 26, 20, 0)');
+  } else if (kind === 'mudDark') {
+    grad.addColorStop(0, 'rgba(20, 26, 20, 0.26)');
+    grad.addColorStop(1, 'rgba(20, 26, 20, 0)');
+  } else if (kind === 'damp') {
+    grad.addColorStop(0, 'rgba(130, 152, 174, 0.075)');
+    grad.addColorStop(1, 'rgba(130, 152, 174, 0)');
+  } else if (kind === 'votive') {
+    grad.addColorStop(0, 'rgba(242, 188, 96, 0.42)');
+    grad.addColorStop(1, 'rgba(242, 188, 96, 0)');
+  } else {
+    grad.addColorStop(0, 'rgba(8, 12, 18, 0.22)');
+    grad.addColorStop(1, 'rgba(8, 12, 18, 0)');
+  }
+  g.fillStyle = grad;
+  g.fillRect(0, 0, size, size);
+  macroStampCache[kind] = c;
+  return c;
+}
+
 export function drawMacroGroundPatches(
   ctx: CanvasRenderingContext2D,
   camCenterX: number,
@@ -276,15 +321,15 @@ export function drawMacroGroundPatches(
     zoom,
     4
   );
-  // Sparse macro grid (stride 3) prevents any repeating tile pattern
-  const startX = Math.max(0, Math.floor(minGx / 3) * 3);
-  const startY = Math.max(0, Math.floor(minGy / 3) * 3);
+  // Adaptive stride prevents thousands of overlapping soft blotches when zoomed far out
+  const stride = zoom < 0.45 ? 6 : 3;
+  const startX = Math.max(0, Math.floor(minGx / stride) * stride);
+  const startY = Math.max(0, Math.floor(minGy / stride) * stride);
   const endX = Math.min(wb.size - 1, maxGx);
   const endY = Math.min(wb.size - 1, maxGy);
 
-  ctx.save();
-  for (let gy = startY; gy <= endY; gy += 3) {
-    for (let gx = startX; gx <= endX; gx += 3) {
+  for (let gy = startY; gy <= endY; gy += stride) {
+    for (let gx = startX; gx <= endX; gx += stride) {
       const h = tileHash(gx, gy, 77);
       if (h < 0.34) continue;
       const cx = gx + 0.5 + tileHash(gx, gy, 78) * 2.2;
@@ -298,34 +343,22 @@ export function drawMacroGroundPatches(
       const rx = 56 + tileHash(gx, gy, 80) * 86;
       const ry = rx * 0.48;
 
-      const grad = ctx.createRadialGradient(iso.x, iso.y, rx * 0.08, iso.x, iso.y, rx);
-      if (tile === 'water') {
-        grad.addColorStop(0, 'rgba(6, 16, 26, 0.24)');
-        grad.addColorStop(1, 'rgba(6, 16, 26, 0)');
-      } else if (tile === 'mud') {
-        grad.addColorStop(0, h > 0.68 ? 'rgba(42, 54, 38, 0.24)' : 'rgba(20, 26, 20, 0.26)');
-        grad.addColorStop(1, 'rgba(20, 26, 20, 0)');
-      } else if (h > 0.72) {
-        // Soft damp rain-slick sheen
-        grad.addColorStop(0, 'rgba(130, 152, 174, 0.075)');
-        grad.addColorStop(1, 'rgba(130, 152, 174, 0)');
-      } else {
-        // Subtle aged soot / grime shadow blotch breaking flat grid repetition
-        grad.addColorStop(0, 'rgba(8, 12, 18, 0.22)');
-        grad.addColorStop(1, 'rgba(8, 12, 18, 0)');
+      const kind: MacroPatchKind =
+        tile === 'water'
+          ? 'water'
+          : tile === 'mud'
+          ? h > 0.68
+            ? 'moss'
+            : 'mudDark'
+          : h > 0.72
+          ? 'damp'
+          : 'soot';
+      const stamp = getMacroPatchStamp(kind);
+      if (stamp) {
+        ctx.drawImage(stamp, iso.x - rx, iso.y - ry, rx * 2, ry * 2);
       }
-
-      ctx.fillStyle = grad;
-      ctx.save();
-      ctx.translate(iso.x, iso.y);
-      ctx.scale(1, ry / rx);
-      ctx.beginPath();
-      ctx.arc(0, 0, rx, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
     }
   }
-  ctx.restore();
 }
 
 /**
@@ -723,6 +756,8 @@ export function drawGroundClutterProps(
   now: number,
   lampIntensity: number
 ): void {
+  // Sub-pixel litter (newspapers, bottles, fallen leaves) is invisible at extreme far zoom-out
+  if (zoom < 0.5) return;
   const { minGx, maxGx, minGy, maxGy } = getVisibleGridBounds(
     camCenterX,
     camCenterY,
@@ -837,13 +872,13 @@ export function drawGroundClutterProps(
           ctx.fillStyle = 'rgba(28, 32, 36, 0.82)';
           ctx.fillRect(px - 2.5, py - 5, 5, 6);
           if (lampIntensity > 0.2 && r1 > 0.55) {
-            const g = ctx.createRadialGradient(px, py - 1, 0.5, px, py - 1, 14);
-            g.addColorStop(0, `rgba(242, 188, 96, ${(0.38 * lampIntensity).toFixed(2)})`);
-            g.addColorStop(1, 'rgba(242, 188, 96, 0)');
-            ctx.fillStyle = g;
-            ctx.beginPath();
-            ctx.arc(px, py - 1, 14, 0, Math.PI * 2);
-            ctx.fill();
+            const votiveStamp = getMacroPatchStamp('votive');
+            if (votiveStamp) {
+              ctx.save();
+              ctx.globalAlpha = lampIntensity;
+              ctx.drawImage(votiveStamp, px - 14, py - 15, 28, 28);
+              ctx.restore();
+            }
             ctx.fillStyle = `rgba(255, 224, 138, ${(0.82 * lampIntensity).toFixed(2)})`;
             ctx.beginPath();
             ctx.arc(px, py - 2, 1.6, 0, Math.PI * 2);

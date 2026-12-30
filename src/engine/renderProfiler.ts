@@ -6,9 +6,13 @@
 
 export interface FrameSample {
   terrainMs: number;
+  outskirtsMs?: number;
+  macroClutterMs?: number;
   puddlesMs: number;
+  shadowsMs?: number;
   entitiesMs: number;
   pixiMs: number;
+  labelsMs?: number;
   totalMs: number;
   visibleLights: number;
   visiblePuddles: number;
@@ -22,10 +26,14 @@ export interface PerfReport {
   avgTotalMs: number;
   p95TotalMs: number;
   estimatedFps: number;
+  avgOutskirtsMs: number;
   avgTerrainMs: number;
+  avgMacroClutterMs: number;
   avgPuddlesMs: number;
+  avgShadowsMs: number;
   avgEntitiesMs: number;
   avgPixiMs: number;
+  avgLabelsMs: number;
   terrainSharePct: number;
   avgVisibleLights: number;
   avgVisiblePuddles: number;
@@ -36,10 +44,14 @@ export interface PerfReport {
 
 const RING_CAPACITY = 120;
 
+const outskirtsBuf = new Float32Array(RING_CAPACITY);
 const terrainBuf = new Float32Array(RING_CAPACITY);
+const macroClutterBuf = new Float32Array(RING_CAPACITY);
 const puddlesBuf = new Float32Array(RING_CAPACITY);
+const shadowsBuf = new Float32Array(RING_CAPACITY);
 const entitiesBuf = new Float32Array(RING_CAPACITY);
 const pixiBuf = new Float32Array(RING_CAPACITY);
+const labelsBuf = new Float32Array(RING_CAPACITY);
 const totalBuf = new Float32Array(RING_CAPACITY);
 const sortScratch = new Float32Array(RING_CAPACITY);
 
@@ -53,10 +65,14 @@ let sampleCount = 0;
 let lastUsingPixi = false;
 
 export function recordRenderFrameSample(s: FrameSample): void {
+  outskirtsBuf[writeIdx] = s.outskirtsMs ?? 0;
   terrainBuf[writeIdx] = s.terrainMs;
+  macroClutterBuf[writeIdx] = s.macroClutterMs ?? 0;
   puddlesBuf[writeIdx] = s.puddlesMs;
+  shadowsBuf[writeIdx] = s.shadowsMs ?? 0;
   entitiesBuf[writeIdx] = s.entitiesMs;
   pixiBuf[writeIdx] = s.pixiMs;
+  labelsBuf[writeIdx] = s.labelsMs ?? 0;
   totalBuf[writeIdx] = s.totalMs;
   lightsBuf[writeIdx] = s.visibleLights;
   puddleCntBuf[writeIdx] = s.visiblePuddles;
@@ -81,10 +97,14 @@ export function getRenderPerfReport(): PerfReport {
       avgTotalMs: 0,
       p95TotalMs: 0,
       estimatedFps: 0,
+      avgOutskirtsMs: 0,
       avgTerrainMs: 0,
+      avgMacroClutterMs: 0,
       avgPuddlesMs: 0,
+      avgShadowsMs: 0,
       avgEntitiesMs: 0,
       avgPixiMs: 0,
+      avgLabelsMs: 0,
       terrainSharePct: 0,
       avgVisibleLights: 0,
       avgVisiblePuddles: 0,
@@ -94,10 +114,14 @@ export function getRenderPerfReport(): PerfReport {
     };
   }
 
+  let sOutskirts = 0;
   let sTerrain = 0;
+  let sMacroClutter = 0;
   let sPuddles = 0;
+  let sShadows = 0;
   let sEntities = 0;
   let sPixi = 0;
+  let sLabels = 0;
   let sTotal = 0;
   let sLights = 0;
   let sPuddleCnt = 0;
@@ -105,10 +129,14 @@ export function getRenderPerfReport(): PerfReport {
   let sWater = 0;
 
   for (let i = 0; i < n; i++) {
+    sOutskirts += outskirtsBuf[i];
     sTerrain += terrainBuf[i];
+    sMacroClutter += macroClutterBuf[i];
     sPuddles += puddlesBuf[i];
+    sShadows += shadowsBuf[i];
     sEntities += entitiesBuf[i];
     sPixi += pixiBuf[i];
+    sLabels += labelsBuf[i];
     sTotal += totalBuf[i];
     sortScratch[i] = totalBuf[i];
     sLights += lightsBuf[i];
@@ -128,10 +156,14 @@ export function getRenderPerfReport(): PerfReport {
     avgTotalMs: round2(avgTotal),
     p95TotalMs: round2(sorted[p95Idx]),
     estimatedFps: avgTotal > 0.01 ? Math.round(Math.min(240, 1000 / avgTotal)) : 0,
+    avgOutskirtsMs: round2(sOutskirts / n),
     avgTerrainMs: round2(sTerrain / n),
+    avgMacroClutterMs: round2(sMacroClutter / n),
     avgPuddlesMs: round2(sPuddles / n),
+    avgShadowsMs: round2(sShadows / n),
     avgEntitiesMs: round2(sEntities / n),
     avgPixiMs: round2(sPixi / n),
+    avgLabelsMs: round2(sLabels / n),
     terrainSharePct: avgTotal > 0.01 ? Math.round((sTerrain / sTotal) * 100) : 0,
     avgVisibleLights: round2(sLights / n),
     avgVisiblePuddles: round2(sPuddleCnt / n),
