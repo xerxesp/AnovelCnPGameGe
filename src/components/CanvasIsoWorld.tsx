@@ -23,6 +23,16 @@ import {
   type TimePhaseVisuals,
 } from '../engine/clockSchedule';
 import {
+  PixiAtmosphereLayer,
+  type PixiLightCutout,
+  type PixiLightGlow,
+  type PixiPuddleShimmer,
+} from '../engine/pixiAtmosphere';
+import {
+  attachRenderProfilerGlobal,
+  recordRenderFrameSample,
+} from '../engine/renderProfiler';
+import {
   CITY_QUARTERS,
   CITY_TRAM_STATIONS,
   DISTRICT_BLUEPRINTS,
@@ -259,6 +269,48 @@ function rgbCss(rgb: [number, number, number], alpha = 1): string {
   const g = Math.round(rgb[1]);
   const b = Math.round(rgb[2]);
   return alpha >= 0.999 ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+}
+
+let cachedPuddleBasinStamp: HTMLCanvasElement | null = null;
+function getPuddleBasinStamp(): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  if (cachedPuddleBasinStamp) return cachedPuddleBasinStamp;
+  const c = document.createElement('canvas');
+  c.width = 96;
+  c.height = 48;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  const grad = g.createRadialGradient(40, 21, 2, 44, 22, 34);
+  grad.addColorStop(0, 'rgba(20, 34, 52, 0.72)');
+  grad.addColorStop(0.6, 'rgba(14, 24, 38, 0.66)');
+  grad.addColorStop(1, 'rgba(8, 15, 24, 0.24)');
+  g.fillStyle = grad;
+  g.beginPath();
+  g.ellipse(44, 22, 27, 11.5, -0.06, 0, Math.PI * 2);
+  g.ellipse(59, 26, 13, 6.2, 0.24, 0, Math.PI * 2);
+  g.fill();
+  cachedPuddleBasinStamp = c;
+  return c;
+}
+
+let cachedPuddleSheenStamp: HTMLCanvasElement | null = null;
+function getPuddleSheenStamp(): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  if (cachedPuddleSheenStamp) return cachedPuddleSheenStamp;
+  const c = document.createElement('canvas');
+  c.width = 40;
+  c.height = 20;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  const grad = g.createRadialGradient(20, 10, 1, 20, 10, 14);
+  grad.addColorStop(0, 'rgba(232, 186, 110, 1)');
+  grad.addColorStop(1, 'rgba(232, 186, 110, 0)');
+  g.fillStyle = grad;
+  g.beginPath();
+  g.ellipse(20, 10, 14, 5.5, -0.06, 0, Math.PI * 2);
+  g.fill();
+  cachedPuddleSheenStamp = c;
+  return c;
 }
 
 let cachedArchivalGrainCanvas: HTMLCanvasElement | null = null;
@@ -4557,6 +4609,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const lightCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const pixiAtmoRef = useRef<PixiAtmosphereLayer | null>(null);
   const minimapCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const lastMinimapAtRef = useRef(0);
   const signpostTimerRef = useRef<number | null>(null);
@@ -4585,6 +4638,22 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     return () => {
       if (signpostTimerRef.current !== null) {
         window.clearTimeout(signpostTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Stage 1-3 PixiJS v8 GPU lighting, shader & atmospheric overlay (zero-UI fallback to Canvas 2D)
+  useEffect(() => {
+    attachRenderProfilerGlobal();
+    const host = containerRef.current;
+    if (!host) return;
+    const layer = new PixiAtmosphereLayer();
+    pixiAtmoRef.current = layer;
+    void layer.init(host);
+    return () => {
+      layer.destroy();
+      if (pixiAtmoRef.current === layer) {
+        pixiAtmoRef.current = null;
       }
     };
   }, []);
@@ -4758,6 +4827,9 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     visibleSignposts: [] as CitySignpost[],
     visibleTrams: [] as CityTramStation[],
     visibleLights: [] as LightSource[],
+    pixiCutouts: [] as PixiLightCutout[],
+    pixiGlows: [] as PixiLightGlow[],
+    pixiPuddles: [] as PixiPuddleShimmer[],
     isoSort: {
       largeIdx: [] as number[],
       edgeHead: [] as number[],
@@ -5802,6 +5874,15 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       }
 
       // 3. Draw main scene
+      const perfFrameStart = performance.now();
+      let perfVisibleTiles = 0;
+      let perfWaterTiles = 0;
+      let perfVisiblePuddles = 0;
+      let perfTerrainMs = 0;
+      let perfPuddlesMs = 0;
+      let perfEntitiesMs = 0;
+      let perfPixiMs = 0;
+
       const ctx = canvas.getContext('2d');
       if (!ctx) {
         rafId = requestAnimationFrame(frame);
@@ -5810,6 +5891,9 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const viewW = canvas.width / dpr;
       const viewH = canvas.height / dpr;
+
+      const pixiAtmo = pixiAtmoRef.current;
+      const usePixiAtmo = Boolean(pixiAtmo && pixiAtmo.isReady);
 
       ctx.save();
       ctx.scale(dpr, dpr);
@@ -5828,27 +5912,27 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       const camCenterX = sim.camX + sim.camPanOffsetX + combatShake.x;
       const camCenterY = sim.camY + sim.camPanOffsetY + combatShake.y;
 
-      // Mid-distance parallax fog bank drifting across the endless nocturnal mist horizon
-      if (atmo.fogIntensity > 0.08) {
-        ctx.save();
-        for (let i = 0; i < 4; i++) {
-          const speed = 0.008 + i * 0.004;
-          const parallaxShift = (-camCenterX * (0.1 + i * 0.025)) % (viewW + 520);
-          const rawX = (reducedMotion ? i * 260 : now * speed + i * 320) + parallaxShift;
-          const fx = ((rawX % (viewW + 560)) + (viewW + 560)) % (viewW + 560) - 280;
-          const fy = viewH * (0.18 + i * 0.22);
-          const rx = 260 + i * 55;
-          const bgFog = ctx.createRadialGradient(fx, fy, 16, fx, fy, rx);
-          bgFog.addColorStop(0, `rgba(168, 190, 210, ${(0.075 * atmo.fogIntensity).toFixed(3)})`);
-          bgFog.addColorStop(1, 'rgba(168, 190, 210, 0)');
-          ctx.fillStyle = bgFog;
-          ctx.fillRect(0, 0, viewW, viewH);
+      // Backdrop radial fog/veil gradients run on GPU via Stage 3 GLSL FogVeilShader when PixiJS is ready
+      if (!usePixiAtmo) {
+        if (atmo.fogIntensity > 0.08) {
+          ctx.save();
+          for (let i = 0; i < 4; i++) {
+            const speed = 0.008 + i * 0.004;
+            const parallaxShift = (-camCenterX * (0.1 + i * 0.025)) % (viewW + 520);
+            const rawX = (reducedMotion ? i * 260 : now * speed + i * 320) + parallaxShift;
+            const fx = ((rawX % (viewW + 560)) + (viewW + 560)) % (viewW + 560) - 280;
+            const fy = viewH * (0.18 + i * 0.22);
+            const rx = 260 + i * 55;
+            const bgFog = ctx.createRadialGradient(fx, fy, 16, fx, fy, rx);
+            bgFog.addColorStop(0, `rgba(168, 190, 210, ${(0.075 * atmo.fogIntensity).toFixed(3)})`);
+            bgFog.addColorStop(1, 'rgba(168, 190, 210, 0)');
+            ctx.fillStyle = bgFog;
+            ctx.fillRect(0, 0, viewW, viewH);
+          }
+          ctx.restore();
         }
-        ctx.restore();
-      }
 
-      // Atmospheric nocturnal veil so the playable isometric town pops cleanly above the backdrop
-      {
+        // Atmospheric nocturnal veil so the playable isometric town pops cleanly above the backdrop
         const veil = ctx.createRadialGradient(
           viewW * 0.5,
           viewH * 0.52,
@@ -5914,6 +5998,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       const tileMaxGy = Math.min(wb.size - 1, Math.ceil(visMaxGy) + 6);
 
       // 3A. Draw Viewport-Culled Isometric Playable Terrain Grid with Seamless 1940s Woodcut Affine Textures & 3D Waterfront Drop-offs
+      const perfTerrainStart = performance.now();
       for (let gy = tileMinGy; gy <= tileMaxGy; gy++) {
         for (let gx = tileMinGx; gx <= tileMaxGx; gx++) {
           const tile = wb.getTile(gx, gy);
@@ -5923,6 +6008,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           const sx = (p.x - camCenterX) * z + viewW * 0.5;
           const sy = (p.y - camCenterY) * z + viewH * 0.5;
           if (sx < -120 || sx > viewW + 120 || sy < -100 || sy > viewH + 100) continue;
+          perfVisibleTiles++;
+          if (tile === 'water') perfWaterTiles++;
 
           // District-aware woodcut ground textures across ALL quarters, core story zones & main boulevards
           const yOrig = DISTRICT_ORIGINS.yard;
@@ -6513,6 +6600,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           drawOrganicGroundDetails(ctx, tile, gx, gy, p.x, p.y, now, wb);
         }
       }
+      perfTerrainMs = performance.now() - perfTerrainStart;
 
       // 3A-1. Multi-tile organic weathering washes (damp sheen, mossy ground, soot wear)
       drawMacroGroundPatches(ctx, camCenterX, camCenterY, viewW, viewH, z, wb);
@@ -6623,7 +6711,12 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         }
       }
 
-      // 3B. Ground puddles: cool rainwater basin that only reflects warm amber sheen from real nearby light sources
+      // 3B. Ground puddles: pre-baked rainwater basin stamps + GPU GLSL shimmer ripples
+      const perfPuddlesStart = performance.now();
+      const pixiPuddles = scratch.pixiPuddles;
+      pixiPuddles.length = 0;
+      const puddleBasinStamp = getPuddleBasinStamp();
+      const puddleSheenStamp = getPuddleSheenStamp();
       {
         const pRange = queryChunkRange(2);
         const seenPuddles = scratch.seenPuddles;
@@ -6638,6 +6731,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
               const sx = (p.x - camCenterX) * z + viewW * 0.5;
               const sy = (p.y - camCenterY) * z + viewH * 0.5;
               if (sx < -120 || sx > viewW + 120 || sy < -100 || sy > viewH + 100) continue;
+              perfVisiblePuddles++;
               const shim = 0.8 + Math.sin(now * 0.0032 + prop.gx * 1.7) * 0.2;
 
               // Find strongest real illumination landing on this puddle (player lantern or nearest static lamp)
@@ -6669,33 +6763,37 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
                 }
               }
 
-              // Dark slate rainwater basin (never self-glowing without a real nearby light)
-              const pGrad = ctx.createRadialGradient(p.x - 4, p.y - 1, 2, p.x, p.y, 28);
-              pGrad.addColorStop(0, 'rgba(20, 34, 52, 0.72)');
-              pGrad.addColorStop(0.6, 'rgba(14, 24, 38, 0.66)');
-              pGrad.addColorStop(1, 'rgba(8, 15, 24, 0.34)');
-              ctx.fillStyle = pGrad;
-              ctx.beginPath();
-              ctx.ellipse(p.x, p.y, 27, 11.5, -0.06, 0, Math.PI * 2);
-              ctx.ellipse(p.x + 15, p.y + 4, 13, 6.2, 0.24, 0, Math.PI * 2);
-              ctx.fill();
-
-              // Soft feathered specular sheen strictly biased toward the actual nearest lamp/lantern
-              if (bestReflect > 0.08) {
-                const distLen = Math.max(1, Math.hypot(reflectDx, reflectDy));
-                const ox = (reflectDx / distLen) * Math.min(8, distLen * 0.12);
-                const oy = (reflectDy / distLen) * Math.min(3.5, distLen * 0.06);
-                const rGrad = ctx.createRadialGradient(p.x + ox, p.y + oy, 1, p.x + ox, p.y + oy, 14);
-                rGrad.addColorStop(0, `rgba(232, 186, 110, ${(Math.min(0.24, bestReflect * 0.28) * shim).toFixed(3)})`);
-                rGrad.addColorStop(1, 'rgba(232, 186, 110, 0)');
-                ctx.fillStyle = rGrad;
+              // Pre-baked dark slate rainwater basin stamp (eliminates per-frame createRadialGradient)
+              if (puddleBasinStamp) {
+                ctx.drawImage(puddleBasinStamp, p.x - 44, p.y - 22);
+              } else {
+                ctx.fillStyle = 'rgba(14, 24, 38, 0.62)';
                 ctx.beginPath();
-                ctx.ellipse(p.x + ox, p.y + oy, 14, 5.5, -0.06, 0, Math.PI * 2);
+                ctx.ellipse(p.x, p.y, 27, 11.5, -0.06, 0, Math.PI * 2);
                 ctx.fill();
               }
 
-              // Expanding concentric raindrop ripple ring
-              if (!reducedMotion && atmo.rainIntensity > 0.14) {
+              // Soft feathered specular sheen strictly biased toward the actual nearest lamp/lantern
+              if (bestReflect > 0.08 && puddleSheenStamp) {
+                const distLen = Math.max(1, Math.hypot(reflectDx, reflectDy));
+                const ox = (reflectDx / distLen) * Math.min(8, distLen * 0.12);
+                const oy = (reflectDy / distLen) * Math.min(3.5, distLen * 0.06);
+                ctx.save();
+                ctx.globalAlpha = Math.min(0.24, bestReflect * 0.28) * shim;
+                ctx.drawImage(puddleSheenStamp, p.x + ox - 20, p.y + oy - 10);
+                ctx.restore();
+              }
+
+              if (usePixiAtmo) {
+                pixiPuddles.push({
+                  sx,
+                  sy,
+                  rx: 27 * z,
+                  ry: 12 * z,
+                  alpha: Math.min(0.55, 0.22 + bestReflect * 0.45),
+                });
+              } else if (!reducedMotion && atmo.rainIntensity > 0.14) {
+                // Expanding concentric raindrop ripple ring (Canvas 2D fallback)
                 const rT = ((now * 0.00095 + prop.gx * 0.41 + prop.gy * 0.29) % 1 + 1) % 1;
                 ctx.strokeStyle = `rgba(202, 224, 240, ${((1 - rT) * 0.26 * atmo.rainIntensity).toFixed(3)})`;
                 ctx.lineWidth = 0.85;
@@ -6717,6 +6815,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           }
         }
       }
+      perfPuddlesMs = performance.now() - perfPuddlesStart;
+      const perfEntitiesStart = performance.now();
 
       // 3C-COMBAT. In-place tactical grid highlights, mechanism tile FX & patrol alert cones
       if (!liveCombat) {
@@ -8055,59 +8155,27 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       }
 
       ctx.restore(); // End world-space transform
+      perfEntitiesMs = performance.now() - perfEntitiesStart;
+      const perfPixiStart = performance.now();
 
-      // 4. Offscreen Dynamic Lighting & Darkness Mask Pass (Smooth Day/Night Crossfade)
-      const lCtx = lightCanvas.getContext('2d');
-      if (lCtx) {
-        lCtx.clearRect(0, 0, viewW, viewH);
-        lCtx.fillStyle = rgbCss(atmo.shadowTint, atmo.darknessAlpha);
-        lCtx.fillRect(0, 0, viewW, viewH);
+      // 4 & 5. Stage 2 GPU Dynamic Lighting + Stage 1/3 GPU Atmosphere & GLSL Shaders (PixiJS WebGL) or Canvas 2D Fallback
+      const lanternFlicker = 0.96 + Math.sin(now * 0.011) * 0.04;
+      if (usePixiAtmo && pixiAtmo) {
+        const cutouts = scratch.pixiCutouts;
+        const glows = scratch.pixiGlows;
+        cutouts.length = 0;
+        glows.length = 0;
 
-        lCtx.globalCompositeOperation = 'destination-out';
-
-        const punchLight = (gx: number, gy: number, radiusWorld: number, strength: number) => {
+        const pushCutout = (gx: number, gy: number, radiusWorld: number, strength: number) => {
           const iso = gridToIso(gx, gy);
           const sx = (iso.x - camCenterX) * z + viewW * 0.5;
           const sy = (iso.y - camCenterY) * z + viewH * 0.5;
           const r = radiusWorld * z;
           if (sx < -r || sx > viewW + r || sy < -r || sy > viewH + r) return;
-          const g = lCtx.createRadialGradient(sx, sy, r * 0.08, sx, sy, r);
-          g.addColorStop(0, `rgba(0,0,0,${Math.min(1, strength)})`);
-          g.addColorStop(0.55, `rgba(0,0,0,${(strength * 0.54).toFixed(2)})`);
-          g.addColorStop(1, 'rgba(0,0,0,0)');
-          lCtx.fillStyle = g;
-          lCtx.beginPath();
-          lCtx.arc(sx, sy, r, 0, Math.PI * 2);
-          lCtx.fill();
+          cutouts.push({ sx, sy, radius: r, strength });
         };
 
-        // Player moving hand-lantern aura
-        const lanternFlicker = 0.96 + Math.sin(now * 0.011) * 0.04;
-        punchLight(sim.px + 0.5, sim.py + 0.5, 192 * lanternFlicker, 0.96);
-
-        // Static town & corridor gaslamps + lit windows (chunk-culled via visibleLights)
-        for (const light of visibleLights) {
-          const flick = light.flicker
-            ? 0.93 + Math.sin(now * 0.007 + light.gx * 2.3) * 0.07
-            : 1;
-          punchLight(light.gx, light.gy, light.radius * flick * atmo.lampIntensity, light.intensity);
-        }
-
-        // Subtle visibility aura around active branch beacons & dossiers
-        for (const ent of ents) {
-          if (ent.hasBranchBeacon || ent.hasUnreadDossier) {
-            const live = getNpcPos(ent);
-            punchLight(live.gx + 0.5, live.gy + 0.5, 88, 0.64);
-          }
-        }
-
-        lCtx.globalCompositeOperation = 'source-over';
-        ctx.drawImage(lightCanvas, 0, 0, viewW, viewH);
-
-        // Additive warm glow cones over lamps & player lantern
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        const drawGlow = (
+        const pushGlow = (
           gx: number,
           gy: number,
           rWorld: number,
@@ -8120,149 +8188,264 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           const sy = (iso.y - camCenterY) * z + viewH * 0.5 - yLift * z;
           const r = rWorld * z;
           if (sx < -r || sx > viewW + r || sy < -r || sy > viewH + r) return;
-          const grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
-          grad.addColorStop(0, color);
-          grad.addColorStop(1, 'rgba(0,0,0,0)');
-          ctx.globalAlpha = alpha;
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.arc(sx, sy, r, 0, Math.PI * 2);
-          ctx.fill();
+          glows.push({ sx, sy, radius: r, color, alpha });
         };
 
-        drawGlow(sim.px + 0.5, sim.py + 0.5, 118, 'rgba(242, 182, 86, 0.44)', 0.44, 18);
+        // Player moving hand-lantern cutout & warm glow
+        pushCutout(sim.px + 0.5, sim.py + 0.5, 192 * lanternFlicker, 0.96);
+        pushGlow(sim.px + 0.5, sim.py + 0.5, 118, 'rgba(242, 182, 86, 0.44)', 0.44, 18);
+
+        // Static town & corridor gaslamps + lit windows (chunk-culled via visibleLights)
         for (const light of visibleLights) {
-          const isBulb = light.intensity >= 0.75;
-          // Elevated warm bulb halo + soft ground bounce spill for authentic vertical 3D lighting
-          if (isBulb) {
-            drawGlow(light.gx, light.gy, light.radius * 0.58, light.color, 0.16 * atmo.lampIntensity, 46);
-          }
-          drawGlow(
+          const flick = light.flicker
+            ? 0.93 + Math.sin(now * 0.007 + light.gx * 2.3) * 0.07
+            : 1;
+          pushCutout(
             light.gx,
             light.gy,
-            light.radius * 0.78,
-            light.color,
-            0.14 * atmo.lampIntensity,
-            4
+            light.radius * flick * atmo.lampIntensity,
+            light.intensity
           );
+          if (light.intensity >= 0.75) {
+            pushGlow(light.gx, light.gy, light.radius * 0.58, light.color, 0.16 * atmo.lampIntensity, 46);
+          }
+          pushGlow(light.gx, light.gy, light.radius * 0.78, light.color, 0.14 * atmo.lampIntensity, 4);
         }
 
-        // Floating luminous lantern & harbor mist motes (parallax-reactive)
-        if (!reducedMotion) {
-          for (const m of weatherRef.current.motes) {
-            m.x += m.vx * dt - camVelX * 0.32;
-            m.y += m.vy * dt - camVelY * 0.32;
-            if (m.y < -12) {
-              m.y = viewH + 10;
-              m.x = Math.random() * viewW;
+        // Subtle visibility aura around active branch beacons & dossiers
+        for (const ent of ents) {
+          if (ent.hasBranchBeacon || ent.hasUnreadDossier) {
+            const live = getNpcPos(ent);
+            pushCutout(live.gx + 0.5, live.gy + 0.5, 88, 0.64);
+          }
+        }
+
+        pixiAtmo.render({
+          viewW,
+          viewH,
+          dt,
+          now,
+          camCenterX,
+          camCenterY,
+          camVelX,
+          camVelY,
+          zoom: z,
+          playerScreenX: (playerIso.x - camCenterX) * z + viewW * 0.5,
+          playerScreenY: (playerIso.y - camCenterY) * z + viewH * 0.5 - 32 * z,
+          fogIntensity: atmo.fogIntensity,
+          rainIntensity: atmo.rainIntensity,
+          lampIntensity: atmo.lampIntensity,
+          reducedMotion,
+          darknessTint: atmo.shadowTint,
+          darknessAlpha: atmo.darknessAlpha,
+          cutouts,
+          glows,
+          puddles: pixiPuddles,
+          fogRgb: horizonFogRgb,
+        });
+      } else {
+        // Fallback: Offscreen Canvas 2D Dynamic Lighting & Darkness Mask Pass
+        const lCtx = lightCanvas.getContext('2d');
+        if (lCtx) {
+          lCtx.clearRect(0, 0, viewW, viewH);
+          lCtx.fillStyle = rgbCss(atmo.shadowTint, atmo.darknessAlpha);
+          lCtx.fillRect(0, 0, viewW, viewH);
+
+          lCtx.globalCompositeOperation = 'destination-out';
+
+          const punchLight = (gx: number, gy: number, radiusWorld: number, strength: number) => {
+            const iso = gridToIso(gx, gy);
+            const sx = (iso.x - camCenterX) * z + viewW * 0.5;
+            const sy = (iso.y - camCenterY) * z + viewH * 0.5;
+            const r = radiusWorld * z;
+            if (sx < -r || sx > viewW + r || sy < -r || sy > viewH + r) return;
+            const g = lCtx.createRadialGradient(sx, sy, r * 0.08, sx, sy, r);
+            g.addColorStop(0, `rgba(0,0,0,${Math.min(1, strength)})`);
+            g.addColorStop(0.55, `rgba(0,0,0,${(strength * 0.54).toFixed(2)})`);
+            g.addColorStop(1, 'rgba(0,0,0,0)');
+            lCtx.fillStyle = g;
+            lCtx.beginPath();
+            lCtx.arc(sx, sy, r, 0, Math.PI * 2);
+            lCtx.fill();
+          };
+
+          punchLight(sim.px + 0.5, sim.py + 0.5, 192 * lanternFlicker, 0.96);
+
+          for (const light of visibleLights) {
+            const flick = light.flicker
+              ? 0.93 + Math.sin(now * 0.007 + light.gx * 2.3) * 0.07
+              : 1;
+            punchLight(light.gx, light.gy, light.radius * flick * atmo.lampIntensity, light.intensity);
+          }
+
+          for (const ent of ents) {
+            if (ent.hasBranchBeacon || ent.hasUnreadDossier) {
+              const live = getNpcPos(ent);
+              punchLight(live.gx + 0.5, live.gy + 0.5, 88, 0.64);
             }
-            if (m.x < -12) m.x = viewW + 10;
-            if (m.x > viewW + 12) m.x = -10;
-            const twinkle = 0.35 + 0.65 * Math.sin(now * 0.0024 + m.phase);
-            ctx.globalAlpha = twinkle * (m.warm ? 0.34 * atmo.lampIntensity : 0.2 * atmo.fogIntensity);
-            ctx.fillStyle = m.warm ? '#f4c977' : '#a8c6d8';
+          }
+
+          lCtx.globalCompositeOperation = 'source-over';
+          ctx.drawImage(lightCanvas, 0, 0, viewW, viewH);
+
+          // Additive warm glow cones over lamps & player lantern
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const drawGlow = (
+            gx: number,
+            gy: number,
+            rWorld: number,
+            color: string,
+            alpha: number,
+            yLift = 12
+          ) => {
+            const iso = gridToIso(gx, gy);
+            const sx = (iso.x - camCenterX) * z + viewW * 0.5;
+            const sy = (iso.y - camCenterY) * z + viewH * 0.5 - yLift * z;
+            const r = rWorld * z;
+            if (sx < -r || sx > viewW + r || sy < -r || sy > viewH + r) return;
+            const grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
+            grad.addColorStop(0, color);
+            grad.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = grad;
             ctx.beginPath();
-            ctx.arc(m.x, m.y, m.size, 0, Math.PI * 2);
+            ctx.arc(sx, sy, r, 0, Math.PI * 2);
             ctx.fill();
+          };
+
+          drawGlow(sim.px + 0.5, sim.py + 0.5, 118, 'rgba(242, 182, 86, 0.44)', 0.44, 18);
+          for (const light of visibleLights) {
+            const isBulb = light.intensity >= 0.75;
+            if (isBulb) {
+              drawGlow(light.gx, light.gy, light.radius * 0.58, light.color, 0.16 * atmo.lampIntensity, 46);
+            }
+            drawGlow(
+              light.gx,
+              light.gy,
+              light.radius * 0.78,
+              light.color,
+              0.14 * atmo.lampIntensity,
+              4
+            );
           }
-        }
-        ctx.restore();
-      }
 
-      // 5. Foreground Parallax Harbor Fog Ribbons & Dual-Depth Slanted Rain Layer
-      if (atmo.fogIntensity > 0.08) {
-        ctx.save();
-        for (let i = 0; i < 4; i++) {
-          const parallaxShift = (-camCenterX * (0.24 + i * 0.06)) % (viewW + 580);
-          const rawDrift = (reducedMotion ? i * 240 : now * (0.016 + i * 0.006) + i * 360) + parallaxShift;
-          const drift = ((rawDrift % (viewW + 580)) + (viewW + 580)) % (viewW + 580) - 290;
-          const fy = viewH * (0.2 + i * 0.24);
-          const fogGrad = ctx.createRadialGradient(drift, fy, 18, drift, fy, 300);
-          fogGrad.addColorStop(0, `rgba(182, 200, 218, ${(0.085 * atmo.fogIntensity).toFixed(3)})`);
-          fogGrad.addColorStop(1, 'rgba(182, 200, 218, 0)');
-          ctx.fillStyle = fogGrad;
-          ctx.fillRect(0, 0, viewW, viewH);
-        }
-        ctx.restore();
-      }
-
-      if (!reducedMotion && atmo.rainIntensity > 0.06) {
-        ctx.save();
-        const playerScreenX = (playerIso.x - camCenterX) * z + viewW * 0.5;
-        const playerScreenY = (playerIso.y - camCenterY) * z + viewH * 0.5 - 32 * z;
-        const activeCount = Math.floor(weatherRef.current.drops.length * atmo.rainIntensity);
-        for (let i = 0; i < activeCount; i++) {
-          const drop = weatherRef.current.drops[i];
-          drop.x -= drop.speed * 0.24 * dt + camVelX * (0.18 + drop.depth * 0.25);
-          drop.y += drop.speed * dt - camVelY * (0.18 + drop.depth * 0.25);
-          if (drop.y > viewH + 24 || drop.x < -30 || drop.x > viewW + 180) {
-            drop.x = Math.random() * (viewW + 200) - 20;
-            drop.y = -24 - Math.random() * 90;
+          if (!reducedMotion) {
+            for (const m of weatherRef.current.motes) {
+              m.x += m.vx * dt - camVelX * 0.32;
+              m.y += m.vy * dt - camVelY * 0.32;
+              if (m.y < -12) {
+                m.y = viewH + 10;
+                m.x = Math.random() * viewW;
+              }
+              if (m.x < -12) m.x = viewW + 10;
+              if (m.x > viewW + 12) m.x = -10;
+              const twinkle = 0.35 + 0.65 * Math.sin(now * 0.0024 + m.phase);
+              ctx.globalAlpha = twinkle * (m.warm ? 0.34 * atmo.lampIntensity : 0.2 * atmo.fogIntensity);
+              ctx.fillStyle = m.warm ? '#f4c977' : '#a8c6d8';
+              ctx.beginPath();
+              ctx.arc(m.x, m.y, m.size, 0, Math.PI * 2);
+              ctx.fill();
+            }
           }
-          // Raindrops catching warm golden light near the detective's kerosene lantern
-          const distToLantern = Math.hypot(drop.x - playerScreenX, drop.y - playerScreenY);
-          const litByLantern = distToLantern < 135 * z;
-          ctx.strokeStyle = litByLantern
-            ? 'rgba(246, 208, 134, 0.58)'
-            : drop.depth > 0.75
-            ? 'rgba(196, 216, 236, 0.42)'
-            : 'rgba(162, 184, 206, 0.26)';
-          ctx.lineWidth = drop.depth > 0.85 ? 1.25 : 0.9;
-          ctx.globalAlpha = drop.alpha * atmo.rainIntensity * (litByLantern ? 1.35 : 1);
-          ctx.beginPath();
-          ctx.moveTo(drop.x, drop.y);
-          ctx.lineTo(drop.x - drop.len * 0.24, drop.y + drop.len);
-          ctx.stroke();
-        }
-        ctx.restore();
-      }
-
-      // 5A. Subtle drifting 1940s autumn leaves (warm ochre / burnt sienna silhouettes)
-      if (!reducedMotion) {
-        ctx.save();
-        for (let i = 0; i < 14; i++) {
-          const speed = 18 + (i % 5) * 6;
-          const rawX = (viewW * 1.4 - ((now * 0.001 * speed + i * 197) % (viewW + 180)));
-          const lx = rawX - 90;
-          const ly = ((i * 113 + now * 0.022 * (0.7 + (i % 3) * 0.25) + Math.sin(now * 0.0018 + i) * 26) % (viewH + 60)) - 30;
-          const rot = now * 0.002 + i * 1.3;
-          ctx.save();
-          ctx.translate(lx, ly);
-          ctx.rotate(rot);
-          ctx.fillStyle = i % 2 === 0 ? 'rgba(178, 112, 52, 0.56)' : 'rgba(146, 86, 44, 0.48)';
-          ctx.beginPath();
-          ctx.ellipse(0, 0, 4.6, 2.2, 0, 0, Math.PI * 2);
-          ctx.fill();
           ctx.restore();
         }
-        ctx.restore();
-      }
-
-      // 5B. Subtle 1940s Archival Lithograph Paper Grain & Printmaking Vignette Framing
-      const grainCanvas = getArchivalGrainCanvas();
-      if (grainCanvas) {
-        const pat = ctx.createPattern(grainCanvas, 'repeat');
-        if (pat) {
+        // Fallback: Foreground Parallax Harbor Fog Ribbons & Dual-Depth Slanted Rain Layer
+        if (atmo.fogIntensity > 0.08) {
           ctx.save();
-          ctx.globalAlpha = 0.055;
-          ctx.globalCompositeOperation = 'overlay';
-          ctx.fillStyle = pat;
-          ctx.fillRect(0, 0, viewW, viewH);
+          for (let i = 0; i < 4; i++) {
+            const parallaxShift = (-camCenterX * (0.24 + i * 0.06)) % (viewW + 580);
+            const rawDrift = (reducedMotion ? i * 240 : now * (0.016 + i * 0.006) + i * 360) + parallaxShift;
+            const drift = ((rawDrift % (viewW + 580)) + (viewW + 580)) % (viewW + 580) - 290;
+            const fy = viewH * (0.2 + i * 0.24);
+            const fogGrad = ctx.createRadialGradient(drift, fy, 18, drift, fy, 300);
+            fogGrad.addColorStop(0, `rgba(182, 200, 218, ${(0.085 * atmo.fogIntensity).toFixed(3)})`);
+            fogGrad.addColorStop(1, 'rgba(182, 200, 218, 0)');
+            ctx.fillStyle = fogGrad;
+            ctx.fillRect(0, 0, viewW, viewH);
+          }
           ctx.restore();
         }
+
+        if (!reducedMotion && atmo.rainIntensity > 0.06) {
+          ctx.save();
+          const playerScreenX = (playerIso.x - camCenterX) * z + viewW * 0.5;
+          const playerScreenY = (playerIso.y - camCenterY) * z + viewH * 0.5 - 32 * z;
+          const activeCount = Math.floor(weatherRef.current.drops.length * atmo.rainIntensity);
+          for (let i = 0; i < activeCount; i++) {
+            const drop = weatherRef.current.drops[i];
+            drop.x -= drop.speed * 0.24 * dt + camVelX * (0.18 + drop.depth * 0.25);
+            drop.y += drop.speed * dt - camVelY * (0.18 + drop.depth * 0.25);
+            if (drop.y > viewH + 24 || drop.x < -30 || drop.x > viewW + 180) {
+              drop.x = Math.random() * (viewW + 200) - 20;
+              drop.y = -24 - Math.random() * 90;
+            }
+            // Raindrops catching warm golden light near the detective's kerosene lantern
+            const distToLantern = Math.hypot(drop.x - playerScreenX, drop.y - playerScreenY);
+            const litByLantern = distToLantern < 135 * z;
+            ctx.strokeStyle = litByLantern
+              ? 'rgba(246, 208, 134, 0.58)'
+              : drop.depth > 0.75
+              ? 'rgba(196, 216, 236, 0.42)'
+              : 'rgba(162, 184, 206, 0.26)';
+            ctx.lineWidth = drop.depth > 0.85 ? 1.25 : 0.9;
+            ctx.globalAlpha = drop.alpha * atmo.rainIntensity * (litByLantern ? 1.35 : 1);
+            ctx.beginPath();
+            ctx.moveTo(drop.x, drop.y);
+            ctx.lineTo(drop.x - drop.len * 0.24, drop.y + drop.len);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // 5A. Subtle drifting 1940s autumn leaves (warm ochre / burnt sienna silhouettes)
+        if (!reducedMotion) {
+          ctx.save();
+          for (let i = 0; i < 14; i++) {
+            const speed = 18 + (i % 5) * 6;
+            const rawX = (viewW * 1.4 - ((now * 0.001 * speed + i * 197) % (viewW + 180)));
+            const lx = rawX - 90;
+            const ly = ((i * 113 + now * 0.022 * (0.7 + (i % 3) * 0.25) + Math.sin(now * 0.0018 + i) * 26) % (viewH + 60)) - 30;
+            const rot = now * 0.002 + i * 1.3;
+            ctx.save();
+            ctx.translate(lx, ly);
+            ctx.rotate(rot);
+            ctx.fillStyle = i % 2 === 0 ? 'rgba(178, 112, 52, 0.56)' : 'rgba(146, 86, 44, 0.48)';
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 4.6, 2.2, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+          ctx.restore();
+        }
+
+        // 5B. Subtle 1940s Archival Lithograph Paper Grain & Printmaking Vignette Framing
+        const grainCanvas = getArchivalGrainCanvas();
+        if (grainCanvas) {
+          const pat = ctx.createPattern(grainCanvas, 'repeat');
+          if (pat) {
+            ctx.save();
+            ctx.globalAlpha = 0.055;
+            ctx.globalCompositeOperation = 'overlay';
+            ctx.fillStyle = pat;
+            ctx.fillRect(0, 0, viewW, viewH);
+            ctx.restore();
+          }
+        }
+        const vig = ctx.createRadialGradient(
+          viewW * 0.5,
+          viewH * 0.5,
+          Math.min(viewW, viewH) * 0.34,
+          viewW * 0.5,
+          viewH * 0.5,
+          Math.max(viewW, viewH) * 0.72
+        );
+        vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+        vig.addColorStop(1, 'rgba(8, 10, 14, 0.46)');
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, viewW, viewH);
       }
-      const vig = ctx.createRadialGradient(
-        viewW * 0.5,
-        viewH * 0.5,
-        Math.min(viewW, viewH) * 0.34,
-        viewW * 0.5,
-        viewH * 0.5,
-        Math.max(viewW, viewH) * 0.72
-      );
-      vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
-      vig.addColorStop(1, 'rgba(8, 10, 14, 0.46)');
-      ctx.fillStyle = vig;
-      ctx.fillRect(0, 0, viewW, viewH);
+      perfPixiMs = performance.now() - perfPixiStart;
 
       // 6. Crisp Screen-Space Floating Labels (Hovered, Active, Branch Beacons, or Inspect Highlight)
       const drawTag = (
@@ -8657,6 +8840,19 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           mCtx.strokeRect(1.5, 1.5, mw - 3, mh - 3);
         }
       }
+
+      recordRenderFrameSample({
+        terrainMs: perfTerrainMs,
+        puddlesMs: perfPuddlesMs,
+        entitiesMs: perfEntitiesMs,
+        pixiMs: perfPixiMs,
+        totalMs: performance.now() - perfFrameStart,
+        visibleLights: visibleLights.length,
+        visiblePuddles: perfVisiblePuddles,
+        visibleTiles: perfVisibleTiles,
+        waterTiles: perfWaterTiles,
+        usingPixi: usePixiAtmo,
+      });
 
       rafId = requestAnimationFrame(frame);
     };
