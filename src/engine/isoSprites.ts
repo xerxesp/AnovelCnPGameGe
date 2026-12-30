@@ -19,6 +19,9 @@ import parkGardenAtlasUrl from '../assets/images/atlas_park_garden_1798390424966
 import harborVesselsAtlasUrl from '../assets/images/atlas_harbor_vessels_1798390425700.jpg';
 import alleyAtmosphereAtlasUrl from '../assets/images/atlas_alley_atmosphere_1798390425449.jpg';
 import streetGreeneryAtlasUrl from '../assets/images/atlas_street_greenery_1798396767453.jpg';
+import interiorUpstairsAtlasUrl from '../assets/images/atlas_interior_upstairs_1798598867257.jpg';
+import districtRichesAtlasUrl from '../assets/images/atlas_district_riches_1798598867479.jpg';
+import livingCityPropsAtlasUrl from '../assets/images/atlas_living_city_props_1798598884677.jpg';
 import {
   buildRiggedCharacterSprite,
   type CharacterRigSpec,
@@ -138,7 +141,20 @@ export type IsoSpriteKey =
   | 'prop_greenery_strip'
   | 'prop_pocket_flowerbed'
   | 'prop_iron_tree_grate'
-  | 'prop_manhole_cover';
+  | 'prop_manhole_cover'
+  // Two-story Interior, Basement Bulkhead & District Riches Atlases (12 props)
+  | 'prop_wooden_stairs'
+  | 'prop_attic_bed'
+  | 'prop_tavern_bar'
+  | 'prop_brass_telescope'
+  | 'prop_buoy_lantern'
+  | 'prop_conservatory_bench'
+  | 'prop_cellar_bulkhead'
+  | 'prop_wine_vault'
+  | 'prop_boiler_tank'
+  | 'prop_detective_desk'
+  | 'prop_street_sign_clock'
+  | 'prop_lifebuoy_post';
 
 export interface ProcessedSprite {
   canvas: HTMLCanvasElement;
@@ -545,6 +561,48 @@ const SHEET_SPECS: SheetSpec[] = [
       { key: 'prop_pocket_flowerbed', col: 1, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 140 },
       { key: 'prop_iron_tree_grate', col: 0, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 120 },
       { key: 'prop_manhole_cover', col: 1, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 120 },
+    ],
+  },
+  // atlas_interior_upstairs_1798598867257.jpg (2x2 hairline-divided sheet — stairs, attic bed, tavern bar & telescope)
+  {
+    url: interiorUpstairsAtlasUrl,
+    rect: { x: 0, y: 0, w: 1, h: 1 },
+    cols: 2,
+    rows: 2,
+    padInset: 14,
+    cells: [
+      { key: 'prop_wooden_stairs', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: true },
+      { key: 'prop_attic_bed', col: 1, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 90 },
+      { key: 'prop_tavern_bar', col: 0, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 90 },
+      { key: 'prop_brass_telescope', col: 1, row: 1, defaultFacing: 1, removeAllInteriorWhite: true },
+    ],
+  },
+  // atlas_district_riches_1798598867479.jpg (2x2 borderless sheet — buoy lantern, conservatory bench, cellar bulkhead & wine vault)
+  {
+    url: districtRichesAtlasUrl,
+    rect: { x: 0, y: 0, w: 1, h: 1 },
+    cols: 2,
+    rows: 2,
+    padInset: 6,
+    cells: [
+      { key: 'prop_buoy_lantern', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 80 },
+      { key: 'prop_conservatory_bench', col: 1, row: 0, defaultFacing: 1, removeAllInteriorWhite: true },
+      { key: 'prop_cellar_bulkhead', col: 0, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 110 },
+      { key: 'prop_wine_vault', col: 1, row: 1, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 95 },
+    ],
+  },
+  // atlas_living_city_props_1798598884677.jpg (2x2 borderless sheet — boiler tank, detective desk, hanging clock sign & lifebuoy post)
+  {
+    url: livingCityPropsAtlasUrl,
+    rect: { x: 0, y: 0, w: 1, h: 1 },
+    cols: 2,
+    rows: 2,
+    padInset: 6,
+    cells: [
+      { key: 'prop_boiler_tank', col: 0, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 90 },
+      { key: 'prop_detective_desk', col: 1, row: 0, defaultFacing: 1, removeAllInteriorWhite: false, minInteriorPocketPx: 85 },
+      { key: 'prop_street_sign_clock', col: 0, row: 1, defaultFacing: 1, removeAllInteriorWhite: true },
+      { key: 'prop_lifebuoy_post', col: 1, row: 1, defaultFacing: 1, removeAllInteriorWhite: true },
     ],
   },
 ];

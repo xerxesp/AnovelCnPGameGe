@@ -125,11 +125,25 @@ import {
   tileHash,
 } from '../engine/infiniteGround';
 import {
+  playDoorTransition,
   playFootstep,
   playTramBellDing,
   updateSpatialAmbience,
   type FootstepSurface,
 } from '../utils/sound';
+import {
+  INTERIOR_ROOMS,
+  WORLD_DOORWAYS,
+  drawInteriorRoomScene,
+  findNearestInteriorNote,
+  findNearestInteriorPortal,
+  findNearestWorldDoorway,
+  isInteriorPointBlocked,
+  screenToInteriorGrid,
+  type InteriorPortal,
+  type InteriorRoomId,
+  type WorldDoorway,
+} from '../engine/interiorSpaces';
 import {
   computeMicroWeatherMod,
   createLivingYardState,
@@ -1530,6 +1544,49 @@ function drawPropShadow(
   }
 
   if (prop.kind === 'moored_rowboat') {
+    return;
+  }
+
+  // --- Stage 6 Living City & District Riches Prop Shadows ---
+  if (
+    prop.kind === 'cellar_bulkhead' ||
+    prop.kind === 'wine_vault' ||
+    prop.kind === 'boiler_tank' ||
+    prop.kind === 'detective_desk' ||
+    prop.kind === 'street_sign_clock' ||
+    prop.kind === 'lifebuoy_post' ||
+    prop.kind === 'buoy_lantern' ||
+    prop.kind === 'conservatory_bench' ||
+    prop.kind === 'wooden_stairs' ||
+    prop.kind === 'attic_bed' ||
+    prop.kind === 'tavern_bar' ||
+    prop.kind === 'brass_telescope'
+  ) {
+    const spriteKeyMap = {
+      cellar_bulkhead: ['prop_cellar_bulkhead', 112, 46, 18],
+      wine_vault: ['prop_wine_vault', 110, 44, 17],
+      boiler_tank: ['prop_boiler_tank', 88, 38, 15],
+      detective_desk: ['prop_detective_desk', 76, 36, 14],
+      street_sign_clock: ['prop_street_sign_clock', 124, 22, 9],
+      lifebuoy_post: ['prop_lifebuoy_post', 92, 18, 8],
+      buoy_lantern: ['prop_buoy_lantern', 64, 20, 9],
+      conservatory_bench: ['prop_conservatory_bench', 80, 34, 13],
+      wooden_stairs: ['prop_wooden_stairs', 128, 42, 16],
+      attic_bed: ['prop_attic_bed', 88, 42, 16],
+      tavern_bar: ['prop_tavern_bar', 106, 52, 19],
+      brass_telescope: ['prop_brass_telescope', 104, 24, 10],
+    } as const;
+    const [key, sh, rx, ry] = spriteKeyMap[prop.kind];
+    const sprite = getIsoSprite(key);
+    const p = gridToIso(prop.gx + w * 0.5, prop.gy + d * 0.5);
+    drawContactAo(ctx, p.x, p.y + 4, rx, ry, 0.42);
+    if (sprite) {
+      drawDualSpriteShadow(sprite, p.x, p.y + 4, Math.max(sh, h * 1.4), {
+        targetH: Math.max(sh, h * 1.4),
+        reactToLamps: true,
+        lenScale: 0.92,
+      });
+    }
     return;
   }
 
@@ -3246,6 +3303,60 @@ function drawProp(
     }
   }
 
+  // --- STAGE 6: RICHER CORE DISTRICT & MULTI-FLOOR PROPS ---
+  if (
+    prop.kind === 'cellar_bulkhead' ||
+    prop.kind === 'wine_vault' ||
+    prop.kind === 'boiler_tank' ||
+    prop.kind === 'detective_desk' ||
+    prop.kind === 'street_sign_clock' ||
+    prop.kind === 'lifebuoy_post' ||
+    prop.kind === 'buoy_lantern' ||
+    prop.kind === 'conservatory_bench' ||
+    prop.kind === 'wooden_stairs' ||
+    prop.kind === 'attic_bed' ||
+    prop.kind === 'tavern_bar' ||
+    prop.kind === 'brass_telescope'
+  ) {
+    const specMap = {
+      cellar_bulkhead: ['prop_cellar_bulkhead', 112, 10, '#f2b458', 0.48, 56, 0.34],
+      wine_vault: ['prop_wine_vault', 110, 10, '#e9ad56', 0.32, 46, 0.42],
+      boiler_tank: ['prop_boiler_tank', 88, 9, null, 0, 0, 0],
+      detective_desk: ['prop_detective_desk', 76, 8, '#78d294', 0.46, 44, 0.56],
+      street_sign_clock: ['prop_street_sign_clock', 124, 9, '#f6cc76', 0.4, 38, 0.72],
+      lifebuoy_post: ['prop_lifebuoy_post', 92, 8, null, 0, 0, 0],
+      buoy_lantern: ['prop_buoy_lantern', 64, 7, '#f5ba5c', 0.54, 48, 0.58],
+      conservatory_bench: ['prop_conservatory_bench', 80, 9, null, 0, 0, 0],
+      wooden_stairs: ['prop_wooden_stairs', 128, 10, null, 0, 0, 0],
+      attic_bed: ['prop_attic_bed', 88, 9, '#f2bd62', 0.36, 40, 0.48],
+      tavern_bar: ['prop_tavern_bar', 106, 10, '#f5b04f', 0.38, 54, 0.52],
+      brass_telescope: ['prop_brass_telescope', 104, 9, '#a6c6de', 0.24, 36, 0.62],
+    } as const;
+    const [key, baseH, yOff, haloColor, haloAlpha, haloR, haloLift] = specMap[prop.kind];
+    const sprite = getIsoSprite(key);
+    const p = gridToIso(prop.gx + w * 0.5, prop.gy + d * 0.5);
+    if (sprite) {
+      const targetH = Math.max(baseH, h * 1.45);
+      drawHarmonizedSprite(ctx, sprite, p.x, p.y + yOff, { targetH }, SPRITE_PRINT_FILTERS.printBase);
+      if (haloColor && lampGlow > 0.08) {
+        const flick = 0.9 + Math.sin(now * 0.006 + prop.gx * 1.7) * 0.1;
+        const hy = p.y - targetH * haloLift;
+        const lg = ctx.createRadialGradient(p.x, hy, 2, p.x, hy, haloR);
+        const a = (haloAlpha * lampGlow * flick).toFixed(3);
+        const hr = parseInt(haloColor.slice(1, 3), 16);
+        const hg = parseInt(haloColor.slice(3, 5), 16);
+        const hb = parseInt(haloColor.slice(5, 7), 16);
+        lg.addColorStop(0, `rgba(${hr}, ${hg}, ${hb}, ${a})`);
+        lg.addColorStop(1, `rgba(${hr}, ${hg}, ${hb}, 0)`);
+        ctx.fillStyle = lg;
+        ctx.beginPath();
+        ctx.arc(p.x, hy, haloR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return;
+    }
+  }
+
   // --- 1940s ENAMEL TELEPHONE BOOTH (REUSES EXISTING ATLAS SPRITE) ---
   if (prop.kind === 'phone_booth') {
     const sprite = getIsoSprite('prop_phone_booth');
@@ -4648,8 +4759,51 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     isGate?: boolean;
     isSignpost?: boolean;
     isTram?: boolean;
+    isDoorway?: boolean;
   } | null>(null);
   const [nearbyPrompt, setNearbyPrompt] = useState<string | null>(null);
+  const [floorStatus, setFloorStatus] = useState<{ badge: string; title: string | null }>({
+    badge: '1F',
+    title: null,
+  });
+  const floorStatusKeyRef = useRef('1F|');
+  const activeInteriorRef = useRef<InteriorRoomId | null>(null);
+  const pendingDoorwayRef = useRef<WorldDoorway | null>(null);
+  const transitionFadeRef = useRef<{
+    alpha: number;
+    dir: 'in' | 'out' | 'idle';
+    onMid?: () => void;
+  }>({ alpha: 0, dir: 'idle' });
+  const fadeOverlayElRef = useRef<HTMLDivElement | null>(null);
+  const interiorSimRef = useRef<{
+    gx: number;
+    gy: number;
+    targetX: number | null;
+    targetY: number | null;
+    facingDir: 1 | -1;
+    facingBlend: number;
+    isBackView: boolean;
+    stridePhase: number;
+    walkBlend: number;
+    lastStepIndex: number;
+    hoverTile: GridPoint | null;
+    activeNote: string | null;
+    noteUntil: number;
+  }>({
+    gx: 4.5,
+    gy: 6.2,
+    targetX: null,
+    targetY: null,
+    facingDir: 1,
+    facingBlend: 1,
+    isBackView: true,
+    stridePhase: 0,
+    walkBlend: 0,
+    lastStepIndex: 0,
+    hoverTile: null,
+    activeNote: null,
+    noteUntil: 0,
+  });
 
   useEffect(() => {
     return () => {
@@ -5180,6 +5334,140 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     [getNpcPos]
   );
 
+  const syncFloorStatus = useCallback((badge: string, title: string | null) => {
+    const key = `${badge}|${title ?? ''}`;
+    if (floorStatusKeyRef.current === key) return;
+    floorStatusKeyRef.current = key;
+    setFloorStatus({ badge, title });
+  }, []);
+
+  const beginFadeTransition = useCallback((onMid: () => void) => {
+    const tr = transitionFadeRef.current;
+    tr.dir = 'in';
+    tr.onMid = onMid;
+    if (tr.alpha <= 0.01) tr.alpha = 0.02;
+  }, []);
+
+  const triggerWorldDoorway = useCallback(
+    (door: WorldDoorway) => {
+      const sim = simRef.current;
+      sim.path = [];
+      sim.pendingInteract = null;
+      sim.keysDown.clear();
+      pendingDoorwayRef.current = null;
+
+      if (door.targetKind === 'world' && door.worldTarget) {
+        playDoorTransition('cellar');
+        const target = door.worldTarget;
+        const isGoingDown = door.targetFloorLevel === 'basement';
+        beginFadeTransition(() => {
+          activeInteriorRef.current = null;
+          sim.px = target.x;
+          sim.py = target.y;
+          sim.velX = 0;
+          sim.velY = 0;
+          const iso = gridToIso(target.x + 0.5, target.y + 0.5);
+          sim.camX = iso.x;
+          sim.camY = iso.y;
+          sim.prevCamX = iso.x;
+          sim.prevCamY = iso.y;
+          sim.camPanOffsetX = 0;
+          sim.camPanOffsetY = 0;
+          const nextCore = resolveCoreDistrictAt(target.x, target.y);
+          if (nextCore && nextCore !== sim.activeZone) {
+            if (sim.activeZone) sim.prevBackdropZone = sim.activeZone;
+            sim.activeZone = nextCore;
+            sim.backdropFade = 0;
+            latestRef.current.onDistrictZoneChange(nextCore);
+          }
+          latestRef.current.onSyncPlayerPos({
+            x: Math.round(target.x * 10) / 10,
+            y: Math.round(target.y * 10) / 10,
+          });
+          syncFloorStatus(isGoingDown ? 'B1' : '1F', isGoingDown ? '无名者地库' : null);
+          setHoveredTarget(null);
+          setNearbyPrompt(null);
+        });
+        return;
+      }
+
+      if (door.targetKind === 'room' && door.targetRoomId) {
+        const room = INTERIOR_ROOMS[door.targetRoomId];
+        if (!room) return;
+        playDoorTransition('door');
+        beginFadeTransition(() => {
+          activeInteriorRef.current = room.id;
+          const iSim = interiorSimRef.current;
+          iSim.gx = room.spawn.x;
+          iSim.gy = room.spawn.y;
+          iSim.targetX = null;
+          iSim.targetY = null;
+          iSim.walkBlend = 0;
+          iSim.isBackView = true;
+          iSim.activeNote = null;
+          iSim.noteUntil = 0;
+          iSim.hoverTile = null;
+          syncFloorStatus(room.floorBadge, room.title);
+          setHoveredTarget(null);
+          setNearbyPrompt(null);
+        });
+      }
+    },
+    [beginFadeTransition, syncFloorStatus]
+  );
+
+  const triggerInteriorPortal = useCallback(
+    (portal: InteriorPortal) => {
+      const sim = simRef.current;
+      sim.keysDown.clear();
+      const iSim = interiorSimRef.current;
+      iSim.targetX = null;
+      iSim.targetY = null;
+      if (portal.targetKind === 'room' && portal.targetRoomId) {
+        const nextRoom = INTERIOR_ROOMS[portal.targetRoomId];
+        if (!nextRoom) return;
+        playDoorTransition('stairs');
+        beginFadeTransition(() => {
+          activeInteriorRef.current = nextRoom.id;
+          iSim.gx = portal.targetSpawn?.x ?? nextRoom.spawn.x;
+          iSim.gy = portal.targetSpawn?.y ?? nextRoom.spawn.y;
+          iSim.walkBlend = 0;
+          iSim.activeNote = null;
+          iSim.noteUntil = 0;
+          iSim.hoverTile = null;
+          syncFloorStatus(nextRoom.floorBadge, nextRoom.title);
+        });
+        return;
+      }
+      if (portal.targetKind === 'world' && portal.worldTarget) {
+        const out = portal.worldTarget;
+        playDoorTransition('door');
+        beginFadeTransition(() => {
+          activeInteriorRef.current = null;
+          sim.px = out.x;
+          sim.py = out.y;
+          sim.velX = 0;
+          sim.velY = 0;
+          const iso = gridToIso(out.x + 0.5, out.y + 0.5);
+          sim.camX = iso.x;
+          sim.camY = iso.y;
+          sim.prevCamX = iso.x;
+          sim.prevCamY = iso.y;
+          sim.camPanOffsetX = 0;
+          sim.camPanOffsetY = 0;
+          latestRef.current.onSyncPlayerPos({
+            x: Math.round(out.x * 10) / 10,
+            y: Math.round(out.y * 10) / 10,
+          });
+          syncFloorStatus(isInsideCellarInterior(out.x, out.y) ? 'B1' : '1F', null);
+          setHoveredTarget(null);
+          setNearbyPrompt(null);
+        });
+      }
+    },
+    [beginFadeTransition, syncFloorStatus]
+  );
+
   // Keyboard controls: WASD / Arrows walking, Space Inspect Highlight, E Interact nearest
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -5193,6 +5481,19 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         latestRef.current.onOpenWorldMap?.();
         return;
       }
+      if (k === 'escape') {
+        const activeId = activeInteriorRef.current;
+        if (activeId) {
+          e.preventDefault();
+          const room = INTERIOR_ROOMS[activeId];
+          const preferred =
+            room.portals.find((p) => p.targetKind === 'world') ??
+            room.portals.find((p) => p.floorHint === 'ground') ??
+            room.portals[0];
+          if (preferred) triggerInteriorPortal(preferred);
+          return;
+        }
+      }
       if (k === ' ') {
         e.preventDefault();
         setInspectHighlight((v) => !v);
@@ -5200,6 +5501,22 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       }
       if (k === 'e') {
         e.preventDefault();
+        const activeRoomId = activeInteriorRef.current;
+        if (activeRoomId) {
+          const room = INTERIOR_ROOMS[activeRoomId];
+          const iSim = interiorSimRef.current;
+          const portal = findNearestInteriorPortal(room, iSim.gx, iSim.gy, 1.85);
+          if (portal) {
+            triggerInteriorPortal(portal);
+            return;
+          }
+          const noteItem = findNearestInteriorNote(room, iSim.gx, iSim.gy, 2.35);
+          if (noteItem?.inspectNote) {
+            iSim.activeNote = noteItem.inspectNote;
+            iSim.noteUntil = performance.now() + 5200;
+          }
+          return;
+        }
         const sim = simRef.current;
         const {
           resolvedEntities: ents,
@@ -5246,16 +5563,30 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             bestTarget = { type: 'tram', station: ts };
           }
         }
+        const nearDoor = findNearestWorldDoorway(sim.px, sim.py, 1.05);
+        if (nearDoor) {
+          const doorDist = Math.hypot(sim.px - nearDoor.gx, sim.py - nearDoor.gy);
+          if (!bestTarget || doorDist < bestDist + 0.35) {
+            triggerWorldDoorway(nearDoor);
+            return;
+          }
+        }
         if (bestTarget) commandInteract(bestTarget);
         return;
       }
 
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
         simRef.current.keysDown.add(k);
-        simRef.current.path = [];
-        simRef.current.pendingInteract = null;
-        simRef.current.camPanOffsetX = 0;
-        simRef.current.camPanOffsetY = 0;
+        if (activeInteriorRef.current) {
+          interiorSimRef.current.targetX = null;
+          interiorSimRef.current.targetY = null;
+        } else {
+          simRef.current.path = [];
+          simRef.current.pendingInteract = null;
+          pendingDoorwayRef.current = null;
+          simRef.current.camPanOffsetX = 0;
+          simRef.current.camPanOffsetY = 0;
+        }
       }
     };
 
@@ -5275,7 +5606,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [commandInteract]);
+  }, [commandInteract, triggerInteriorPortal, triggerWorldDoorway]);
 
   // Main 60fps Canvas Render & Simulation Loop
   useEffect(() => {
@@ -5338,6 +5669,156 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       prevCombatActiveRef.current = Boolean(liveCombat);
 
       const sim = simRef.current;
+
+      // Smooth fade transition between floors/rooms/cellar
+      const tr = transitionFadeRef.current;
+      if (tr.dir === 'in') {
+        tr.alpha = Math.min(1, tr.alpha + dt * 5.2);
+        if (tr.alpha >= 1) {
+          const mid = tr.onMid;
+          tr.onMid = undefined;
+          tr.dir = 'out';
+          mid?.();
+        }
+      } else if (tr.dir === 'out') {
+        tr.alpha = Math.max(0, tr.alpha - dt * 4.1);
+        if (tr.alpha <= 0) tr.dir = 'idle';
+      }
+      if (fadeOverlayElRef.current) {
+        fadeOverlayElRef.current.style.opacity = tr.alpha > 0.005 ? tr.alpha.toFixed(3) : '0';
+      }
+
+      // Dedicated cutaway room loop when player is inside an enterable 1F/2F interior
+      const activeRoomId = activeInteriorRef.current;
+      if (activeRoomId) {
+        const room = INTERIOR_ROOMS[activeRoomId];
+        const iSim = interiorSimRef.current;
+        pixiAtmoRef.current?.setVisible(false);
+
+        let movedDist = 0;
+        let dx = 0;
+        let dy = 0;
+        if (!disabled && tr.dir === 'idle') {
+          let kx = 0;
+          let ky = 0;
+          if (sim.keysDown.has('w') || sim.keysDown.has('arrowup')) { kx -= 1; ky -= 1; }
+          if (sim.keysDown.has('s') || sim.keysDown.has('arrowdown')) { kx += 1; ky += 1; }
+          if (sim.keysDown.has('a') || sim.keysDown.has('arrowleft')) { kx -= 1; ky += 1; }
+          if (sim.keysDown.has('d') || sim.keysDown.has('arrowright')) { kx += 1; ky -= 1; }
+          const speed = 3.45;
+          if (kx !== 0 || ky !== 0) {
+            const len = Math.hypot(kx, ky);
+            dx = (kx / len) * speed * dt;
+            dy = (ky / len) * speed * dt;
+            iSim.targetX = null;
+            iSim.targetY = null;
+          } else if (iSim.targetX !== null && iSim.targetY !== null) {
+            const tx = iSim.targetX - iSim.gx;
+            const ty = iSim.targetY - iSim.gy;
+            const d = Math.hypot(tx, ty);
+            if (d <= 0.14) {
+              iSim.targetX = null;
+              iSim.targetY = null;
+            } else {
+              const step = Math.min(d, speed * dt);
+              dx = (tx / d) * step;
+              dy = (ty / d) * step;
+            }
+          }
+          if (dx !== 0 || dy !== 0) {
+            const tryX = iSim.gx + dx;
+            const tryY = iSim.gy + dy;
+            if (!isInteriorPointBlocked(room, tryX, iSim.gy)) {
+              movedDist += Math.abs(dx);
+              iSim.gx = tryX;
+            }
+            if (!isInteriorPointBlocked(room, iSim.gx, tryY)) {
+              movedDist += Math.abs(dy);
+              iSim.gy = tryY;
+            }
+            const isoV = gridToIso(dx, dy);
+            if (Math.abs(isoV.x) > 0.008) iSim.facingDir = isoV.x >= 0 ? 1 : -1;
+            if (isoV.y < -0.015) iSim.isBackView = true;
+            else if (isoV.y > 0.012) iSim.isBackView = false;
+          }
+        }
+        const instSpeed = dt > 0.0001 ? movedDist / dt : 0;
+        iSim.facingBlend += (iSim.facingDir - iSim.facingBlend) * (1 - Math.exp(-15 * dt));
+        iSim.stridePhase += movedDist * 4.4;
+        const targetBlend = Math.min(1, instSpeed / 1.5);
+        iSim.walkBlend += (targetBlend - iSim.walkBlend) * (1 - Math.exp(-13 * dt));
+        if (iSim.walkBlend < 0.005) iSim.walkBlend = 0;
+
+        const stepIdx = Math.floor((iSim.stridePhase + Math.PI * 0.5) / Math.PI);
+        if (stepIdx !== iSim.lastStepIndex) {
+          iSim.lastStepIndex = stepIdx;
+          if (iSim.walkBlend > 0.28) {
+            let floorType: FootstepSurface = room.defaultFloor;
+            for (const rug of room.rugs) {
+              if (iSim.gx >= rug.x0 && iSim.gx <= rug.x1 && iSim.gy >= rug.y0 && iSim.gy <= rug.y1) {
+                floorType = rug.tile;
+              }
+            }
+            playFootstep(floorType);
+          }
+        }
+
+        if (iSim.activeNote && now > iSim.noteUntil) {
+          iSim.activeNote = null;
+        }
+
+        if (now - lastPromptCheck > 200) {
+          lastPromptCheck = now;
+          const pNear = findNearestInteriorPortal(room, iSim.gx, iSim.gy, 1.7);
+          if (pNear) {
+            setNearbyPrompt((prev) => (prev === pNear.label ? prev : pNear.label));
+          } else {
+            const noteNear = findNearestInteriorNote(room, iSim.gx, iSim.gy, 2.2);
+            const promptText = noteNear ? '查看细节' : null;
+            setNearbyPrompt((prev) => (prev === promptText ? prev : promptText));
+          }
+        }
+
+        if (now - lastSpatialAudioAtRef.current > 220) {
+          lastSpatialAudioAtRef.current = now;
+          updateSpatialAmbience({
+            rainIntensity: atmoRef.current.rainIntensity * 0.65,
+            harborProximity: activeRoomId.startsWith('harbor_') ? 0.72 : 0.1,
+            inCellar: true,
+            tramProximity: 0,
+            tramSpeed: 0,
+          });
+        }
+
+        const ctxInt = canvas.getContext('2d');
+        if (ctxInt) {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const viewW = canvas.width / dpr;
+          const viewH = canvas.height / dpr;
+          ctxInt.save();
+          ctxInt.scale(dpr, dpr);
+          drawInteriorRoomScene(
+            ctxInt,
+            room,
+            viewW,
+            viewH,
+            iSim.gx,
+            iSim.gy,
+            iSim.facingBlend,
+            iSim.isBackView,
+            iSim.stridePhase,
+            iSim.walkBlend,
+            iSim.hoverTile,
+            now,
+            atmoRef.current.rainIntensity,
+            iSim.activeNote
+          );
+          ctxInt.restore();
+        }
+        rafId = requestAnimationFrame(frame);
+        return;
+      }
+
       let isWalking = false;
 
       // 1. Update player movement with smooth accel/decel, A* cornering, distance-locked stride & 2.5D turning
@@ -5576,6 +6057,12 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       }
 
       if (!disabled) {
+        // Trigger pending clicked doorway once player walks near threshold
+        const pDoor = pendingDoorwayRef.current;
+        if (pDoor && Math.hypot(sim.px - pDoor.gx, sim.py - pDoor.gy) <= pDoor.triggerRadius * 0.95) {
+          triggerWorldDoorway(pDoor);
+        }
+
         // Only trigger core district transitions when actually inside a historic core area
         // (outer-city roaming updates activeQuarterLabel silently without deducting time or unlocking truths)
         const nextCoreZone = resolveCoreDistrictAt(sim.px, sim.py);
@@ -5584,6 +6071,11 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           sim.activeZone = nextCoreZone;
           sim.backdropFade = 0;
           latestRef.current.onDistrictZoneChange(nextCoreZone);
+        }
+        if (isInsideCellarInterior(sim.px, sim.py)) {
+          syncFloorStatus('B1', '无名者地库');
+        } else {
+          syncFloorStatus('1F', null);
         }
 
         // Throttled position sync to App state for localStorage persistence
@@ -5743,6 +6235,14 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           if (tsD < bestD + 0.8) {
             bestD = tsD;
             closestName = `${ts.name}（乘车）`;
+          }
+        }
+        const nearDoor = findNearestWorldDoorway(sim.px, sim.py, 1.0);
+        if (nearDoor) {
+          const dDoor = Math.hypot(sim.px - nearDoor.gx, sim.py - nearDoor.gy);
+          if (dDoor < bestD + 0.45) {
+            bestD = dDoor;
+            closestName = `${nearDoor.floorBadge} ${nearDoor.label}`;
           }
         }
         setNearbyPrompt((prev) => (prev === closestName ? prev : closestName));
@@ -5989,6 +6489,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
 
       const pixiAtmo = pixiAtmoRef.current;
       const usePixiAtmo = Boolean(pixiAtmo && pixiAtmo.isReady);
+      pixiAtmo?.setVisible(true);
+      const inCellarFrame = isInsideCellarInterior(sim.px, sim.py);
 
       ctx.save();
       ctx.scale(dpr, dpr);
@@ -8385,13 +8887,42 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         );
       }
 
+      // Glowing brass doorway threshold markers (enterable 1F/2F buildings & Yard ↔ B1 Cellar bulkhead)
+      if (!liveCombat) {
+        for (const door of WORLD_DOORWAYS) {
+          const dp = gridToIso(door.gx + 0.5, door.gy + 0.5);
+          const sx = (dp.x - camCenterX) * z + viewW * 0.5;
+          const sy = (dp.y - camCenterY) * z + viewH * 0.5;
+          if (sx < -90 || sx > viewW + 90 || sy < -90 || sy > viewH + 90) continue;
+          const pulse = 0.72 + Math.sin(now * 0.004 + door.gx) * 0.28;
+          const isBasementLink = door.targetKind === 'world';
+          ctx.save();
+          ctx.strokeStyle = isBasementLink
+            ? `rgba(244, 182, 92, ${(0.72 * pulse).toFixed(2)})`
+            : `rgba(238, 206, 126, ${(0.64 * pulse).toFixed(2)})`;
+          ctx.fillStyle = isBasementLink
+            ? `rgba(238, 162, 68, ${(0.2 * pulse).toFixed(2)})`
+            : `rgba(236, 196, 108, ${(0.16 * pulse).toFixed(2)})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(dp.x, dp.y - 13);
+          ctx.lineTo(dp.x + 26, dp.y);
+          ctx.lineTo(dp.x, dp.y + 13);
+          ctx.lineTo(dp.x - 26, dp.y);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
       // Pass 3E-VFX: 1940s woodcut tactical combat skill animations (projectiles, slashes, smoke plumes, dice & whistles)
       if (liveCombat && liveCombat.skillAnims.length > 0) {
         drawCombatSkillAnims(ctx, liveCombat.skillAnims, gridToIso, now);
       }
 
-      // Ground raindrop splash ripples (spawned around player's current world position across all 4 districts)
-      if (!reducedMotion && atmo.rainIntensity > 0.12) {
+      // Ground raindrop splash ripples (suppressed inside subterranean B1 Cellar)
+      if (!reducedMotion && !inCellarFrame && atmo.rainIntensity > 0.12) {
         for (const sp of weatherRef.current.splashes) {
           sp.phase += dt * sp.speed * (0.6 + atmo.rainIntensity);
           if (sp.phase >= 1) {
@@ -8486,8 +9017,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           zoom: z,
           playerScreenX: (playerIso.x - camCenterX) * z + viewW * 0.5,
           playerScreenY: (playerIso.y - camCenterY) * z + viewH * 0.5 - 32 * z,
-          fogIntensity: atmo.fogIntensity,
-          rainIntensity: atmo.rainIntensity,
+          fogIntensity: inCellarFrame ? atmo.fogIntensity * 0.45 : atmo.fogIntensity,
+          rainIntensity: inCellarFrame ? 0 : atmo.rainIntensity,
           lampIntensity: atmo.lampIntensity,
           reducedMotion,
           darknessTint: atmo.shadowTint,
@@ -8621,7 +9152,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           ctx.restore();
         }
 
-        if (!reducedMotion && atmo.rainIntensity > 0.06) {
+        if (!reducedMotion && !inCellarFrame && atmo.rainIntensity > 0.06) {
           ctx.save();
           const playerScreenX = (playerIso.x - camCenterX) * z + viewW * 0.5;
           const playerScreenY = (playerIso.y - camCenterY) * z + viewH * 0.5 - 32 * z;
@@ -8697,6 +9228,21 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
         vig.addColorStop(1, 'rgba(8, 10, 14, 0.46)');
         ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, viewW, viewH);
+      }
+      // Subterranean vaulted darkness framing when inside B1 Cellar
+      if (inCellarFrame) {
+        const subVig = ctx.createRadialGradient(
+          viewW * 0.5,
+          viewH * 0.5,
+          Math.min(viewW, viewH) * 0.18,
+          viewW * 0.5,
+          viewH * 0.5,
+          Math.max(viewW, viewH) * 0.68
+        );
+        subVig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+        subVig.addColorStop(1, 'rgba(6, 5, 4, 0.58)');
+        ctx.fillStyle = subVig;
         ctx.fillRect(0, 0, viewW, viewH);
       }
       perfPixiMs = performance.now() - perfPixiStart;
@@ -8893,6 +9439,24 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             isOpen ? '#82b4a5' : '#b84236',
             isHovGate || !isOpen
           );
+        }
+      }
+
+      // World-space floating tags for enterable buildings & Yard ↔ B1 Cellar stone stairwell
+      if (!liveCombat) {
+        for (const door of WORLD_DOORWAYS) {
+          const dd = Math.hypot(sim.px - door.gx, sim.py - door.gy);
+          if (showAllLabels || dd < 8.5) {
+            drawTag(
+              door.gx,
+              door.gy,
+              door.targetKind === 'world' ? 68 : 74,
+              `${door.floorBadge} · ${door.label}`,
+              door.subtitle,
+              door.targetKind === 'world' ? '#e8a84a' : '#d8ba72',
+              dd < door.triggerRadius * 1.15
+            );
+          }
         }
       }
 
@@ -9148,6 +9712,40 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     }
 
     if (e.button !== 0) return;
+
+    // Cutaway interior room click handling (portal transition / inspect clue / floor walk)
+    const activeRoomId = activeInteriorRef.current;
+    if (activeRoomId) {
+      const room = INTERIOR_ROOMS[activeRoomId];
+      const rect = e.currentTarget.getBoundingClientRect();
+      const gp = screenToInteriorGrid(
+        room,
+        e.clientX - rect.left,
+        e.clientY - rect.top,
+        rect.width,
+        rect.height
+      );
+      const portal = findNearestInteriorPortal(room, gp.x, gp.y, 1.35);
+      if (portal) {
+        triggerInteriorPortal(portal);
+        return;
+      }
+      const furn = findNearestInteriorNote(room, gp.x, gp.y, 1.35);
+      if (furn?.inspectNote) {
+        const iSim = interiorSimRef.current;
+        iSim.activeNote = furn.inspectNote;
+        iSim.noteUntil = performance.now() + 5200;
+        return;
+      }
+      const clampedX = Math.max(0.75, Math.min(room.width - 0.75, gp.x));
+      const clampedY = Math.max(1.0, Math.min(room.height - 0.6, gp.y));
+      if (!isInteriorPointBlocked(room, clampedX, clampedY)) {
+        interiorSimRef.current.targetX = clampedX;
+        interiorSimRef.current.targetY = clampedY;
+      }
+      return;
+    }
+
     const pt = pointerToWorld(e.clientX, e.clientY);
     if (!pt) return;
 
@@ -9183,11 +9781,34 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
     // 1. Check interactive entity, rest bench, or locked corridor gate hit
     const hit = hitTestInteractive(pt.wx, pt.wy);
     if (hit) {
+      pendingDoorwayRef.current = null;
       commandInteract(hit);
       return;
     }
 
+    // 1B. Check clicking an enterable doorway or Yard ↔ B1 Cellar stone stairwell
+    for (const door of WORLD_DOORWAYS) {
+      const dp = gridToIso(door.gx + 0.5, door.gy + 0.5);
+      if (Math.hypot(pt.wx - dp.x, pt.wy - (dp.y - 12)) <= 46) {
+        if (Math.hypot(sim.px - door.gx, sim.py - door.gy) <= door.triggerRadius * 1.1) {
+          triggerWorldDoorway(door);
+        } else {
+          const walkableD = latestRef.current.walkable;
+          const goalD = findNearestWalkable(walkableD, { x: door.gx, y: door.gy }, { x: sim.px, y: sim.py }, 4);
+          if (goalD) {
+            sim.path = findAStarPath(walkableD, { x: sim.px, y: sim.py }, goalD);
+            sim.pendingInteract = null;
+            pendingDoorwayRef.current = door;
+            sim.camPanOffsetX = 0;
+            sim.camPanOffsetY = 0;
+          }
+        }
+        return;
+      }
+    }
+
     // 2. Otherwise compute A* path to clicked floor tile across the unified 50x50 map
+    pendingDoorwayRef.current = null;
     const walkable = latestRef.current.walkable;
     const goal = findNearestWalkable(walkable, { x: pt.gx, y: pt.gy }, { x: sim.px, y: sim.py }, 4);
     if (!goal) return;
@@ -9209,6 +9830,41 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       sim.dragStartX = e.clientX;
       sim.dragStartY = e.clientY;
       sim.dragMoved = true;
+      return;
+    }
+
+    // Interior hover tile & portal/furniture hint
+    const activeRoomId = activeInteriorRef.current;
+    if (activeRoomId) {
+      const room = INTERIOR_ROOMS[activeRoomId];
+      const rect = e.currentTarget.getBoundingClientRect();
+      const gp = screenToInteriorGrid(
+        room,
+        e.clientX - rect.left,
+        e.clientY - rect.top,
+        rect.width,
+        rect.height
+      );
+      interiorSimRef.current.hoverTile = gp;
+      const portal = findNearestInteriorPortal(room, gp.x, gp.y, 1.35);
+      if (portal) {
+        setHoveredTarget((prev) =>
+          prev?.id === portal.id
+            ? prev
+            : { id: portal.id, name: portal.label, subtitle: '点击或按 E 切换楼层', isDoorway: true }
+        );
+      } else {
+        const furn = findNearestInteriorNote(room, gp.x, gp.y, 1.35);
+        if (furn) {
+          setHoveredTarget((prev) =>
+            prev?.id === furn.id
+              ? prev
+              : { id: furn.id, name: furn.label ?? '室内物件', subtitle: '点击查看细节', isDoorway: false }
+          );
+        } else {
+          setHoveredTarget((prev) => (prev === null ? prev : null));
+        }
+      }
       return;
     }
 
@@ -9303,7 +9959,24 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       sim.hoverGateId = null;
       sim.hoverSignpostId = null;
       sim.hoverTramId = null;
-      setHoveredTarget((prev) => (prev === null ? prev : null));
+      const hoveredDoor = WORLD_DOORWAYS.find((door) => {
+        const dp = gridToIso(door.gx + 0.5, door.gy + 0.5);
+        return Math.hypot(pt.wx - dp.x, pt.wy - (dp.y - 12)) <= 46;
+      });
+      if (hoveredDoor) {
+        setHoveredTarget((prev) =>
+          prev?.id === hoveredDoor.id
+            ? prev
+            : {
+                id: hoveredDoor.id,
+                name: `${hoveredDoor.floorBadge} · ${hoveredDoor.label}`,
+                subtitle: hoveredDoor.subtitle,
+                isDoorway: true,
+              }
+        );
+      } else {
+        setHoveredTarget((prev) => (prev === null ? prev : null));
+      }
     }
   };
 
@@ -9351,6 +10024,12 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
         className="w-full h-full block"
         aria-label={`2.5D 等距夜色探索地图：${mapDef.name}`}
       />
+      <div
+        ref={fadeOverlayElRef}
+        aria-hidden="true"
+        style={{ opacity: 0 }}
+        className="pointer-events-none absolute inset-0 z-30 bg-[#070605]"
+      />
 
       {/* Compact Top-Left Nautical Brass Compass & Time Strip (hidden during tactical combat) */}
       {!combatState && (
@@ -9369,7 +10048,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             </span>
             <div className="min-w-0 flex items-baseline gap-2 whitespace-nowrap">
               <span className="text-[12.5px] font-semibold tracking-[0.06em] text-[#f6eedd]">
-                {activeQuarterLabel ?? mapDef.name.split('与')[0]}
+                {floorStatus.badge} · {floorStatus.title ?? activeQuarterLabel ?? mapDef.name.split('与')[0]}
               </span>
               <span aria-hidden="true" className="w-px h-3 bg-[#c59b45]/28 self-center" />
               <span className="inline-flex items-center gap-1 text-[11px] font-mono-num text-[#bdb29d]">
@@ -9454,8 +10133,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             </span>
           </div>
           <div className="mt-1 px-1 flex items-center justify-between text-[10px] font-mono-num text-[#c7bca7] group-hover:text-[#f6eedd]">
-            <span className="truncate max-w-[82px]">
-              {activeQuarterLabel ?? mapDef.name.split('与')[0]}
+            <span className="truncate max-w-[92px]">
+              {floorStatus.badge} · {floorStatus.title ?? activeQuarterLabel ?? mapDef.name.split('与')[0]}
             </span>
             <span className="text-[#d5b166]">M 全图</span>
           </div>

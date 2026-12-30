@@ -873,6 +873,12 @@ export class PixiAtmosphereLayer {
     app.render();
   }
 
+  public setVisible(visible: boolean): void {
+    const canvas = this.app?.canvas;
+    if (!canvas) return;
+    canvas.style.display = visible ? '' : 'none';
+  }
+
   public destroy(): void {
     if (this.disposed) return;
     this.disposed = true;

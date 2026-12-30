@@ -299,7 +299,25 @@ export function getPropColliders(prop: IsoProp): ReadonlyArray<CollisionShape> {
       shapes = [makeCircle(cx, cy, 0.34)];
       break;
     case 'gramophone_stand':
-      shapes = [makeCircle(cx, cy, 0.26)];
+    case 'buoy_lantern':
+    case 'lifebuoy_post':
+    case 'brass_telescope':
+      shapes = [makeCircle(cx, cy, 0.28)];
+      break;
+    case 'street_sign_clock':
+      shapes = [makeCircle(cx, cy, 0.16)];
+      break;
+    case 'cellar_bulkhead':
+      shapes = [makeChamferedRect(x0 + 0.15, y0 + 0.1, x1 - 0.15, y0 + 0.55, 0.08)];
+      break;
+    case 'conservatory_bench':
+    case 'detective_desk':
+    case 'boiler_tank':
+    case 'attic_bed':
+    case 'tavern_bar':
+    case 'wine_vault':
+    case 'wooden_stairs':
+      shapes = [makeChamferedRect(x0 + 0.08, y0 + 0.12, x1 - 0.08, y1 - 0.12, 0.08)];
       break;
 
     // --- Default chamfered masonry/cargo boxes ---

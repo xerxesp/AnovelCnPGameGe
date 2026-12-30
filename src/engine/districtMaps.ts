@@ -110,6 +110,18 @@ export type PropKind =
   | 'market_stall'
   | 'stone_well'
   | 'alley_arch_gate'
+  | 'cellar_bulkhead'
+  | 'wine_vault'
+  | 'boiler_tank'
+  | 'detective_desk'
+  | 'street_sign_clock'
+  | 'lifebuoy_post'
+  | 'buoy_lantern'
+  | 'conservatory_bench'
+  | 'wooden_stairs'
+  | 'attic_bed'
+  | 'tavern_bar'
+  | 'brass_telescope'
   | 'puddle';
 
 export interface IsoProp {
@@ -360,6 +372,12 @@ function buildYardDistrict(): DistrictGridBlueprint {
     { id: 'y_market_stall', kind: 'market_stall', gx: 12, gy: 11, w: 2, d: 1, h: 58, label: '雨棚杂货摊' },
     { id: 'y_stone_well', kind: 'stone_well', gx: 8, gy: 11, h: 56 },
     { id: 'y_alley_arch', kind: 'alley_arch_gate', gx: 27, gy: 23, w: 3, d: 1, h: 64 },
+    // NEW: Cellar bulkhead descent into B1 basement + rich street/courtyard storytelling props
+    { id: 'y_cellar_bulkhead', kind: 'cellar_bulkhead', gx: 26, gy: 27, w: 2, d: 1, h: 72, label: '地库石阶 · 下至 B1' },
+    { id: 'y_boiler_tank', kind: 'boiler_tank', gx: 22, gy: 5, w: 2, d: 1, h: 58 },
+    { id: 'y_street_sign_clock', kind: 'street_sign_clock', gx: 21, gy: 14, h: 68 },
+    { id: 'y_conservatory_1', kind: 'conservatory_bench', gx: 14, gy: 7, h: 46 },
+    { id: 'y_detective_desk_yard', kind: 'detective_desk', gx: 7, gy: 12, h: 46, label: '旧院值班写字台' },
 
     // Puddles reflecting lamplight
     { id: 'y_puddle_1', kind: 'puddle', gx: 17, gy: 21 },
@@ -382,6 +400,8 @@ function buildYardDistrict(): DistrictGridBlueprint {
     { id: 'yl_win_tailor', gx: 11.5, gy: 4.5, radius: 145, color: '#d49a4e', intensity: 0.6 },
     { id: 'yl_win_clock', gx: 24.5, gy: 4.5, radius: 145, color: '#d8a454', intensity: 0.58 },
     { id: 'yl_win_tavern', gx: 28.5, gy: 29.5, radius: 175, color: '#eb9d42', intensity: 0.72, flicker: true },
+    { id: 'yl_bulkhead', gx: 26.5, gy: 27.5, radius: 150, color: '#f0b254', intensity: 0.84, flicker: true },
+    { id: 'yl_desk', gx: 7.5, gy: 12.5, radius: 125, color: '#78bf8c', intensity: 0.56 },
   ];
 
   const entityPositions: Record<string, GridPoint> = {
@@ -463,6 +483,13 @@ function buildCellarDistrict(): DistrictGridBlueprint {
     { id: 'c_shelf_e2', kind: 'cellar_bookshelf', gx: 26, gy: 5, h: 62 },
     { id: 'c_wood_stove', kind: 'wood_stove', gx: 6, gy: 21, h: 48, label: '铸铁取暖火炉' },
     { id: 'c_gramophone', kind: 'gramophone_stand', gx: 10, gy: 19, h: 42, label: '旧式留声机' },
+    // NEW B1 Basement richness: iron-gated wine & archive vaults, heating boiler, detective desk & stairs to ground floor
+    { id: 'c_wine_vault_w', kind: 'wine_vault', gx: 4, gy: 12, w: 2, d: 2, h: 72, label: '铁栅密封档案窖' },
+    { id: 'c_wine_vault_e', kind: 'wine_vault', gx: 27, gy: 21, w: 2, d: 2, h: 72 },
+    { id: 'c_boiler_tank', kind: 'boiler_tank', gx: 15, gy: 25, w: 2, d: 1, h: 58 },
+    { id: 'c_detective_desk', kind: 'detective_desk', gx: 8, gy: 6, h: 46, label: '绿灯核查写字台' },
+    { id: 'c_stairs_up', kind: 'wooden_stairs', gx: 12, gy: 5, w: 2, d: 2, h: 76, label: '木石阶梯 · 上至 1F 旧院' },
+    { id: 'c_buoy_lantern', kind: 'buoy_lantern', gx: 26, gy: 16, h: 40 },
 
     // Secondary wooden conference desk
     { id: 'c_table_side', kind: 'table', gx: 22, gy: 24, w: 2, d: 1, h: 20, wallColor: '#4c3829' },
@@ -512,6 +539,8 @@ function buildCellarDistrict(): DistrictGridBlueprint {
     { id: 'cl_5', gx: 17.5, gy: 25.5, radius: 175, color: '#d49844', intensity: 0.78, flicker: true },
     { id: 'cl_stove', gx: 6.5, gy: 21.5, radius: 165, color: '#eb7a3a', intensity: 0.86, flicker: true },
     { id: 'cl_tv', gx: 17.0, gy: 7.5, radius: 155, color: '#7ea8b8', intensity: 0.74, flicker: true },
+    { id: 'cl_stairs', gx: 13.0, gy: 6.0, radius: 150, color: '#f0b868', intensity: 0.88, flicker: true },
+    { id: 'cl_desk', gx: 8.5, gy: 6.5, radius: 120, color: '#74c28e', intensity: 0.6 },
   ];
 
   const entityPositions: Record<string, GridPoint> = {
@@ -663,6 +692,14 @@ function buildParkDistrict(): DistrictGridBlueprint {
     { id: 'p_bal_basin_2', kind: 'park_balustrade', gx: 41, gy: 15, w: 2, d: 1, h: 30 },
     { id: 'p_bal_pond_n', kind: 'park_balustrade', gx: 8, gy: 28, w: 2, d: 1, h: 30 },
     { id: 'p_bal_pond_s', kind: 'park_balustrade', gx: 8, gy: 34, w: 2, d: 1, h: 30 },
+    // NEW Park richness: Victorian conservatory flower benches, ivy clock brackets, pondside buoy lantern & watch desk
+    { id: 'p_cons_1', kind: 'conservatory_bench', gx: 31, gy: 32, h: 48 },
+    { id: 'p_cons_2', kind: 'conservatory_bench', gx: 14, gy: 30, h: 48 },
+    { id: 'p_cons_3', kind: 'conservatory_bench', gx: 26, gy: 9, h: 48 },
+    { id: 'p_sign_clock_1', kind: 'street_sign_clock', gx: 15, gy: 12, h: 68 },
+    { id: 'p_sign_clock_2', kind: 'street_sign_clock', gx: 30, gy: 29, h: 68 },
+    { id: 'p_buoy_pond', kind: 'buoy_lantern', gx: 12, gy: 34, h: 40 },
+    { id: 'p_desk_park', kind: 'detective_desk', gx: 33, gy: 29, h: 44 },
 
     // Rain puddles
     { id: 'p_puddle_1', kind: 'puddle', gx: 20, gy: 23 },
@@ -684,6 +721,7 @@ function buildParkDistrict(): DistrictGridBlueprint {
     { id: 'pl_8', gx: 28.5, gy: 34.5, radius: 195, color: '#e0a049', intensity: 0.84, flicker: true },
     { id: 'pl_police', gx: 23.0, gy: 21.0, radius: 195, color: '#c44b45', intensity: 0.7, flicker: true },
     { id: 'pl_sewer', gx: 40.0, gy: 21.0, radius: 175, color: '#589c8a', intensity: 0.78 },
+    { id: 'pl_pond_buoy', gx: 12.5, gy: 34.5, radius: 145, color: '#f0b65e', intensity: 0.72, flicker: true },
   ];
 
   const entityPositions: Record<string, GridPoint> = {
@@ -820,6 +858,16 @@ function buildHarborDistrict(): DistrictGridBlueprint {
     { id: 'h_net_1', kind: 'fishing_net_rack', gx: 21, gy: 11, h: 42 },
     { id: 'h_net_2', kind: 'fishing_net_rack', gx: 20, gy: 34, h: 42 },
     { id: 'h_net_3', kind: 'fishing_net_rack', gx: 11, gy: 30, h: 42 },
+    // NEW Harbor richness: glowing buoy lanterns, lifebuoy fog-bell posts, boiler tank, brass telescope & smuggler vault
+    { id: 'h_buoy_1', kind: 'buoy_lantern', gx: 15, gy: 26, h: 42 },
+    { id: 'h_buoy_2', kind: 'buoy_lantern', gx: 28, gy: 16, h: 42 },
+    { id: 'h_buoy_3', kind: 'buoy_lantern', gx: 46, gy: 18, h: 42 },
+    { id: 'h_lifebuoy_1', kind: 'lifebuoy_post', gx: 20, gy: 16, h: 58 },
+    { id: 'h_lifebuoy_2', kind: 'lifebuoy_post', gx: 28, gy: 26, h: 58 },
+    { id: 'h_lifebuoy_3', kind: 'lifebuoy_post', gx: 46, gy: 31, h: 58 },
+    { id: 'h_boiler_dock', kind: 'boiler_tank', gx: 8, gy: 9, w: 2, d: 1, h: 58 },
+    { id: 'h_telescope_deck', kind: 'brass_telescope', gx: 44, gy: 14, h: 54 },
+    { id: 'h_vault_dock', kind: 'wine_vault', gx: 7, gy: 35, w: 2, d: 2, h: 68 },
 
     // Rain puddles on stone quay
     { id: 'h_puddle_1', kind: 'puddle', gx: 11, gy: 20 },
@@ -837,6 +885,8 @@ function buildHarborDistrict(): DistrictGridBlueprint {
     { id: 'hl_6', gx: 9.5, gy: 12.5, radius: 180, color: '#e6a84c', intensity: 0.84, flicker: true },
     { id: 'hl_7', gx: 21.5, gy: 26.5, radius: 175, color: '#d89b45', intensity: 0.82, flicker: true },
     { id: 'hl_cabin', gx: 38.5, gy: 14.5, radius: 210, color: '#5fa091', intensity: 0.78 },
+    { id: 'hl_buoy_1', gx: 15.5, gy: 26.5, radius: 135, color: '#f2b85e', intensity: 0.78, flicker: true },
+    { id: 'hl_buoy_3', gx: 46.5, gy: 18.5, radius: 140, color: '#f2b85e', intensity: 0.78, flicker: true },
   ];
 
   const entityPositions: Record<string, GridPoint> = {

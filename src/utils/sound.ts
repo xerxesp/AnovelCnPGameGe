@@ -4792,5 +4792,61 @@ export function playMutedWhistle(): void {
   osc.stop(now + 0.22);
 }
 
-
-
+/** Tactile wooden door latch, staircase creak, or damp stone basement descent sound */
+export function playDoorTransition(kind: 'door' | 'stairs' | 'cellar' = 'door'): void {
+  if (settings.muted || settings.footsteps <= 0.001) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const now = ctx.currentTime;
+    const vol = Math.max(0.2, settings.footsteps);
+    if (kind === 'stairs') {
+      [0, 0.14, 0.28].forEach((offset, i) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(108 + i * 16, now + offset);
+        osc.frequency.exponentialRampToValueAtTime(54, now + offset + 0.08);
+        g.gain.setValueAtTime(0.042 * vol, now + offset);
+        g.gain.exponentialRampToValueAtTime(0.0004, now + offset + 0.09);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.1);
+      });
+    } else if (kind === 'cellar') {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sawtooth';
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(340, now);
+      lp.frequency.exponentialRampToValueAtTime(110, now + 0.34);
+      osc.frequency.setValueAtTime(92, now);
+      osc.frequency.exponentialRampToValueAtTime(48, now + 0.34);
+      g.gain.setValueAtTime(0.055 * vol, now);
+      g.gain.exponentialRampToValueAtTime(0.0004, now + 0.36);
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.38);
+      playBrushTick(ctx, ctx.destination, now + 0.04, 0.024 * vol, 720);
+    } else {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(195, now);
+      osc.frequency.exponentialRampToValueAtTime(112, now + 0.14);
+      g.gain.setValueAtTime(0.04 * vol, now);
+      g.gain.exponentialRampToValueAtTime(0.0004, now + 0.16);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.18);
+      playBrushTick(ctx, ctx.destination, now + 0.015, 0.02 * vol, 1450);
+    }
+  } catch {
+    // ignore
+  }
+}
