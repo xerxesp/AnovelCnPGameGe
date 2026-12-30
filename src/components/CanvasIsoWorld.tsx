@@ -33,6 +33,13 @@ import {
   recordRenderFrameSample,
 } from '../engine/renderProfiler';
 import {
+  TERRAIN_CHUNK_TILES,
+  TerrainChunkCache,
+  getTerrainChunkWorldBounds,
+  type TerrainChunkLod,
+  type WaterTileCoord,
+} from '../engine/terrainChunkCache';
+import {
   CITY_QUARTERS,
   CITY_TRAM_STATIONS,
   DISTRICT_BLUEPRINTS,
@@ -4610,6 +4617,7 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const lightCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const pixiAtmoRef = useRef<PixiAtmosphereLayer | null>(null);
+  const terrainChunkCacheRef = useRef<TerrainChunkCache | null>(null);
   const minimapCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const lastMinimapAtRef = useRef(0);
   const signpostTimerRef = useRef<number | null>(null);
@@ -4645,8 +4653,17 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
   // Stage 1-3 PixiJS v8 GPU lighting, shader & atmospheric overlay (zero-UI fallback to Canvas 2D)
   useEffect(() => {
     attachRenderProfilerGlobal();
+    const chunkCache = new TerrainChunkCache();
+    terrainChunkCacheRef.current = chunkCache;
     const host = containerRef.current;
-    if (!host) return;
+    if (!host) {
+      return () => {
+        chunkCache.clear();
+        if (terrainChunkCacheRef.current === chunkCache) {
+          terrainChunkCacheRef.current = null;
+        }
+      };
+    }
     const layer = new PixiAtmosphereLayer();
     pixiAtmoRef.current = layer;
     void layer.init(host);
@@ -4654,6 +4671,10 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       layer.destroy();
       if (pixiAtmoRef.current === layer) {
         pixiAtmoRef.current = null;
+      }
+      chunkCache.clear();
+      if (terrainChunkCacheRef.current === chunkCache) {
+        terrainChunkCacheRef.current = null;
       }
     };
   }, []);
@@ -5997,50 +6018,54 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
       const tileMinGy = Math.max(0, Math.floor(visMinGy) - 4);
       const tileMaxGy = Math.min(wb.size - 1, Math.ceil(visMaxGy) + 6);
 
-      // 3A. Draw Viewport-Culled Isometric Playable Terrain Grid with Seamless 1940s Woodcut Affine Textures & 3D Waterfront Drop-offs
+      // 3A. Stage 4 Dual-LOD Chunked Offscreen Terrain Cache (16x16 tiles/chunk)
       const perfTerrainStart = performance.now();
-      for (let gy = tileMinGy; gy <= tileMaxGy; gy++) {
-        for (let gx = tileMinGx; gx <= tileMaxGx; gx++) {
-          const tile = wb.getTile(gx, gy);
-          if (tile === 'void') continue;
-          const p = gridToIso(gx + 0.5, gy + 0.5);
-          // Quick frustum cull
-          const sx = (p.x - camCenterX) * z + viewW * 0.5;
-          const sy = (p.y - camCenterY) * z + viewH * 0.5;
-          if (sx < -120 || sx > viewW + 120 || sy < -100 || sy > viewH + 100) continue;
-          perfVisibleTiles++;
-          if (tile === 'water') perfWaterTiles++;
+      const renderSingleTerrainTile = (
+        ctx: CanvasRenderingContext2D,
+        gx: number,
+        gy: number,
+        isBaking: boolean,
+        outWater?: WaterTileCoord[]
+      ): boolean => {
+        const tile = wb.getTile(gx, gy);
+        if (tile === 'void') return true;
+        const p = gridToIso(gx + 0.5, gy + 0.5);
+        let tileArtReady = true;
+        if (isBaking && tile === 'water' && outWater) {
+          outWater.push({ gx, gy });
+        }
 
-          // District-aware woodcut ground textures across ALL quarters, core story zones & main boulevards
-          const yOrig = DISTRICT_ORIGINS.yard;
-          const ySize = DISTRICT_SIZES.yard;
-          const pOrig = DISTRICT_ORIGINS.park;
-          const pSize = DISTRICT_SIZES.park;
-          const hOrig = DISTRICT_ORIGINS.harbor;
-          const hSize = DISTRICT_SIZES.harbor;
-          const inYardBlock = gx >= yOrig.x && gx < yOrig.x + ySize.w && gy >= yOrig.y && gy < yOrig.y + ySize.h;
-          const inCellarRoom = isInsideCellarInterior(gx, gy);
-          const inParkBlock = gx >= pOrig.x && gx < pOrig.x + pSize.w && gy >= pOrig.y && gy < pOrig.y + pSize.h;
-          const inHarborZone =
-            (gx >= hOrig.x && gx < hOrig.x + hSize.w && gy >= hOrig.y && gy < hOrig.y + hSize.h) ||
-            (tile === 'wood' && gx >= 376);
-          const quarterId = resolveCityQuarter(gx, gy).id;
-          const groundKey = resolveGroundTextureKey(gx, gy, tile, quarterId, inCellarRoom);
-          const districtTile = groundKey ? getGroundDiamondVariant(groundKey, gx, gy) : null;
-          const texTile = districtTile ?? getIsoTerrainTile(tile, gx, gy);
+        // District-aware woodcut ground textures across ALL quarters, core story zones & main boulevards
+        const yOrig = DISTRICT_ORIGINS.yard;
+        const ySize = DISTRICT_SIZES.yard;
+        const pOrig = DISTRICT_ORIGINS.park;
+        const pSize = DISTRICT_SIZES.park;
+        const hOrig = DISTRICT_ORIGINS.harbor;
+        const hSize = DISTRICT_SIZES.harbor;
+        const inYardBlock = gx >= yOrig.x && gx < yOrig.x + ySize.w && gy >= yOrig.y && gy < yOrig.y + ySize.h;
+        const inCellarRoom = isInsideCellarInterior(gx, gy);
+        const inParkBlock = gx >= pOrig.x && gx < pOrig.x + pSize.w && gy >= pOrig.y && gy < pOrig.y + pSize.h;
+        const inHarborZone =
+          (gx >= hOrig.x && gx < hOrig.x + hSize.w && gy >= hOrig.y && gy < hOrig.y + hSize.h) ||
+          (tile === 'wood' && gx >= 376);
+        const quarterId = resolveCityQuarter(gx, gy).id;
+        const groundKey = resolveGroundTextureKey(gx, gy, tile, quarterId, inCellarRoom);
+        const districtTile = groundKey ? getGroundDiamondVariant(groundKey, gx, gy) : null;
+        const texTile = districtTile ?? getIsoTerrainTile(tile, gx, gy);
 
-          if (texTile) {
-            ctx.drawImage(
-              texTile,
-              p.x - texTile.width * 0.5,
-              p.y - texTile.height * 0.5
-            );
-          } else {
-            const pal = TILE_PALETTES[tile];
-            drawIsoDiamond(ctx, p.x, p.y);
-            ctx.fillStyle = tileHash(gx, gy, 5) > 0.5 ? pal.fillA : pal.fillB;
-            ctx.fill();
-          }
+        if (texTile) {
+          ctx.drawImage(
+            texTile,
+            p.x - texTile.width * 0.5,
+            p.y - texTile.height * 0.5
+          );
+        } else {
+          tileArtReady = false;
+          const pal = TILE_PALETTES[tile];
+          drawIsoDiamond(ctx, p.x, p.y);
+          ctx.fillStyle = tileHash(gx, gy, 5) > 0.5 ? pal.fillA : pal.fillB;
+          ctx.fill();
+        }
 
           // Subtle procedural weathering, mortar seams & quarter-tuned surface glazes layered over woodcut plates
           if (inCellarRoom && (tile === 'stone' || tile === 'cobble' || tile === 'carpet')) {
@@ -6127,8 +6152,8 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
             }
           }
 
-          // Subtle animated etched wave-crest lines & sky sheen on harbor bays, canals & park ponds
-          if (tile === 'water') {
+          // Animated wave crests are drawn live over cached chunks (!isBaking)
+          if (!isBaking && tile === 'water') {
             const h = tileHash(gx, gy, 37);
             if (h > 0.42) {
               const drift = Math.sin(now * 0.0014 + gx * 0.9 + gy * 0.6) * 5;
@@ -6533,16 +6558,23 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
                   gx % 10 === 5;
 
                 if (onGrandNSBelt) {
-                  // Alternate crisp long boxwood hedge medians with square fern/flowerbeds
                   const compact = gy % 8 === 5;
-                  drawSidewalkGreeneryBed(ctx, p.x, p.y, 'ns', gx, gy, now, compact);
+                  if (isBaking && !getIsoSprite(compact ? 'prop_pocket_flowerbed' : 'prop_greenery_strip')) {
+                    tileArtReady = false;
+                  }
+                  drawSidewalkGreeneryBed(ctx, p.x, p.y, 'ns', gx, gy, 0, compact);
                 } else if (onGrandEWBelt) {
                   const compact = gx % 8 === 5;
-                  drawSidewalkGreeneryBed(ctx, p.x, p.y, 'ew', gx, gy, now, compact);
+                  if (isBaking && !getIsoSprite(compact ? 'prop_pocket_flowerbed' : 'prop_greenery_strip')) {
+                    tileArtReady = false;
+                  }
+                  drawSidewalkGreeneryBed(ctx, p.x, p.y, 'ew', gx, gy, 0, compact);
                 } else if (onRingPocketNS) {
-                  drawSidewalkGreeneryBed(ctx, p.x, p.y, 'ns', gx, gy, now, true);
+                  if (isBaking && !getIsoSprite('prop_pocket_flowerbed')) tileArtReady = false;
+                  drawSidewalkGreeneryBed(ctx, p.x, p.y, 'ns', gx, gy, 0, true);
                 } else if (onRingPocketEW || onCrossAvePocket) {
-                  drawSidewalkGreeneryBed(ctx, p.x, p.y, 'ew', gx, gy, now, true);
+                  if (isBaking && !getIsoSprite('prop_pocket_flowerbed')) tileArtReady = false;
+                  drawSidewalkGreeneryBed(ctx, p.x, p.y, 'ew', gx, gy, 0, true);
                 }
               }
             }
@@ -6597,7 +6629,120 @@ export const CanvasIsoWorld: React.FC<CanvasIsoWorldProps> = ({
           }
 
           // Organic, non-repeating CRPG surface micro-details (eliminates tile grid crosses)
-          drawOrganicGroundDetails(ctx, tile, gx, gy, p.x, p.y, now, wb);
+          drawOrganicGroundDetails(ctx, tile, gx, gy, p.x, p.y, isBaking ? 0 : now, wb);
+          return tileArtReady;
+      };
+
+      const chunkCache = terrainChunkCacheRef.current;
+      if (chunkCache) {
+        chunkCache.beginFrame(wb);
+        const lod: TerrainChunkLod = z < 0.72 ? 'lo' : 'hi';
+        const bakeBudget = { remaining: lod === 'lo' ? 14 : 6 };
+        const maxChunkIdx = Math.ceil(wb.size / TERRAIN_CHUNK_TILES) - 1;
+        const cMinX = Math.max(0, Math.floor(tileMinGx / TERRAIN_CHUNK_TILES));
+        const cMaxX = Math.min(maxChunkIdx, Math.floor(tileMaxGx / TERRAIN_CHUNK_TILES));
+        const cMinY = Math.max(0, Math.floor(tileMinGy / TERRAIN_CHUNK_TILES));
+        const cMaxY = Math.min(maxChunkIdx, Math.floor(tileMaxGy / TERRAIN_CHUNK_TILES));
+        const viewLeft = camCenterX - halfWWorld - 120;
+        const viewRight = camCenterX + halfWWorld + 120;
+        const viewTop = camCenterY - halfHWorld - 100;
+        const viewBottom = camCenterY + halfHWorld + 100;
+
+        for (let cy = cMinY; cy <= cMaxY; cy++) {
+          for (let cx = cMinX; cx <= cMaxX; cx++) {
+            const b = getTerrainChunkWorldBounds(cx, cy);
+            if (
+              b.worldMinX + b.worldW < viewLeft ||
+              b.worldMinX > viewRight ||
+              b.worldMinY + b.worldH < viewTop ||
+              b.worldMinY > viewBottom
+            ) {
+              continue;
+            }
+            const chunk = chunkCache.getOrBake(cx, cy, lod, now, bakeBudget, (bCtx, cx0, cy0) => {
+              let tileCount = 0;
+              let incomplete = false;
+              const waterTiles: WaterTileCoord[] = [];
+              const endY = Math.min(wb.size, cy0 + TERRAIN_CHUNK_TILES);
+              const endX = Math.min(wb.size, cx0 + TERRAIN_CHUNK_TILES);
+              for (let gy = cy0; gy < endY; gy++) {
+                for (let gx = cx0; gx < endX; gx++) {
+                  if (wb.getTile(gx, gy) !== 'void') tileCount++;
+                  if (!renderSingleTerrainTile(bCtx, gx, gy, true, waterTiles)) {
+                    incomplete = true;
+                  }
+                }
+              }
+              return { tileCount, waterTiles, incomplete };
+            });
+
+            if (chunk) {
+              ctx.drawImage(chunk.canvas, chunk.worldMinX, chunk.worldMinY, chunk.worldW, chunk.worldH);
+              perfVisibleTiles += chunk.tileCount;
+              perfWaterTiles += chunk.waterTiles.length;
+              // Lightweight live wave crests drawn only on actual water tiles (0 work inland!)
+              for (let wi = 0; wi < chunk.waterTiles.length; wi++) {
+                const wt = chunk.waterTiles[wi];
+                const wp = gridToIso(wt.gx + 0.5, wt.gy + 0.5);
+                const h = tileHash(wt.gx, wt.gy, 37);
+                if (h > 0.42) {
+                  const drift = Math.sin(now * 0.0014 + wt.gx * 0.9 + wt.gy * 0.6) * 5;
+                  const crestAlpha = 0.14 + Math.sin(now * 0.002 + wt.gx * 1.3 + wt.gy * 1.1) * 0.06;
+                  ctx.strokeStyle = `rgba(176, 212, 232, ${crestAlpha.toFixed(3)})`;
+                  ctx.lineWidth = 1.0;
+                  ctx.beginPath();
+                  ctx.moveTo(wp.x - 10 + drift, wp.y - 2 + (h - 0.7) * 10);
+                  ctx.quadraticCurveTo(
+                    wp.x + drift,
+                    wp.y - 5 + (h - 0.7) * 10,
+                    wp.x + 11 + drift,
+                    wp.y - 1 + (h - 0.7) * 10
+                  );
+                  ctx.stroke();
+                }
+                if (h > 0.84) {
+                  const glintA = Math.max(0, Math.sin(now * 0.0028 + wt.gx * 2.1 + wt.gy * 1.7)) * 0.2;
+                  if (glintA > 0.03) {
+                    ctx.fillStyle = `rgba(232, 206, 152, ${(glintA * atmo.lampIntensity).toFixed(3)})`;
+                    ctx.beginPath();
+                    ctx.ellipse(wp.x, wp.y + 3, 5.5, 1.5, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                  }
+                }
+              }
+            } else {
+              // Over per-frame bake budget: draw this newly revealed chunk directly for 1 frame
+              const endY = Math.min(wb.size, cy * TERRAIN_CHUNK_TILES + TERRAIN_CHUNK_TILES);
+              const endX = Math.min(wb.size, cx * TERRAIN_CHUNK_TILES + TERRAIN_CHUNK_TILES);
+              for (let gy = cy * TERRAIN_CHUNK_TILES; gy < endY; gy++) {
+                for (let gx = cx * TERRAIN_CHUNK_TILES; gx < endX; gx++) {
+                  const t = wb.getTile(gx, gy);
+                  if (t === 'void') continue;
+                  const p = gridToIso(gx + 0.5, gy + 0.5);
+                  const sx = (p.x - camCenterX) * z + viewW * 0.5;
+                  const sy = (p.y - camCenterY) * z + viewH * 0.5;
+                  if (sx < -120 || sx > viewW + 120 || sy < -100 || sy > viewH + 100) continue;
+                  perfVisibleTiles++;
+                  if (t === 'water') perfWaterTiles++;
+                  renderSingleTerrainTile(ctx, gx, gy, false);
+                }
+              }
+            }
+          }
+        }
+      } else {
+        for (let gy = tileMinGy; gy <= tileMaxGy; gy++) {
+          for (let gx = tileMinGx; gx <= tileMaxGx; gx++) {
+            const tile = wb.getTile(gx, gy);
+            if (tile === 'void') continue;
+            const p = gridToIso(gx + 0.5, gy + 0.5);
+            const sx = (p.x - camCenterX) * z + viewW * 0.5;
+            const sy = (p.y - camCenterY) * z + viewH * 0.5;
+            if (sx < -120 || sx > viewW + 120 || sy < -100 || sy > viewH + 100) continue;
+            perfVisibleTiles++;
+            if (tile === 'water') perfWaterTiles++;
+            renderSingleTerrainTile(ctx, gx, gy, false);
+          }
         }
       }
       perfTerrainMs = performance.now() - perfTerrainStart;
